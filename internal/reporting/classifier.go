@@ -2,6 +2,7 @@
 package reporting
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"regexp"
@@ -193,6 +194,79 @@ func StatusOf(err error) (int, string) {
 		return azureErr.StatusCode, azureErr.Error()
 	}
 	return httpStatus(err.Error()), err.Error()
+}
+
+// StorageResponse describes on one line the S3 or Azure response err carries,
+// for the user and for support: the service, S3's operation, the HTTP status,
+// the service's error code and S3's message, and the request IDs. It returns
+// the error code too, and "" for both when no storage service answered. A
+// request S3 never answered (a dropped or refused connection) carries status 0.
+//
+// Whether a report is offered is read from the line's words, and each line is
+// classed as its SDK error's own text is; the tests pin it. An S3 error's
+// innermost text states no status ("api error Code: message"), and the S3 line
+// writes its status so statusPattern does not read it, unless the error code
+// is the status's reason phrase, as a HEAD's "Forbidden" is: those words class
+// it the same. An Azure error's text states its status ("RESPONSE 403:"), and
+// so does the Azure line.
+func StorageResponse(err error) (desc, code string) {
+	var ids []string
+	addID := func(name, id string) {
+		if id != "" {
+			ids = append(ids, name+" "+id)
+		}
+	}
+	var s3Err interface{ HTTPStatusCode() int }
+	var azureErr *azcore.ResponseError
+	switch {
+	case errors.As(err, &s3Err) && s3Err.HTTPStatusCode() != 0:
+		desc = "S3"
+		var op interface {
+			Service() string
+			Operation() string
+		}
+		if errors.As(err, &op) {
+			desc = op.Service() + " " + op.Operation()
+		}
+		status := strconv.Itoa(s3Err.HTTPStatusCode())
+		var apiErr interface {
+			ErrorCode() string
+			ErrorMessage() string
+		}
+		if errors.As(err, &apiErr) {
+			code = apiErr.ErrorCode()
+			desc += " returned HTTP " + status + " " + code
+			if msg := apiErr.ErrorMessage(); msg != "" { // a HEAD's answer has no body, and its 404 no message
+				desc += ": " + msg
+			}
+		} else { // a body that is no S3 error, such as a proxy's page: the SDK's failure to parse it
+			inner := err
+			for errors.Unwrap(inner) != nil {
+				inner = errors.Unwrap(inner)
+			}
+			desc += " got HTTP " + status + " with a response S3 did not write (" + inner.Error() + ")"
+		}
+		var s3IDs interface {
+			ServiceRequestID() string
+			ServiceHostID() string
+		}
+		if errors.As(err, &s3IDs) {
+			addID("request ID", s3IDs.ServiceRequestID())
+			addID("host ID", s3IDs.ServiceHostID())
+		}
+	case errors.As(err, &azureErr):
+		code = azureErr.ErrorCode
+		desc = "Azure Storage returned HTTP " + strconv.Itoa(azureErr.StatusCode) + ": " + cmp.Or(code, "no error code")
+		if azureErr.RawResponse != nil {
+			addID("request ID", azureErr.RawResponse.Header.Get("x-ms-request-id"))
+		}
+	default:
+		return "", ""
+	}
+	if len(ids) > 0 {
+		desc += " (" + strings.Join(ids, ", ") + ")"
+	}
+	return desc, code
 }
 
 // statusPattern finds the HTTP status a message states: a code after "status",

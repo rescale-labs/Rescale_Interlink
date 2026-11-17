@@ -12,10 +12,15 @@ import (
 	"sync/atomic"
 	"testing"
 
+	azruntime "github.com/Azure/azure-sdk-for-go/sdk/azcore/runtime"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+
 	"github.com/rescale/rescale-int/internal/api"
 	"github.com/rescale/rescale-int/internal/cloud/download"
 	"github.com/rescale/rescale-int/internal/config"
 	"github.com/rescale/rescale-int/internal/models"
+	"github.com/rescale/rescale-int/internal/reporting"
 	"github.com/rescale/rescale-int/internal/resources"
 )
 
@@ -135,6 +140,112 @@ func TestFormatDownloadError(t *testing.T) {
 				if strings.Contains(errMsg, absent) {
 					t.Errorf("error should not contain %q, got %q", absent, errMsg)
 				}
+			}
+		})
+	}
+}
+
+// Placeholders shaped like S3's IDs: a request ID is 16 upper-case letters and
+// digits, a host ID about 76 base64 characters.
+const (
+	s3RequestID = "EXAMPLEREQUESTID"
+	s3HostID    = "EXAMPLEhostIDexampleHOSTidEXAMPLEhostIDexampleHOSTidEXAMPLEhostIDexample+/0="
+)
+
+// s3Error is the error the S3 SDK returns from op (GetObject or HeadObject)
+// when whatever listens at S3's address handles the request with answer.
+func s3Error(t *testing.T, op string, answer http.HandlerFunc) error {
+	t.Helper()
+	server := httptest.NewServer(answer)
+	defer server.Close()
+	client := s3.New(s3.Options{Region: "us-east-1", BaseEndpoint: aws.String(server.URL), UsePathStyle: true,
+		Credentials: aws.AnonymousCredentials{}, Retryer: aws.NopRetryer{}})
+	bucket, key := aws.String("example-bucket"), aws.String("results.dat")
+	var err error
+	if op == "HeadObject" {
+		_, err = client.HeadObject(context.Background(), &s3.HeadObjectInput{Bucket: bucket, Key: key})
+	} else {
+		_, err = client.GetObject(context.Background(), &s3.GetObjectInput{Bucket: bucket, Key: key})
+	}
+	if err == nil {
+		t.Fatalf("%s succeeded against an error answer", op)
+	}
+	return err
+}
+
+// s3Answer answers as S3 does: its IDs in headers, and an XML body with code
+// and message, which net/http leaves out of a HEAD's answer as S3 does.
+func s3Answer(status int, code, message string) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("x-amz-request-id", s3RequestID)
+		w.Header().Set("x-amz-id-2", s3HostID)
+		w.WriteHeader(status)
+		_, _ = fmt.Fprintf(w, "<Error><Code>%s</Code><Message>%s</Message><RequestId>%s</RequestId><HostId>%s</HostId></Error>",
+			code, message, s3RequestID, s3HostID)
+	}
+}
+
+// A storage service's answer is the step and the cause, whatever the transfer
+// wrapped around it, and is offered a report as the SDK's own text is: S3's
+// 403s are, but for a HEAD's, and Azure's are not. A request nothing answered
+// keeps its root cause.
+func TestFormatDownloadErrorStorageResponse(t *testing.T) {
+	const signature = "The request signature we calculated does not match the signature you provided. Check your key and signing method."
+	const access = ", or verify you have access to this job"
+	const credential = "credential error after 10 attempts" // the retry's name for every 403
+	s3IDs := " (request ID " + s3RequestID + ", host ID " + s3HostID + ")"
+	proxyPage := func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = fmt.Fprint(w, "<!DOCTYPE html><html><head><meta charset=utf-8><title>Blocked</title></head><body>Blocked</body></html>")
+	}
+	hangUp := func(w http.ResponseWriter, _ *http.Request) {
+		if conn, _, err := w.(http.Hijacker).Hijack(); err == nil {
+			conn.Close()
+		}
+	}
+	tests := []struct {
+		name, storage, retry string
+		err                  error
+		cause, try           string
+		class                reporting.ErrorClass
+		reportable           bool
+	}{
+		{"S3 signature rejected", "S3Storage", credential, s3Error(t, "GetObject", s3Answer(403, "SignatureDoesNotMatch", signature)),
+			"S3 GetObject returned HTTP 403 SignatureDoesNotMatch: " + signature + s3IDs,
+			". The storage service rejected the request's signature. If this keeps happening, a proxy or security software that " +
+				"inspects HTTPS traffic may be changing the request on the way: ask your IT team to check it.",
+			reporting.ClassInternal, true},
+		{"S3 access denied", "S3Storage", credential, s3Error(t, "GetObject", s3Answer(403, "AccessDenied", "Access Denied")),
+			"S3 GetObject returned HTTP 403 AccessDenied: Access Denied" + s3IDs, access, reporting.ClassInternal, true},
+		{"S3 HEAD refused", "S3Storage", credential, s3Error(t, "HeadObject", s3Answer(403, "AccessDenied", "Access Denied")),
+			"S3 HeadObject returned HTTP 403 Forbidden: Forbidden" + s3IDs, access, reporting.ClassAuth, false},
+		{"S3 HEAD found nothing", "S3Storage", "", s3Error(t, "HeadObject", s3Answer(404, "NoSuchKey", "The specified key does not exist.")),
+			"S3 HeadObject returned HTTP 404 NotFound" + s3IDs, access, reporting.ClassInternal, true},
+		{"a proxy's page in S3's place", "S3Storage", credential, s3Error(t, "GetObject", proxyPage),
+			"S3 GetObject got HTTP 403 with a response S3 did not write (XML syntax error on line 1: unquoted or missing attribute value in element)",
+			access, reporting.ClassInternal, true},
+		{"S3 never answered", "S3Storage", "operation failed after 10 attempts", s3Error(t, "GetObject", hangUp),
+			"EOF", access, reporting.ClassInternal, true},
+		{"Azure authentication failed", "AzureStorage", credential, azruntime.NewResponseError(&http.Response{StatusCode: 403, Body: http.NoBody,
+			Header: http.Header{"X-Ms-Error-Code": {"AuthenticationFailed"}, "X-Ms-Request-Id": {"12345678-90ab-4cde-8f01-23456789abcd"}}}),
+			"Azure Storage returned HTTP 403: AuthenticationFailed (request ID 12345678-90ab-4cde-8f01-23456789abcd)",
+			access, reporting.ClassAuth, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.err
+			if tt.retry != "" { // a 404 is not retried
+				err = fmt.Errorf("%s: %w", tt.retry, err)
+			}
+			err = fmt.Errorf("%s download failed: download failed: failed to download chunk at offset 0: %w", tt.storage, err)
+			got := formatDownloadError("results.dat", "abc123", "BcDeFg", tt.storage, err)
+			want := `download failed for "results.dat" (file abc123, job BcDeFg, storage: ` + tt.storage +
+				")\n  Step: downloading from storage\n  Cause: " + tt.cause + "\n  Try: rerun with --debug for details" + tt.try
+			if got.Error() != want {
+				t.Errorf("got\n%s\nwant\n%s", got, want)
+			}
+			if class, reportable := reporting.ClassifyErrorClass(got), reporting.IsReportable(got, reporting.CategoryTransfer); class != tt.class || reportable != tt.reportable {
+				t.Errorf("classed %s, reportable %v; want %s, %v", class, reportable, tt.class, tt.reportable)
 			}
 		})
 	}

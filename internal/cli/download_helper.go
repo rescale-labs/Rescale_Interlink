@@ -789,7 +789,8 @@ func classifyDownloadStep(err error) string {
 }
 
 // formatDownloadError creates a user-friendly error for download failures.
-// Collapses the internal error chain to the root cause, includes context
+// Collapses the internal error chain to the root cause, or to the storage
+// service's answer when one is in it, includes context
 // (file name, IDs, storage type), classifies the failed step, and provides
 // actionable guidance. Avoids leaking Go internals or secrets.
 func formatDownloadError(fileName, fileID, jobID, storageType string, err error) error {
@@ -810,6 +811,16 @@ func formatDownloadError(fileName, fileID, jobID, storageType string, err error)
 	if strings.Contains(rootMsg, "Go struct field") || strings.Contains(rootMsg, "json:") {
 		rootMsg = "unexpected credential response format"
 	}
+	// The storage service's own answer says what failed, whatever a retry
+	// wrapped around it (every 403 is a "credential error" there).
+	hint := ", or verify you have access to this job"
+	if desc, code := reporting.StorageResponse(err); desc != "" {
+		step, rootMsg = "downloading from storage", desc
+		if code == "SignatureDoesNotMatch" {
+			hint = ". The storage service rejected the request's signature. If this keeps happening, a proxy or security software " +
+				"that inspects HTTPS traffic may be changing the request on the way: ask your IT team to check it."
+		}
+	}
 	rootMsg = reporting.RedactSecrets(rootMsg)
 
 	// Build context string
@@ -818,6 +829,6 @@ func formatDownloadError(fileName, fileID, jobID, storageType string, err error)
 		errCtx = fmt.Sprintf("file %s, job %s", fileID, jobID)
 	}
 
-	return fmt.Errorf("download failed for %q (%s, storage: %s)\n  Step: %s\n  Cause: %s\n  Try: rerun with --debug for details, or verify you have access to this job",
-		fileName, errCtx, storageType, step, rootMsg)
+	return fmt.Errorf("download failed for %q (%s, storage: %s)\n  Step: %s\n  Cause: %s\n  Try: rerun with --debug for details%s",
+		fileName, errCtx, storageType, step, rootMsg, hint)
 }
