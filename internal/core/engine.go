@@ -260,9 +260,6 @@ type ScanOptions struct {
 // modes that do substitute is the whole fix the user needs.
 func rejectResidualTokens(job models.JobSpec) error {
 	if residual := pattern.ExtractTokens(job.Command); len(residual) > 0 {
-		// The placeholder comes before the word "token" on purpose: reporting's
-		// redactor reads "token <word>" as a credential and would replace the
-		// one detail this error exists to report (reporting/redactor.go:20).
 		return fmt.Errorf("command contains {{%s}}, which a folder scan does not substitute; "+
 			"use 'pur scan-files' for per-file placeholders or 'pur doe' for swept parameters",
 			residual[0])

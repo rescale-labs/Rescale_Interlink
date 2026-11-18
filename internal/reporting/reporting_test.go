@@ -311,7 +311,7 @@ func TestRedactError(t *testing.T) {
 		{
 			"bearer token stripped",
 			"Authorization: Bearer eyJhbGciOiJIUzI1NiJ9",
-			func(s string) bool { return strings.Contains(s, "[REDACTED]") },
+			func(s string) bool { return s == "Authorization: Bearer REDACTED" },
 		},
 		{
 			"home path stripped",
@@ -331,6 +331,56 @@ func TestRedactError(t *testing.T) {
 				t.Errorf("RedactError(%q) = %q, did not pass check", tt.input, got)
 			}
 		})
+	}
+}
+
+// A report reads the sentences that name a credential as written, and loses
+// all of any value after the name that is long enough to be one.
+func TestRedactErrorValueAfterCredentialName(t *testing.T) {
+	for _, clean := range []string{
+		"Check your key and signing method.",
+		"api error ExpiredToken: The provided token has expired.",
+		"api error NoSuchKey: The specified key does not exist.",
+		"API key not configured - please enter your API key in the Setup tab",
+		"InvalidToken: The provided token is malformed",
+		"failed to read token file",
+		"encryption key is required",
+	} {
+		if got := RedactError(clean); got != clean {
+			t.Errorf("RedactError(%q) = %q, want it unchanged", clean, got)
+		}
+	}
+
+	for _, tt := range [][2]string{
+		{"X-Amz-Security-Token: EXAMPLESESSIONTOKEN/0123456789+EXAMPLE==", "X-Amz-Security-Token=[REDACTED]"},
+		{"api_key=0123456789abcdefEXAMPLE0123456789abcdef", "api_key=[REDACTED]"},
+		{"token=abc123short", "token=[REDACTED]"},
+		{"token = abc123", "token=[REDACTED]"},
+		{"apiKey: EXAMPLEAPIKEY0123456789EXAMPLE", "apiKey=[REDACTED]"},
+		{"Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.EXAMPLEpayload.EXAMPLEsignature", "Authorization: Bearer REDACTED"},
+		{"sent Authorization Bearer eyJhbGciOiJIUzI1NiJ9.EXAMPLEpayload.EXAMPLEsignature with the request",
+			"sent Authorization Bearer=[REDACTED] with the request"},
+	} {
+		if got := RedactError(tt[0]); got != tt[1] {
+			t.Errorf("RedactError(%q) = %q, want %q", tt[0], got, tt[1])
+		}
+	}
+
+	// No four characters in a row of the value survive, whatever it holds.
+	for _, name := range []string{"Bearer", "token", "KEY", "Authorization"} {
+		for _, sep := range []string{"=", ": ", " "} {
+			for _, value := range []string{"EXAMPLE012345678", "EXAMPLE%2Fsig%2Bvalue%3D", "EXAMPLE-sig_value.part",
+				"EXAMPLEVALUEPART!tail", "EX!AMPLEVALUEPARTtail"} {
+				in := "upload failed: " + name + sep + value + " (attempt 2)"
+				got := RedactError(in)
+				for i := 0; i+4 <= len(value); i++ {
+					if strings.Contains(got, value[i:i+4]) || !strings.HasPrefix(got, "upload failed: "+name) {
+						t.Errorf("RedactError(%q) = %q, want the name kept and none of the value", in, got)
+						break
+					}
+				}
+			}
+		}
 	}
 }
 

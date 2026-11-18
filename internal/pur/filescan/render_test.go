@@ -296,12 +296,13 @@ func TestValidateCommandTemplate(t *testing.T) {
 }
 
 // A typo must not submit a batch of jobs carrying a literal "{{bse}}" on their
-// command lines, so the message has to point at the typo and the valid set. The
-// CLI prints it through the crash reporter, whose redactor replaces anything
-// that looks like "token <value>" with [REDACTED] — phrasing that trips it
-// strips out the very detail the user needs, so what survives is pinned too.
+// command lines, so the message has to point at the typo and the valid set. An
+// error report runs it through the redactor, which removes a run of 16 or more
+// characters after "token"; a phrasing that put a long name there would strip
+// the very detail the user needs, so what survives is pinned too, with a name
+// long enough to be removed.
 func TestValidateCommandTemplate_UnknownTokenMessage(t *testing.T) {
-	_, err := ValidateCommandTemplate("abaqus job={{bse}} input={{file}}")
+	_, err := ValidateCommandTemplate("abaqus job={{input_file_basename}} input={{file}}")
 	if err == nil {
 		t.Fatal("expected an error for an unknown token")
 	}
@@ -310,7 +311,7 @@ func TestValidateCommandTemplate_UnknownTokenMessage(t *testing.T) {
 		{"error", err.Error()},
 		{"redacted error", reporting.RedactError(err.Error())},
 	} {
-		if !strings.Contains(stage.message, "{{bse}}") {
+		if !strings.Contains(stage.message, "{{input_file_basename}}") {
 			t.Errorf("%s %q does not name the unknown token", stage.label, stage.message)
 		}
 		for _, token := range KnownTokens() {

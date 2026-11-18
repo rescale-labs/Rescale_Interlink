@@ -102,8 +102,9 @@ func ValidateCommandTemplate(command string) (warnings []string, err error) {
 
 	if unknown := firstUnknownToken(tokens); unknown != "" {
 		// The name comes before the word "token" on purpose: reporting's
-		// redactor reads "token <word>" as a credential and would replace the
-		// one detail this error exists to report (reporting/redactor.go:20).
+		// redactor removes a run of 16 or more characters after that word
+		// (bearerRe), which a long placeholder name can be, and with it the one
+		// detail this error exists to report.
 		return nil, fmt.Errorf("command contains {{%s}}, which is not a file-scan token; valid tokens are %s",
 			unknown, tokenList())
 	}

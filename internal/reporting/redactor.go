@@ -169,8 +169,12 @@ var (
 	urlQueryRe = regexp.MustCompile(`\?[^\s"']+`)
 	// Email addresses
 	emailRe = regexp.MustCompile(`[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}`)
-	// Bearer/authorization tokens
-	bearerRe = regexp.MustCompile(`(?i)(bearer|token|key|authorization)[=:\s]+\S+`)
+	// A value after a credential's name, which may end a longer word (api_key,
+	// apiKey): any value assigned with "=", and after ":" or a space the whole
+	// run of non-space characters if 16 or more. A shorter one there reads as
+	// prose ("the key does not exist"), and no key or token this product
+	// handles is that short.
+	bearerRe = regexp.MustCompile(`(?i)(bearer|token|key|authorization)(?:\s*=\s*\S+|[=:\s]+\S{16,})`)
 	// File paths with home directory
 	homePathRe = regexp.MustCompile(`(/Users/[^/]+|/home/[^/]+|C:\\Users\\[^\\]+)`)
 )
