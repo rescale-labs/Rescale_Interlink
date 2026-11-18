@@ -22,16 +22,20 @@ func UsageError(err error) error { return usageError{err} }
 // IsUsageError reports whether err, or an error it wraps, is marked by UsageError.
 func IsUsageError(err error) bool { return errors.As(err, new(usageError)) }
 
-// isCLIUsageError returns true for Cobra parse errors and local validation
-// errors that represent user mistakes, not system failures.
-func isCLIUsageError(msg string) bool {
+// IsCLIFlagError reports whether msg refuses the flags or arguments typed:
+// cobra's own parse errors, and the commands' refusals that name a flag. The
+// CLI prints a command's usage text after these only.
+func IsCLIFlagError(msg string) bool {
 	lower := strings.ToLower(msg)
 
 	// Refusals of the flags given, which name them first: "--output X names a
 	// directory", "only one of --overwrite, --skip, or --resume can be
-	// specified". A failure from below never starts with a flag.
+	// specified", "invalid --param ...". A failure from below never starts
+	// with a flag.
 	if strings.HasPrefix(msg, "--") || strings.HasPrefix(lower, "only one of --") ||
-		strings.HasPrefix(lower, "use either --") || strings.HasPrefix(lower, "cannot use both --") {
+		strings.HasPrefix(lower, "use either --") || strings.HasPrefix(lower, "cannot use both --") ||
+		strings.HasPrefix(lower, "cannot specify both ") || strings.HasPrefix(lower, "either --") ||
+		strings.HasPrefix(lower, "invalid --") {
 		return true
 	}
 
@@ -58,16 +62,23 @@ func isCLIUsageError(msg string) bool {
 		return true
 	}
 
+	// Cobra arg count validation: "accepts N arg(s), received M"
+	return strings.Contains(lower, "arg(s)")
+}
+
+// isCLIUsageError returns true for Cobra parse errors and local validation
+// errors that represent user mistakes, not system failures.
+func isCLIUsageError(msg string) bool {
+	if IsCLIFlagError(msg) {
+		return true
+	}
+	lower := strings.ToLower(msg)
+
 	// Prompts that cannot run without a terminal name the flag to use instead —
 	// the user has everything they need.
 	if strings.Contains(lower, "no interactive terminal") ||
 		strings.Contains(lower, "requires an interactive terminal") ||
 		strings.Contains(lower, "stdin is not a terminal") {
-		return true
-	}
-
-	// Cobra arg count validation: "accepts N arg(s), received M"
-	if strings.Contains(lower, "arg(s)") {
 		return true
 	}
 

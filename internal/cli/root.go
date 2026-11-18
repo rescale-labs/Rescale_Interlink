@@ -87,6 +87,9 @@ GUI Mode (--gui flag):
 
 Security:
   FIPS 140-3 compliant cryptography for FedRAMP Moderate.`,
+		// Cobra would print the usage text after every failure; executeRoot
+		// prints it after the ones it helps with.
+		SilenceUsage: true,
 		PersistentPreRun: func(cmd *cobra.Command, args []string) {
 			applyTimingFlag(timing)
 
@@ -316,7 +319,7 @@ func Execute() error {
 
 	rootCmd := NewRootCmd()
 	AddCommands(rootCmd)
-	executedCmd, err := rootCmd.ExecuteC()
+	executedCmd, err := executeRoot(rootCmd)
 
 	// Classify and auto-save report for blocking failures.
 	// ExecuteC returns the actual subcommand that ran, so we get a meaningful operation
@@ -334,6 +337,19 @@ func Execute() error {
 	close(sigChan)
 
 	return err
+}
+
+// executeRoot runs rootCmd and prints the failed command's usage text, which
+// the root silences, where and as cobra would, but only after a refusal of what
+// was typed: below any other failure it buries the error and tells the user
+// they typed something wrong. Cobra does not print it for a command it could
+// not find, which never ran (CalledAs is empty); it points to --help instead.
+func executeRoot(rootCmd *cobra.Command) (*cobra.Command, error) {
+	cmd, err := rootCmd.ExecuteC()
+	if err != nil && cmd.CalledAs() != "" && reporting.IsCLIFlagError(err.Error()) {
+		rootCmd.Println(cmd.UsageString())
+	}
+	return cmd, err
 }
 
 // AddCommands adds all subcommands to the root command.
