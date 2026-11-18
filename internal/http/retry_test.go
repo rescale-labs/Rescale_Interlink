@@ -338,13 +338,62 @@ func TestExecuteWithRetry_MaxElapsed(t *testing.T) {
 			if calls == 0 {
 				t.Error("operation was never attempted")
 			}
-			// The budget bounds the sleeping, so a capped run must not overshoot
-			// by more than one attempt's worth of work.
-			if tt.wantExhaust && elapsed > tt.maxElapsed+tt.initialDelay*8+tt.perCall+time.Second {
+			// The budget starts at the first failure and bounds the sleeping, so a
+			// capped run overshoots it by at most the first attempt and the last.
+			if tt.wantExhaust && elapsed > tt.maxElapsed+tt.initialDelay*8+2*tt.perCall+time.Second {
 				t.Errorf("took %v, well past the %v budget", elapsed, tt.maxElapsed)
 			}
 		})
 	}
+}
+
+// TestExecuteWithRetry_BudgetStartsAtFirstFailure: one attempt of a ranged read
+// is the whole range, so on a slow link a single attempt can outlast the budget
+// and then break. That attempt's own transfer time is not retrying and must not
+// use the budget up, unless the attempt ran out of time: then it was stalled.
+// Each long attempt runs three times the budget.
+func TestExecuteWithRetry_BudgetStartsAtFirstFailure(t *testing.T) {
+	const budget = 50 * time.Millisecond
+	cfg := Config{MaxRetries: 10, InitialDelay: time.Millisecond, MaxDelay: 8 * time.Millisecond, MaxElapsed: budget}
+
+	t.Run("a long first attempt that fails is retried", func(t *testing.T) {
+		calls := 0
+		err := ExecuteWithRetry(context.Background(), cfg, func() error {
+			calls++
+			if calls > 1 {
+				return nil
+			}
+			time.Sleep(3 * budget)
+			return fmt.Errorf("connection reset by peer")
+		})
+		if err != nil || calls != 2 {
+			t.Fatalf("got %v after %d attempt(s), want the retry's success after 2", err, calls)
+		}
+	})
+
+	t.Run("two long failures end the operation", func(t *testing.T) {
+		calls := 0
+		err := ExecuteWithRetry(context.Background(), cfg, func() error {
+			calls++
+			time.Sleep(3 * budget)
+			return fmt.Errorf("connection reset by peer")
+		})
+		if calls != 2 || err == nil || !strings.Contains(err.Error(), "retries exhausted after") {
+			t.Fatalf("got %v after %d attempt(s), want retries exhausted after 2", err, calls)
+		}
+	})
+
+	t.Run("a first attempt that ran out of time is not retried", func(t *testing.T) {
+		calls := 0
+		err := ExecuteWithRetry(context.Background(), cfg, func() error {
+			calls++
+			time.Sleep(3 * budget)
+			return fmt.Errorf("reading body: %w", context.DeadlineExceeded)
+		})
+		if calls != 1 || err == nil || !strings.Contains(err.Error(), "retries exhausted after") {
+			t.Fatalf("got %v after %d attempt(s), want retries exhausted after 1", err, calls)
+		}
+	})
 }
 
 // TestExecuteWithRetry_OnRetryReportsDelay verifies OnRetry receives the wait it

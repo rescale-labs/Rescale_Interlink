@@ -37,10 +37,12 @@ type Config struct {
 	InitialDelay time.Duration
 	// MaxDelay is the maximum delay between retries (default: 15s)
 	MaxDelay time.Duration
-	// MaxElapsed caps the wall-clock time one operation may spend retrying.
-	// Checked before each wait: if the wait would carry the operation past the
-	// cap, the retry loop gives up and returns the failure instead of sleeping.
-	// Zero means no cap (MaxRetries alone decides).
+	// MaxElapsed caps the wall-clock time one operation may spend retrying,
+	// counted from its first failure so that an attempt that broke after a long
+	// transfer still gets its retry. A first attempt that ran out of time counts
+	// against it. Checked before each wait: if the wait would carry the retrying
+	// past the cap, the retry loop gives up and returns the failure instead of
+	// sleeping. Zero means no cap (MaxRetries alone decides).
 	MaxElapsed time.Duration
 	// CredentialRefresh is an optional function to refresh credentials before each attempt
 	CredentialRefresh func(context.Context) error
@@ -181,13 +183,14 @@ func CalculateBackoff(attempt int, initialDelay, maxDelay time.Duration) time.Du
 // it returns an error wrapping the last failure.
 func ExecuteWithRetry(ctx context.Context, config Config, operation func() error) error {
 	var lastErr error
-	start := time.Now()
+	budgetStart := time.Now()
 
-	// budgetExceeded reports whether waiting for `wait` would push this
-	// operation past MaxElapsed. Keeping the check on the sleep (rather than on
-	// the attempt count) is what bounds the wall-clock stall a user sees.
+	// budgetExceeded reports whether waiting for `wait` would push the retrying
+	// past MaxElapsed. Keeping the check on the sleep (rather than on the
+	// attempt count) is what bounds the time spent retrying; an attempt already
+	// in flight runs to its own end.
 	budgetExceeded := func(wait time.Duration) (time.Duration, bool) {
-		elapsed := time.Since(start)
+		elapsed := time.Since(budgetStart)
 		if config.MaxElapsed <= 0 {
 			return elapsed, false
 		}
@@ -218,6 +221,11 @@ func ExecuteWithRetry(ctx context.Context, config Config, operation func() error
 		}
 
 		lastErr = err
+		// A first attempt that ran out of time was stalled, not transferring:
+		// the time it spent stays spent.
+		if attempt == 0 && !errors.Is(err, context.DeadlineExceeded) {
+			budgetStart = time.Now()
+		}
 
 		// Classify the error to determine retry strategy
 		errType := ClassifyError(err)
