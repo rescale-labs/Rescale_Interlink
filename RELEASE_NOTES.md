@@ -378,6 +378,33 @@ removed.
 - Persistent storage or API errors are retried with visible notices and a bounded retry
   budget, so uploads no longer hang for minutes with no output. The same retry notices
   are shown in the GUI.
+- A storage range or part that breaks after transferring for longer than the 90-second
+  retry budget is retried instead of failing at once. A first attempt that timed out
+  still counts against the budget.
+- A storage request refused on every try ends with
+  `refused after 10 attempts with fresh credentials:` and the service's answer, and each
+  retry notice names the cause `refused`.
+- A proxy that refuses its credentials (HTTP 407) fails an API call at once instead of
+  after about 90 seconds of retries, with no error report, as for a wrong API key. A job
+  creation it refused is recorded as failed, not as possibly created, so `pur resume`
+  creates the job.
+- A download the storage service refuses names the storage request as the step that
+  failed, and its cause gives the operation, the HTTP status, the error code and the
+  request IDs that support needs. When S3 rejects a request's signature and its answer
+  shows that the request changed on the way, a further line names what changed, for
+  example
+  `Changed on the way: S3 received the range header empty (sent: bytes=0-33554431)`, and
+  the advice points to a proxy or security software that inspects HTTPS traffic.
+  `files download` asks you to verify access to the file rather than to a job.
+- A command that fails at run time ends with its error and the report summary, without
+  the command's usage text, which now follows only a mistake in the flags or arguments
+  typed. A mistyped `pur doe --param` or `--param-format` value shows the usage text and
+  saves no error report.
+- Error reports keep ordinary sentences that mention a key or a token, such as
+  `Check your key and signing method.`, as written.
+- A failure whose message holds `dns` or `network` only inside a name or an ID, such as
+  an S3 host ID or `mdns_log.txt`, is offered an error report like any other.
+- A failed file's line ends with `(after N retries)` only when the file was retried.
 - Log output is routed around the progress bars, so bars no longer shred into multi-line
   noise when logging is enabled (including rate-limit and retry notices). Messages from
   the storage libraries no longer print over the progress display.

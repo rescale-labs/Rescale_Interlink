@@ -534,8 +534,11 @@ all; from the second, the wait is a random value between zero and
 `200ms × 2^(retry − 1)`, capped at 15 seconds. So the upper bound doubles each
 time — 400ms at retry 2, 3.2 seconds at retry 5, and the 15-second cap from retry
 8 — while the actual wait, being drawn from that range, is usually shorter. A
-**credential** retry is different again: it pauses a fixed one second and
-refreshes the credentials rather than backing off.
+**refused** retry (the storage service refused the request: any HTTP 403, or an
+expired or rejected credential) is different again: it pauses a fixed one second
+and refreshes the credentials rather than backing off. If every try is refused,
+the error reads `refused after 10 attempts with fresh credentials:` followed by
+the service's answer.
 
 Where they appear is not uniform. Ordinary transfer commands render them beside
 the progress bars as above. `pur run`, `pur resume` and `pur submit-existing`
@@ -552,10 +555,15 @@ instead.
 Not everything is retried. A 4xx response other than 429 is returned to the
 caller unchanged, and so is a 5xx on a job creation or submission `POST`: those
 requests are not idempotent, so retrying one could create the job twice. The
-server's own error is reported instead.
+server's own error is reported instead. A proxy that refuses its credentials
+(answering `407 Proxy Authentication Required`) is not retried either: the call
+fails at once.
 
-Every retried operation has its own 90-second wall-clock budget. The two layers
-report running out of it differently:
+Every retried operation has its own 90-second wall-clock budget. A storage
+transfer starts counting at its first failure, so a range or part that breaks
+after a long transfer still gets its retry; a first attempt that ran out of
+time was stalled, and its time counts. An API call starts counting at its first
+request. The two layers report running out of it differently:
 
 - **Storage transfers.** `retries exhausted after 1m28s (limit 1m30s, 6
   attempt(s)):` then the failing operation's own error.

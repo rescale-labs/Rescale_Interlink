@@ -347,11 +347,11 @@ Only errors where the user cannot self-diagnose are reportable:
 - **Unclassified internal errors** — something unexpected happened
 
 The following are **not reportable** (users can fix these themselves, or nothing broke):
-- Authentication errors (401/403)
+- Errors classified as authentication failures, including a proxy refusing its credentials
 - Network/DNS errors
 - Timeout errors
 - Disk space errors
-- Client errors (400/404)
+- Errors classified as client errors (bad input, such as a wrong ID or bad parameters)
 - Local filesystem refusals (permissions, missing path, read-only volume), including an
   upload refused by another transfer's upload lock
 - User cancellation, and daemon-stopped
@@ -396,7 +396,7 @@ Reports then apply these rules as well:
 - Hex tokens of **20 or more** characters → `[REDACTED]`
 - URL query parameters → `?[REDACTED]`
 - Email addresses → `[EMAIL]`
-- Strings of the form `(bearer|token|key|authorization)[=:\s]+VALUE` → the keyword is preserved and the value becomes `[REDACTED]` (e.g., `bearer abc...` → `bearer=[REDACTED]`)
+- A value assigned with `=` to `bearer`, `token`, `key` or `authorization`, or a credential-length run of non-space characters after them and `:` or a space → the keyword is preserved and the value becomes `[REDACTED]` (e.g., `token=<value>` → `token=[REDACTED]`)
 - Home directory paths → `[HOME]`
 
 In addition, when the report includes the recent **timeline snapshot** (transfer events, job state changes), each timeline entry has its file paths reduced to basename only and job names replaced with `job-N` placeholders. These two transformations apply to timeline entries only, not to the generic redacted error message.

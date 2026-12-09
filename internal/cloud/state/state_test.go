@@ -1669,9 +1669,9 @@ func TestValidateDownloadStateRejectsClaimsPastEOF(t *testing.T) {
 // =============================================================================
 
 // The literals below are the sidecars the shipped release writes, field for
-// field: the JSON names come from the struct tags at round4-base. Editing a
-// state this version generated would not test the same thing, because the
-// fields this version added would be there to remove rather than never written.
+// field: the JSON names come from that release's struct tags. Editing a state
+// this version generated would not test the same thing, because the fields
+// this version added would be there to remove rather than never written.
 // Their substitution slots stand where a JSON string goes, quotes and all —
 // see fillShippedFixture.
 
