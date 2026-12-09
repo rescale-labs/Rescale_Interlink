@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -240,6 +242,52 @@ func TestIsReportable(t *testing.T) {
 				t.Errorf("IsReportable(%q) = %v, want %v", tt.err, got, tt.want)
 			}
 		})
+	}
+}
+
+// A proxy that refuses its credentials is the user's setting to fix, so no
+// report is offered, whichever command ran into it.
+func TestProxyRefusingCredentialsIsNotReported(t *testing.T) {
+	err := errors.New(`request failed: Post "https://platform.example.invalid/api/v3/jobs/": Proxy Authentication Required`)
+	if class := ClassifyErrorClass(err); class != ClassAuth {
+		t.Errorf("classed %s, want %s", class, ClassAuth)
+	}
+	for _, category := range []ErrorCategory{CategoryTransfer, CategoryJobCreate, CategoryPURPipeline} {
+		if IsReportable(err, category) {
+			t.Errorf("reportable for %s", category)
+		}
+	}
+}
+
+// "network" and "dns" are network words only as words of their own, as Go and
+// the systems it reports for write them. Inside a name, a path or an S3 host ID
+// the letters say nothing about the network, and the failure keeps its report.
+func TestNetworkWordsCountOnlyAsWords(t *testing.T) {
+	server := &net.TCPAddr{IP: net.ParseIP("192.0.2.10"), Port: 443}
+	for _, tt := range []struct {
+		err  error
+		want ErrorClass
+	}{
+		{&net.OpError{Op: "dial", Net: "tcp", Addr: server, Err: os.NewSyscallError("connect", syscall.ENETUNREACH)}, ClassNetwork},
+		{&net.OpError{Op: "dial", Net: "tcp", Addr: server, Err: os.NewSyscallError("connect", syscall.ENETDOWN)}, ClassNetwork},
+		{&net.OpError{Op: "read", Net: "tcp", Addr: server, Err: os.NewSyscallError("read", syscall.ENETRESET)}, ClassNetwork},
+		{&net.OpError{Op: "read", Net: "tcp", Addr: server, Err: net.ErrClosed}, ClassNetwork},
+		{errors.New("dial tcp 192.0.2.10:443: connectex: A socket operation was attempted to an unreachable network."), ClassNetwork}, // Windows
+		{errors.New("read tcp 192.0.2.10:443: wsarecv: A socket operation encountered a dead network."), ClassNetwork},                // Windows
+		{errors.New(`Get "https://platform.rescale.test/api/v3/users/me/": Network Authentication Required`), ClassNetwork},           // a proxy's 511
+		{&net.DNSError{Err: "cannot unmarshal DNS message", Name: "example-bucket.s3.us-east-1.amazonaws.com", Server: "192.0.2.53:53"}, ClassNetwork},
+		{&net.DNSError{Err: "no answer from DNS server", Name: "platform.rescale.test"}, ClassNetwork},
+		{&net.DNSError{Err: "dnsquery: DNS server failure.", Name: "platform.rescale.test"}, ClassNetwork}, // Windows
+		{errors.New("S3 GetObject returned HTTP 403 AccessDenied: Access Denied (request ID EXAMPLEREQUESTID, host ID EXAMPLEhostID+DNS/exampleHOSTid=)"), ClassInternal},
+		{errors.New("failed to upload /Users/jd/sweep/mdns_log.txt: some unexpected error"), ClassInternal},
+		{errors.New("failed to upload /Users/jd/sweep/DNS/in.dat: some unexpected error"), ClassInternal},
+		{errors.New("failed to upload /Users/jd/runs/network_model/in.dat: some unexpected error"), ClassInternal},
+		{errors.New(`failed to upload C:\runs\network\in.dat: some unexpected error`), ClassInternal},
+	} {
+		class, reportable := ClassifyErrorClass(tt.err), IsReportable(tt.err, CategoryTransfer)
+		if class != tt.want || reportable != (tt.want == ClassInternal) {
+			t.Errorf("%q: classed %s, reportable %v; want %s, %v", tt.err, class, reportable, tt.want, tt.want == ClassInternal)
+		}
 	}
 }
 

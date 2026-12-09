@@ -279,6 +279,16 @@ var statusPattern = regexp.MustCompile(`(?i)(?:^|[\s(\["',;:>])(?:` +
 	`([1-5]\d\d) (?:bad request|unauthorized|forbidden|not found|too many requests|internal server error|bad gateway|service unavailable)` +
 	`)(?:$|[\r\n)\]"',;:<]|\.(?:\s|$))`)
 
+// networkWord finds "network" or "dns" as a word of a sentence: after the start,
+// a space, a bracket or a quote, and before the end, a space, closing
+// punctuation or a full stop that ends the sentence. That is how Go and the
+// systems it reports for write them: "use of closed network connection",
+// "connect: network is unreachable", Windows' "A socket operation was attempted
+// to an unreachable network.", "no answer from DNS server". Joined to a name, a
+// path or an ID either word says nothing about the network: "network_model/",
+// "mdns_log.txt", "/sweep/DNS/", an S3 host ID.
+var networkWord = regexp.MustCompile(`(?:^|[\s(\["'])(?:network|dns)(?:$|[\s)\]"',;:]|\.(?:$|[\s)\]"']))`)
+
 // httpStatus returns the HTTP status msg states, or 0 if it states none.
 func httpStatus(msg string) int {
 	if m := statusPattern.FindStringSubmatch(msg); m != nil {
@@ -318,7 +328,10 @@ func classifyMessage(msg string, status int, response string) ErrorClass {
 
 	lower := strings.ToLower(msg)
 	switch {
-	case strings.Contains(lower, "unauthorized") || strings.Contains(lower, "forbidden"):
+	// A proxy refusing its credentials (a 407 to the CONNECT, which carries no
+	// status of its own) is a setting the user can correct, like a wrong key.
+	case strings.Contains(lower, "unauthorized") || strings.Contains(lower, "forbidden") ||
+		strings.Contains(lower, "proxy authentication required"):
 		return ClassAuth
 	// The local file system's words come before the network and timeout
 	// words, which a path can hold: ".../timeout_study/in.dat: permission denied".
@@ -351,7 +364,7 @@ func classifyMessage(msg string, status int, response string) ErrorClass {
 	case strings.Contains(lower, "timeout") || strings.Contains(lower, "deadline exceeded"):
 		return ClassTimeout
 	case strings.Contains(lower, "connection refused") || strings.Contains(lower, "no such host") ||
-		strings.Contains(lower, "network") || strings.Contains(lower, "dns"):
+		networkWord.MatchString(lower):
 		return ClassNetwork
 	case strings.Contains(lower, "internal server"):
 		return ClassServerError
