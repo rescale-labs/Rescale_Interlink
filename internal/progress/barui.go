@@ -247,13 +247,19 @@ func (b *barBase) finish(arrow, localPath, peer, fileID string, err error) {
 		b.bar.Abort(false) // false = don't remove (show failure)
 	}
 
-	retries := atomic.LoadInt32(&b.retries)
-	b.write(fmt.Sprintf("✗ %s %s %s: %s (after %d retries)\n",
+	retried := ""
+	switch retries := atomic.LoadInt32(&b.retries); {
+	case retries == 1:
+		retried = " (after 1 retry)"
+	case retries > 1:
+		retried = fmt.Sprintf(" (after %d retries)", retries)
+	}
+	b.write(fmt.Sprintf("✗ %s %s %s: %s%s\n",
 		truncatePath(localPath, 2),
 		arrow,
 		peer,
 		reporting.RedactSecrets(err.Error()),
-		retries))
+		retried))
 }
 
 // write sends a summary line out.

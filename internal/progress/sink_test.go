@@ -99,26 +99,13 @@ func TestStdlibLogRoutesThroughSink(t *testing.T) {
 // URL's credentials: its failure line, the log lines passed to the terminal, and
 // the notices written above the bars.
 func TestTransferOutputRedactsCredentials(t *testing.T) {
-	capture := func(std **os.File, fn func()) string {
-		f, err := os.CreateTemp(t.TempDir(), "out")
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer f.Close()
-		orig := *std
-		*std = f
-		defer func() { *std = orig }()
-		fn()
-		out, _ := os.ReadFile(f.Name())
-		return string(out)
-	}
 	cause := errors.New(`failed to stage block 0: Put "https://a.blob.core.windows.net/c/f?comp=block&sig=SECRET": EOF`)
 	var logged strings.Builder
 	fmt.Fprintln(SinkWriter(&logged), cause)
 	for sink, out := range map[string]string{
 		"log line": logged.String(),
-		"notice":   capture(&os.Stderr, func() { fmt.Fprintln((&barGroup{}).LogWriter(), cause) }),
-		"failure line": capture(&os.Stdout, func() {
+		"notice":   capture(t, &os.Stderr, func() { fmt.Fprintln((&barGroup{}).LogWriter(), cause) }),
+		"failure line": capture(t, &os.Stdout, func() {
 			(&barBase{group: &barGroup{}}).finish("→", "/in/data.bin", "folder", "", cause)
 		}),
 	} {
@@ -126,6 +113,42 @@ func TestTransferOutputRedactsCredentials(t *testing.T) {
 			t.Errorf("the %s printed %q, want the signature redacted", sink, out)
 		}
 	}
+}
+
+// A failed file's line counts its retries only when there were any, in words
+// that fit the count.
+func TestFailureLineCountsRetries(t *testing.T) {
+	for retries, want := range map[int]string{
+		0: "data.bin → folder: connection reset by peer\n",
+		1: "data.bin → folder: connection reset by peer (after 1 retry)\n",
+		3: "data.bin → folder: connection reset by peer (after 3 retries)\n",
+	} {
+		bar := &barBase{group: &barGroup{}}
+		bar.SetRetry(retries)
+		out := capture(t, &os.Stdout, func() {
+			bar.finish("→", "/in/data.bin", "folder", "", errors.New("connection reset by peer"))
+		})
+		if !strings.HasSuffix(out, want) {
+			t.Errorf("with a retry count of %d the line reads %q, want it to end %q", retries, out, want)
+		}
+	}
+}
+
+// capture returns what fn writes to *std, which is os.Stdout or os.Stderr.
+func capture(t *testing.T, std **os.File, fn func()) string {
+	t.Helper()
+
+	f, err := os.CreateTemp(t.TempDir(), "out")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	orig := *std
+	*std = f
+	defer func() { *std = orig }()
+	fn()
+	out, _ := os.ReadFile(f.Name())
+	return string(out)
 }
 
 func TestNewUploadUIClaimsSinkOnlyOnTerminal(t *testing.T) {
