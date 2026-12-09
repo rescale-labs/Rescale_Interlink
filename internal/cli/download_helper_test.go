@@ -14,10 +14,13 @@ import (
 
 	azruntime "github.com/Azure/azure-sdk-for-go/sdk/azcore/runtime"
 	"github.com/aws/aws-sdk-go-v2/aws"
+	awscreds "github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 
 	"github.com/rescale/rescale-int/internal/api"
 	"github.com/rescale/rescale-int/internal/cloud/download"
+	s3provider "github.com/rescale/rescale-int/internal/cloud/providers/s3"
+	"github.com/rescale/rescale-int/internal/cloud/providers/testsupport"
 	"github.com/rescale/rescale-int/internal/config"
 	"github.com/rescale/rescale-int/internal/models"
 	"github.com/rescale/rescale-int/internal/reporting"
@@ -77,7 +80,7 @@ func TestFormatDownloadError(t *testing.T) {
 			noJobID:     true,
 			storageType: "S3Storage",
 			err:         errors.New("timeout"),
-			wantPresent: []string{"file fileXYZ"},
+			wantPresent: []string{"file fileXYZ", "verify you have access to this file"},
 			wantAbsent:  []string{"job "},
 		},
 		{
@@ -106,6 +109,7 @@ func TestFormatDownloadError(t *testing.T) {
 
 		// Step classification: the phrase the user sees for where it broke.
 		{name: "step: credentials", err: errors.New("failed to get Azure credentials for file abc123: Forbidden"), wantPresent: []string{"fetching storage credentials"}},
+		{name: "step: the retry's refusal, no storage answer", err: errors.New("refused after 10 attempts with fresh credentials: Forbidden"), wantPresent: []string{"fetching storage credentials"}},
 		{name: "step: download", err: errors.New("file size mismatch"), wantPresent: []string{"downloading from storage"}},
 		{name: "step: checksum", err: errors.New("checksum verification failed"), wantPresent: []string{"verifying checksum"}},
 		{name: "step: client creation", err: errors.New("failed to create Azure client: invalid SAS"), wantPresent: []string{"creating storage client"}},
@@ -152,20 +156,21 @@ const (
 	s3HostID    = "EXAMPLEhostIDexampleHOSTidEXAMPLEhostIDexampleHOSTidEXAMPLEhostIDexample+/0="
 )
 
-// s3Error is the error the S3 SDK returns from op (GetObject or HeadObject)
-// when whatever listens at S3's address handles the request with answer.
-func s3Error(t *testing.T, op string, answer http.HandlerFunc) error {
+// s3Error is the error the S3 SDK returns from op (HeadObject, or a ranged
+// GetObject) when whatever listens at S3's address handles the request with
+// answer, from a client built with options.
+func s3Error(t *testing.T, op string, answer http.HandlerFunc, options ...func(*s3.Options)) error {
 	t.Helper()
 	server := httptest.NewServer(answer)
 	defer server.Close()
 	client := s3.New(s3.Options{Region: "us-east-1", BaseEndpoint: aws.String(server.URL), UsePathStyle: true,
-		Credentials: aws.AnonymousCredentials{}, Retryer: aws.NopRetryer{}})
+		Credentials: aws.AnonymousCredentials{}, Retryer: aws.NopRetryer{}}, options...)
 	bucket, key := aws.String("example-bucket"), aws.String("results.dat")
 	var err error
 	if op == "HeadObject" {
 		_, err = client.HeadObject(context.Background(), &s3.HeadObjectInput{Bucket: bucket, Key: key})
 	} else {
-		_, err = client.GetObject(context.Background(), &s3.GetObjectInput{Bucket: bucket, Key: key})
+		_, err = client.GetObject(context.Background(), &s3.GetObjectInput{Bucket: bucket, Key: key, Range: aws.String("bytes=0-33554431")})
 	}
 	if err == nil {
 		t.Fatalf("%s succeeded against an error answer", op)
@@ -188,12 +193,19 @@ func s3Answer(status int, code, message string) http.HandlerFunc {
 // A storage service's answer is the step and the cause, whatever the transfer
 // wrapped around it, and is offered a report as the SDK's own text is: S3's
 // 403s are, but for a HEAD's, and Azure's are not. A request nothing answered
-// keeps its root cause.
+// keeps its root cause. A rejected signature says what changed on the way when
+// the S3 client knows.
 func TestFormatDownloadErrorStorageResponse(t *testing.T) {
 	const signature = "The request signature we calculated does not match the signature you provided. Check your key and signing method."
+	const proxy = ". The storage service rejected the request's signature. If this keeps happening, a proxy or security software that " +
+		"inspects HTTPS traffic may be changing the request on the way: ask your IT team to check it."
 	const access = ", or verify you have access to this job"
-	const credential = "credential error after 10 attempts" // the retry's name for every 403
+	const refused = "refused after 10 attempts with fresh credentials" // the retry's name for every 403
 	s3IDs := " (request ID " + s3RequestID + ", host ID " + s3HostID + ")"
+	stripRange := func(o *s3.Options) { // a signed request, and a proxy that removes its Range header
+		o.Credentials = awscreds.NewStaticCredentialsProvider("EXAMPLEACCESSKEYID", "EXAMPLESECRETKEY", "EXAMPLESESSIONTOKEN0123456789")
+		o.HTTPClient = &http.Client{Transport: testsupport.Changing(http.DefaultTransport, func(r *http.Request) { r.Header.Del("Range") })}
+	}
 	proxyPage := func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = fmt.Fprint(w, "<!DOCTYPE html><html><head><meta charset=utf-8><title>Blocked</title></head><body>Blocked</body></html>")
@@ -210,23 +222,25 @@ func TestFormatDownloadErrorStorageResponse(t *testing.T) {
 		class                reporting.ErrorClass
 		reportable           bool
 	}{
-		{"S3 signature rejected", "S3Storage", credential, s3Error(t, "GetObject", s3Answer(403, "SignatureDoesNotMatch", signature)),
-			"S3 GetObject returned HTTP 403 SignatureDoesNotMatch: " + signature + s3IDs,
-			". The storage service rejected the request's signature. If this keeps happening, a proxy or security software that " +
-				"inspects HTTPS traffic may be changing the request on the way: ask your IT team to check it.",
-			reporting.ClassInternal, true},
-		{"S3 access denied", "S3Storage", credential, s3Error(t, "GetObject", s3Answer(403, "AccessDenied", "Access Denied")),
+		{"S3 signature rejected", "S3Storage", refused, s3Error(t, "GetObject", s3Answer(403, "SignatureDoesNotMatch", signature)),
+			"S3 GetObject returned HTTP 403 SignatureDoesNotMatch: " + signature + s3IDs, proxy, reporting.ClassInternal, true},
+		{"S3 signature rejected, Range removed on the way", "S3Storage", refused,
+			s3Error(t, "GetObject", testsupport.S3SignatureMismatch(nil), stripRange, s3provider.DiagnoseSignatureMismatch),
+			"S3 GetObject returned HTTP 403 SignatureDoesNotMatch: " + signature +
+				"\n  Changed on the way: S3 received the range header empty (sent: bytes=0-33554431)",
+			proxy, reporting.ClassInternal, true},
+		{"S3 access denied", "S3Storage", refused, s3Error(t, "GetObject", s3Answer(403, "AccessDenied", "Access Denied")),
 			"S3 GetObject returned HTTP 403 AccessDenied: Access Denied" + s3IDs, access, reporting.ClassInternal, true},
-		{"S3 HEAD refused", "S3Storage", credential, s3Error(t, "HeadObject", s3Answer(403, "AccessDenied", "Access Denied")),
+		{"S3 HEAD refused", "S3Storage", refused, s3Error(t, "HeadObject", s3Answer(403, "AccessDenied", "Access Denied")),
 			"S3 HeadObject returned HTTP 403 Forbidden: Forbidden" + s3IDs, access, reporting.ClassAuth, false},
 		{"S3 HEAD found nothing", "S3Storage", "", s3Error(t, "HeadObject", s3Answer(404, "NoSuchKey", "The specified key does not exist.")),
 			"S3 HeadObject returned HTTP 404 NotFound" + s3IDs, access, reporting.ClassInternal, true},
-		{"a proxy's page in S3's place", "S3Storage", credential, s3Error(t, "GetObject", proxyPage),
+		{"a proxy's page in S3's place", "S3Storage", refused, s3Error(t, "GetObject", proxyPage),
 			"S3 GetObject got HTTP 403 with a response S3 did not write (XML syntax error on line 1: unquoted or missing attribute value in element)",
 			access, reporting.ClassInternal, true},
 		{"S3 never answered", "S3Storage", "operation failed after 10 attempts", s3Error(t, "GetObject", hangUp),
 			"EOF", access, reporting.ClassInternal, true},
-		{"Azure authentication failed", "AzureStorage", credential, azruntime.NewResponseError(&http.Response{StatusCode: 403, Body: http.NoBody,
+		{"Azure authentication failed", "AzureStorage", refused, azruntime.NewResponseError(&http.Response{StatusCode: 403, Body: http.NoBody,
 			Header: http.Header{"X-Ms-Error-Code": {"AuthenticationFailed"}, "X-Ms-Request-Id": {"12345678-90ab-4cde-8f01-23456789abcd"}}}),
 			"Azure Storage returned HTTP 403: AuthenticationFailed (request ID 12345678-90ab-4cde-8f01-23456789abcd)",
 			access, reporting.ClassAuth, false},

@@ -3,6 +3,7 @@
 // fake endpoint, so they need the same redirecting HTTP client, the same
 // position-dependent payload, the same multi-threaded transfer handle and the
 // same on-disk resume state — stated here once instead of once per provider.
+// The S3 and CLI tests of a rejected signature share its fake S3 answer.
 package testsupport
 
 import (
@@ -12,9 +13,11 @@ import (
 	"crypto/cipher"
 	"crypto/tls"
 	"encoding/json"
+	"encoding/xml"
 	"net"
 	nethttp "net/http"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/rescale/rescale-int/internal/cloud/state"
@@ -37,6 +40,55 @@ func RedirectingHTTPClient(addr string) *nethttp.Client {
 			},
 			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
 		},
+	}
+}
+
+// Changing is base with each request changed by change after it is signed, as a
+// proxy or security software on the way changes it.
+func Changing(base nethttp.RoundTripper, change func(*nethttp.Request)) nethttp.RoundTripper {
+	return roundTripFunc(func(r *nethttp.Request) (*nethttp.Response, error) {
+		r = r.Clone(r.Context())
+		change(r)
+		return base.RoundTrip(r)
+	})
+}
+
+type roundTripFunc func(*nethttp.Request) (*nethttp.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *nethttp.Request) (*nethttp.Response, error) { return f(r) }
+
+// S3SignatureMismatch answers every request as S3 answers one whose signature
+// it cannot match: 403, and a body with the caller's access key ID and
+// signature and S3's canonical request, which is the request as it arrived,
+// session token and all. edit, if not nil, rewrites the canonical request; ""
+// leaves it out.
+func S3SignatureMismatch(edit func(canonical string) string) nethttp.HandlerFunc {
+	return func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		auth := r.Header.Get("Authorization")
+		_, keyID, _ := strings.Cut(auth, "Credential=")
+		keyID, _, _ = strings.Cut(keyID, "/")
+		_, signed, _ := strings.Cut(auth, "SignedHeaders=")
+		signed, _, _ = strings.Cut(signed, ",")
+		_, signature, _ := strings.Cut(auth, "Signature=")
+		lines := []string{r.Method, r.URL.EscapedPath(), r.URL.RawQuery}
+		for _, name := range strings.Split(signed, ";") {
+			value := strings.Join(r.Header.Values(name), ",")
+			if name == "host" {
+				value = r.Host
+			}
+			lines = append(lines, name+":"+value)
+		}
+		canonical := strings.Join(append(lines, "", signed, r.Header.Get("X-Amz-Content-Sha256")), "\n")
+		if edit != nil {
+			canonical = edit(canonical)
+		}
+		w.WriteHeader(nethttp.StatusForbidden)
+		_ = xml.NewEncoder(w).Encode(struct {
+			XMLName                                          xml.Name `xml:"Error"`
+			Code, Message, AWSAccessKeyId, SignatureProvided string
+			CanonicalRequest                                 string `xml:",omitempty"`
+		}{Code: "SignatureDoesNotMatch", AWSAccessKeyId: keyID, SignatureProvided: signature, CanonicalRequest: canonical,
+			Message: "The request signature we calculated does not match the signature you provided. Check your key and signing method."})
 	}
 }
 

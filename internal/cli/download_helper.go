@@ -811,24 +811,30 @@ func formatDownloadError(fileName, fileID, jobID, storageType string, err error)
 	if strings.Contains(rootMsg, "Go struct field") || strings.Contains(rootMsg, "json:") {
 		rootMsg = "unexpected credential response format"
 	}
+	// A file download has no job to lack access to.
+	errCtx, access := fmt.Sprintf("file %s", fileID), "file"
+	if jobID != "" {
+		errCtx, access = fmt.Sprintf("file %s, job %s", fileID, jobID), "job"
+	}
+
 	// The storage service's own answer says what failed, whatever a retry
-	// wrapped around it (every 403 is a "credential error" there).
-	hint := ", or verify you have access to this job"
+	// wrapped around it (there every 403 is "refused ... with fresh
+	// credentials"). For a rejected signature, the S3 client may know which
+	// part of the request changed on the way.
+	hint, changed := ", or verify you have access to this "+access, ""
 	if desc, code := reporting.StorageResponse(err); desc != "" {
 		step, rootMsg = "downloading from storage", desc
 		if code == "SignatureDoesNotMatch" {
 			hint = ". The storage service rejected the request's signature. If this keeps happening, a proxy or security software " +
 				"that inspects HTTPS traffic may be changing the request on the way: ask your IT team to check it."
+			var diagnosis interface{ ChangedOnTheWay() string }
+			if errors.As(err, &diagnosis) {
+				changed = "\n  Changed on the way: " + diagnosis.ChangedOnTheWay()
+			}
 		}
 	}
 	rootMsg = reporting.RedactSecrets(rootMsg)
 
-	// Build context string
-	errCtx := fmt.Sprintf("file %s", fileID)
-	if jobID != "" {
-		errCtx = fmt.Sprintf("file %s, job %s", fileID, jobID)
-	}
-
-	return fmt.Errorf("download failed for %q (%s, storage: %s)\n  Step: %s\n  Cause: %s\n  Try: rerun with --debug for details%s",
-		fileName, errCtx, storageType, step, rootMsg, hint)
+	return fmt.Errorf("download failed for %q (%s, storage: %s)\n  Step: %s\n  Cause: %s%s\n  Try: rerun with --debug for details%s",
+		fileName, errCtx, storageType, step, rootMsg, changed, hint)
 }

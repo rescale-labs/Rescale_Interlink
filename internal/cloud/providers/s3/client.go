@@ -136,7 +136,7 @@ func newSDKClient(region string, httpClient *nethttp.Client, creds aws.Credentia
 	if fips {
 		opts.EndpointOptions.UseFIPSEndpoint = aws.FIPSEndpointStateEnabled
 	}
-	return s3.New(opts)
+	return s3.New(opts, DiagnoseSignatureMismatch)
 }
 
 // Client returns the underlying S3 client.
