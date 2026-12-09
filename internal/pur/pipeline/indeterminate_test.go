@@ -4,6 +4,7 @@ import (
 	"context"
 	nethttp "net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -204,6 +205,64 @@ func TestIndeterminateCreateIsRecordedAndNotRepeatedOnResume(t *testing.T) {
 	}
 	if again := stateOf(t, stateFile, 1); again.SubmitStatus != "indeterminate" {
 		t.Errorf("after the resume SubmitStatus = %q, want it still %q", again.SubmitStatus, "indeterminate")
+	}
+}
+
+// TestCreateRefusedByTheProxyIsCreatedOnResume covers a proxy that refuses its
+// credentials: it answers the CONNECT itself, so the creation never reached the
+// platform. That is an ordinary failure, which the next resume creates, not a
+// job that may exist and that only --recreate-indeterminate creates again.
+func TestCreateRefusedByTheProxyIsCreatedOnResume(t *testing.T) {
+	root := namespaceTestRoot(t)
+	runDir := filepath.Join(root, "Run_1")
+	if err := os.MkdirAll(runDir, 0o755); err != nil {
+		t.Fatalf("mkdir run: %v", err)
+	}
+	stateFile := filepath.Join(root, "state.csv")
+	spec := uploadedJobSpec(runDir)
+	seedUploaded(t, stateFile, spec)
+
+	// The test client sends through http.DefaultTransport.
+	proxy := httptest.NewServer(nethttp.HandlerFunc(func(w nethttp.ResponseWriter, _ *nethttp.Request) {
+		w.WriteHeader(nethttp.StatusProxyAuthRequired)
+	}))
+	defer proxy.Close()
+	proxyURL, _ := url.Parse(proxy.URL)
+	direct := nethttp.DefaultTransport
+	t.Cleanup(func() { nethttp.DefaultTransport = direct })
+	nethttp.DefaultTransport = &nethttp.Transport{Proxy: nethttp.ProxyURL(proxyURL)}
+	first, _, _ := runBatch(t, []models.JobSpec{spec}, stateFile, "https://platform.rescale.test")
+	nethttp.DefaultTransport = direct
+
+	if st := stateOf(t, stateFile, 1); st.SubmitStatus != "failed" || !strings.Contains(st.ErrorMessage, "Proxy Authentication Required") {
+		t.Errorf("SubmitStatus = %q, ErrorMessage = %q; want a failure naming the proxy's refusal", st.SubmitStatus, st.ErrorMessage)
+	}
+	if failed := first.countFailedJobs(); failed != 1 {
+		t.Errorf("run counts %d failure(s), want 1", failed)
+	}
+
+	var mu sync.Mutex
+	creates := 0
+	server := httptest.NewServer(nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		body := `{}`
+		if isCreate(r) {
+			mu.Lock()
+			creates++
+			mu.Unlock()
+			w.WriteHeader(nethttp.StatusCreated)
+			body = `{"id":"job-abc"}`
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	defer server.Close()
+
+	if _, _, err := runBatch(t, []models.JobSpec{spec}, stateFile, server.URL); err != nil {
+		t.Errorf("resume: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if st := stateOf(t, stateFile, 1); creates != 1 || st.JobID != "job-abc" {
+		t.Errorf("resume created the job %d time(s) and recorded JobID %q, want once and %q", creates, st.JobID, "job-abc")
 	}
 }
 

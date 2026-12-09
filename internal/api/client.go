@@ -154,10 +154,11 @@ func createsPlatformRecord(method, path string) bool {
 // requestNeverLeft reports that a transport failure happened before the request
 // could reach the platform, so nothing can have acted on it.
 //
-// A dial that never connected and a name that never resolved are the two cases
-// that say so. Everything else — a timeout, a reset, a connection closed with
-// no response — leaves it unknown whether the platform received the request and
-// acted on it, which for a create means a retry can mint a duplicate.
+// A dial that never connected, a name that never resolved and a proxy that
+// refused the tunnel are the three cases that say so. Everything else — a
+// timeout, a reset, a connection closed with no response — leaves it unknown
+// whether the platform received the request and acted on it, which for a create
+// means a retry can mint a duplicate.
 func requestNeverLeft(err error) bool {
 	var dnsErr *net.DNSError
 	if errors.As(err, &dnsErr) {
@@ -167,7 +168,17 @@ func requestNeverLeft(err error) bool {
 	if errors.As(err, &opErr) && opErr.Op == "dial" {
 		return true
 	}
-	return false
+	return proxyRefusedCredentials(err)
+}
+
+// proxyRefusedCredentials reports that a proxy answered the CONNECT for an
+// HTTPS request with 407. net/http reports that as an error holding nothing but
+// the proxy's reason phrase, which some proxies follow with words of their own,
+// so the phrase is matched at its start.
+func proxyRefusedCredentials(err error) bool {
+	var urlErr *neturl.Error
+	return errors.As(err, &urlErr) &&
+		strings.HasPrefix(strings.ToLower(urlErr.Err.Error()), "proxy authentication required")
 }
 
 // retryPolicy holds what go-retryablehttp's callbacks need: the shared limiter
@@ -283,6 +294,10 @@ func (p *retryPolicy) classify(ctx context.Context, resp *nethttp.Response, err 
 		// response's ID, so the earlier records would exist untracked. The
 		// caller is handed the failure instead, to reconcile or report.
 		if isNonIdempotentCreate(ctx) && !requestNeverLeft(err) {
+			return false, nil
+		}
+		// Nor where a proxy refused its credentials: it refuses every retry alike.
+		if proxyRefusedCredentials(err) {
 			return false, nil
 		}
 		return retryablehttp.DefaultRetryPolicy(ctx, resp, err)
@@ -1032,8 +1047,8 @@ func (c *Client) RegisterFile(ctx context.Context, fileReq *models.CloudFileRequ
 //
 // live is whether the caller's context was still alive when the request was
 // handed over: a call that started on a dead context sent nothing. From there
-// on only a dial that never connected and a name that never resolved are proof
-// that nothing was delivered. A cancellation or deadline arriving mid-flight is
+// on only what requestNeverLeft accepts is proof that nothing was delivered.
+// A cancellation or deadline arriving mid-flight is
 // not: it cannot be told from one that arrives after the platform already acted,
 // so it is reported as possible delivery rather than a plain cancellation. That
 // the caller can no longer reconcile is a separate question from whether there

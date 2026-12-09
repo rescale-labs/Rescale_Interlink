@@ -1367,6 +1367,63 @@ func TestSlowSuccessSurvivesTheRetryBudget(t *testing.T) {
 	}
 }
 
+// TestProxyRefusingCredentialsIsNotRetried drives the real retry wiring through
+// a proxy that answers every CONNECT alike. A refusal of the proxy credentials
+// will be the same on every retry, so the call fails on the first CONNECT; a
+// proxy that is failing rather than refusing is still retried.
+func TestProxyRefusingCredentialsIsNotRetried(t *testing.T) {
+	const retryMax = 2
+	for _, tc := range []struct {
+		name, status string
+		wantConnects int32
+	}{
+		{"407", "407 Proxy Authentication Required", 1},
+		{"407 with the proxy's own words after the phrase", "407 Proxy Authentication Required (example detail)", 1},
+		{"503 from the proxy", "503 Service Unavailable", retryMax + 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var connects int32
+			policy, _ := newRetryTestPolicy(t, time.Minute)
+			retryClient := newRetryClient(throughProxy(t, tc.status, &connects), policy, retryMax, time.Millisecond, 2*time.Millisecond)
+			req, _ := http.NewRequestWithContext(withRetryBudget(context.Background()), "GET",
+				"https://platform.rescale.test/api/v3/users/me/", nil)
+
+			resp, err := retryClient.StandardClient().Do(req)
+			if err == nil {
+				resp.Body.Close()
+				t.Fatal("Do() succeeded through a proxy that answered every CONNECT with an error")
+			}
+			if got := atomic.LoadInt32(&connects); got != tc.wantConnects {
+				t.Errorf("proxy saw %d CONNECTs, want %d", got, tc.wantConnects)
+			}
+			if _, phrase, _ := strings.Cut(tc.status, " "); !strings.HasSuffix(err.Error(), ": "+phrase) {
+				t.Errorf("error %q does not end with the proxy's answer %q", err, phrase)
+			}
+		})
+	}
+}
+
+// throughProxy returns a client that sends through a local proxy answering
+// every CONNECT with status, a status line such as "407 Proxy Authentication
+// Required", and counts the CONNECTs into connects.
+func throughProxy(t *testing.T, status string, connects *int32) *http.Client {
+	t.Helper()
+
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		atomic.AddInt32(connects, 1) // an HTTPS request through a proxy is a CONNECT
+		conn, buf, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		_, _ = buf.WriteString("HTTP/1.1 " + status + "\r\nContent-Length: 0\r\n\r\n")
+		_ = buf.Flush()
+	}))
+	t.Cleanup(proxy.Close)
+	proxyURL, _ := neturl.Parse(proxy.URL)
+	return &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(proxyURL)}}
+}
+
 // trackedBody records whether a response body was read and closed.
 type trackedBody struct {
 	reader io.Reader

@@ -51,6 +51,12 @@ func newRetryingTestClient(t *testing.T, serverURL string) *Client {
 // the client ConfigureHTTPClient builds) shortened enough to fire during a test.
 func newRetryingTestClientWithTimeout(t *testing.T, serverURL string, timeout time.Duration) *Client {
 	t.Helper()
+	return newRetryingTestClientVia(t, serverURL, &http.Client{Timeout: timeout})
+}
+
+// newRetryingTestClientVia is newRetryingTestClient sending through inner.
+func newRetryingTestClientVia(t *testing.T, serverURL string, inner *http.Client) *Client {
+	t.Helper()
 
 	client := NewClientForTest(&config.Config{
 		APIBaseURL: serverURL,
@@ -60,7 +66,7 @@ func newRetryingTestClientWithTimeout(t *testing.T, serverURL string, timeout ti
 	policy, _ := newRetryTestPolicy(t, 2*time.Second)
 	policy.baseURL = client.baseURL
 	policy.store = client.store
-	client.httpClient = newRetryClient(&http.Client{Timeout: timeout}, policy,
+	client.httpClient = newRetryClient(inner, policy,
 		apiRetryMax, 5*time.Millisecond, 10*time.Millisecond).StandardClient()
 	return client
 }
@@ -694,8 +700,9 @@ func TestCreateJobReportsAPossibleJobWhenTheCallerCancels(t *testing.T) {
 
 // TestCreateJobDoesNotClaimAJobItNeverSent is the boundary of the two tests
 // above: a request that never left carries nothing, so telling the user to go
-// looking for a job would be a false alarm. Covers both proofs — a context that
-// was already dead when the call started, and a dial that never connected.
+// looking for a job would be a false alarm. Covers each proof — a context that
+// was already dead when the call started, a dial that never connected, and a
+// proxy that refused the tunnel.
 func TestCreateJobDoesNotClaimAJobItNeverSent(t *testing.T) {
 	handler := newCountingHandler()
 	handler.on("POST /api/v3/jobs/", func(w http.ResponseWriter, r *http.Request) {
@@ -737,6 +744,19 @@ func TestCreateJobDoesNotClaimAJobItNeverSent(t *testing.T) {
 		}
 		if errors.Is(err, ErrJobMayExist) {
 			t.Errorf("error %q claims a job may exist for a dial that never connected", err)
+		}
+	})
+
+	t.Run("the proxy refused its credentials", func(t *testing.T) {
+		client := newRetryingTestClientVia(t, "https://platform.rescale.test",
+			throughProxy(t, "407 Proxy Authentication Required", new(int32)))
+
+		_, err := client.CreateJob(context.Background(), models.JobRequest{Name: "Run_17"})
+		if err == nil || !strings.HasSuffix(err.Error(), ": Proxy Authentication Required") {
+			t.Fatalf("CreateJob() error = %v, want the proxy's refusal", err)
+		}
+		if errors.Is(err, ErrJobMayExist) {
+			t.Errorf("error %q claims a job may exist for a request the proxy refused", err)
 		}
 	})
 }
