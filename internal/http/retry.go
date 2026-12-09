@@ -259,7 +259,9 @@ func ExecuteWithRetry(ctx context.Context, config Config, operation func() error
 				}
 				continue
 			}
-			return fmt.Errorf("credential error after %d attempts: %w", config.MaxRetries, err)
+			// Says what happened, not why: a changed signature or a denied or
+			// archived object is refused the same way as a stale credential.
+			return fmt.Errorf("refused after %d attempts with fresh credentials: %w", config.MaxRetries, err)
 
 		case ErrorTypeNetwork, ErrorTypeRetryable:
 			// Network or server errors - use exponential backoff
@@ -294,13 +296,14 @@ func ExecuteWithRetry(ctx context.Context, config Config, operation func() error
 	return fmt.Errorf("operation failed after %d attempts: %w", config.MaxRetries, lastErr)
 }
 
-// ErrorTypeName returns a human-readable name for an ErrorType
+// ErrorTypeName returns the name retry notices give an ErrorType: what
+// happened, not a diagnosis.
 func ErrorTypeName(errType ErrorType) string {
 	switch errType {
 	case ErrorTypeSuccess:
 		return "success"
 	case ErrorTypeCredential:
-		return "credential"
+		return "refused"
 	case ErrorTypeNetwork:
 		return "network"
 	case ErrorTypeRetryable:

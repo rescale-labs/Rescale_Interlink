@@ -26,7 +26,7 @@ type RetryEvent struct {
 	// MaxAttempts is the total number of tries allowed.
 	MaxAttempts int
 	// Cause is the error class that triggered the retry: network, retryable,
-	// credential (see http.ErrorTypeName).
+	// refused (see http.ErrorTypeName).
 	Cause string
 	// Err is the failure that triggered this retry.
 	Err error

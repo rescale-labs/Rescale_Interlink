@@ -437,6 +437,20 @@ func TestExecuteWithRetry_OnRetryReportsDelay(t *testing.T) {
 	}
 }
 
+// A 403 is retried on fresh credentials whatever refused it, and a changed
+// signature or a denied object is no credential error: the final error and the
+// cause each retry notice names say what happened instead.
+func TestExecuteWithRetry_RefusalSaysWhatHappened(t *testing.T) {
+	denied := &azcore.ResponseError{StatusCode: 403, ErrorCode: "AuthorizationPermissionMismatch"}
+	err := ExecuteWithRetry(context.Background(), Config{MaxRetries: 1}, func() error { return denied })
+	if got, want := fmt.Sprint(err), "refused after 1 attempts with fresh credentials: "+denied.Error(); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got := ErrorTypeName(ClassifyError(denied)); got != "refused" {
+		t.Errorf("retry notices name the cause %q, want refused", got)
+	}
+}
+
 // TestExecuteWithRetry_NoNoticeForAbandonedRetry pins the ordering: the budget is
 // checked before OnRetry fires, so the loop never announces "waiting 12.8s" for a
 // retry it is about to abandon (and never bumps a progress bar's retry count for
