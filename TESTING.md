@@ -520,7 +520,7 @@ again just before it creates the draft. Then comes a `verify` gate; the platform
 declare `needs: [verify]`, so a failing check blocks the release instead of shipping
 alongside it.
 
-**`verify`** (macos-14; Go 1.26.7 downloaded and checked against its published SHA-256,
+**`verify`** (macos-15; Go 1.26.7 downloaded and checked against its published SHA-256,
 Node.js 24.21.0 via `actions/setup-node`):
 
 | Step | Command |
@@ -562,7 +562,7 @@ and fails the job unless each ran and passed: on Linux the upload-lock tests; on
 those and the Windows-only tests of the retired service, the per-user pipes, the tray,
 drive-relative scan roots, the app's Start and Stop, and `daemon stop --force`'s process
 checks. A skip or a
-missing test fails the job. A third job, on macos-14, runs the `verify` job's frontend
+missing test fails the job. A third job, on macos-15, runs the `verify` job's frontend
 install, tests, lint and build and then `go vet -tags fips ./...`, with Node.js 24.21.0.
 
 **Not automated**: a macOS Go test run on pull requests (the `verify` job runs it only

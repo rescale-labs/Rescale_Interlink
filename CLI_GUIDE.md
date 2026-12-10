@@ -42,7 +42,7 @@ For a comprehensive list of all features with source code references, see [FEATU
 ## System Requirements
 
 **Operating System:**
-- **macOS**: 10.15 (Catalina) or later. The published archive is an Apple Silicon
+- **macOS**: 12 (Monterey) or later. The published archive is an Apple Silicon
   (`aarch64`) build; an Intel build can be produced from a checkout with
   `make build-darwin-amd64`
 - **Windows**: Windows 10 or later (64-bit)

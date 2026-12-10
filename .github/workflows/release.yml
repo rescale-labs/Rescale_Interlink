@@ -90,7 +90,7 @@ jobs:
     name: Verify
     needs: [check]
     if: needs.check.outputs.build == 'true'
-    runs-on: macos-14  # Apple Silicon (M1) runner
+    runs-on: macos-15  # Apple Silicon runner
     timeout-minutes: 45
     permissions:
       contents: read
@@ -276,7 +276,7 @@ jobs:
 
   macos-build:
     needs: [verify]
-    runs-on: macos-14  # Apple Silicon (M1) runner
+    runs-on: macos-15  # Apple Silicon runner
     environment: production
 
     steps:
@@ -326,6 +326,9 @@ jobs:
           export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
           export CC="$(xcrun --find clang)"
           export CXX="$(xcrun --find clang++)"
+          # Without a deployment target the CLI would require the runner's own macOS.
+          # 12.0 is the version Go's linker itself targets.
+          export MACOSX_DEPLOYMENT_TARGET=12.0
           GOFIPS140=certified CGO_LDFLAGS="-framework UniformTypeIdentifiers" \
             go build -trimpath -tags fips -ldflags "$LDFLAGS" -o rescale-int ./cmd/rescale-int
 
