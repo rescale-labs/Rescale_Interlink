@@ -520,7 +520,7 @@ again just before it creates the draft. Then comes a `verify` gate; the platform
 declare `needs: [verify]`, so a failing check blocks the release instead of shipping
 alongside it.
 
-**`verify`** (macos-15; Go 1.26.7 downloaded and checked against its published SHA-256,
+**`verify`** (macos-15; Go 1.26.12 downloaded and checked against its published SHA-256,
 Node.js 24.21.0 via `actions/setup-node`):
 
 | Step | Command |
@@ -556,7 +556,7 @@ frontend never starts.
 
 **`.github/workflows/test.yml`** runs on pull requests and on pushes to `release/**`: the
 Go suite (without the root package, which embeds `frontend/dist`) natively on
-`windows-latest` and, with `-race`, on `ubuntu-latest`, with Go 1.26.7 checked against
+`windows-latest` and, with `-race`, on `ubuntu-latest`, with Go 1.26.12 checked against
 its published SHA-256. One step in each job lists the platform-only tests by package
 and fails the job unless each ran and passed: on Linux the upload-lock tests; on Windows
 those and the Windows-only tests of the retired service, the per-user pipes, the tray,

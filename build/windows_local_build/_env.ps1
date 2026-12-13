@@ -12,9 +12,9 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 # --- Pinned versions (mirror .github/workflows/release.yml) ------------------
-# Go 1.26.7 (go.mod requires 1.26.7), Node 24.21.0, Wails CLI v2.12.0, WiX 6.0.2.
+# Go 1.26.12 (go.mod requires 1.26.12), Node 24.21.0, Wails CLI v2.12.0, WiX 6.0.2.
 # .NET SDK is needed only for the WiX MSI tool; channel 8.0 (LTS) is fine.
-$Script:GoVersion     = '1.26.7'
+$Script:GoVersion     = '1.26.12'
 $Script:NodeVersion   = '24.21.0'
 $Script:WailsVersion  = 'v2.12.0'
 $Script:DotnetVersion = '8.0.404'
@@ -25,8 +25,8 @@ $Script:WixVersion    = '6.0.2'
 # SHA-512) the zip checked against Microsoft's release metadata. A version
 # without an entry here is refused, so a new version needs its sums added.
 $Script:Sha256 = @{
-    'go1.26.7.windows-amd64.zip'       = 'f4f534a486e4bc3387fa18f08208f2f854b7aaea8a08f2a2d829a914a05abb11'
-    'go1.26.7.windows-arm64.zip'       = '6f1b08de9e2dd94f69c52e524ab6834737275253291e8fd7f1c12ed4eceeda89'
+    'go1.26.12.windows-amd64.zip'       = '9c7ccefaccc9865cc5493fb02f6eddc053d45acbc6e86f30ab6c400613d7fcf4'
+    'go1.26.12.windows-arm64.zip'       = 'c197d382c02a4f74f1d693fd055d8901d485457f8509c3ddd07a445635d86ef3'
     'node-v24.21.0-win-x64.zip'        = '158f7685b44de51f6c0df1d153526cbcd3e1bc739a8dfc607721cef75de9e541'
     'node-v24.21.0-win-arm64.zip'      = '8779b1bde1d39f8d420e3b57aa657b39891af434d3de44a919044cec06785921'
     'dotnet-sdk-8.0.404-win-x64.zip'   = '783417b46c6d411576b0dbaf6dbdd07b5728f5cdc5a74b026c2e262435625723'

@@ -42,16 +42,16 @@ if ($inheritedNodeCmd) {
 Set-Location $BuildDir
 
 # =============================================================================
-# Step 1: Install Go 1.26.7
+# Step 1: Install Go 1.26.12
 # =============================================================================
 Write-Host ""
-Write-Host "[1/7] Installing Go 1.26.7..."
+Write-Host "[1/7] Installing Go 1.26.12..."
 
-$GoVersion = "1.26.7"
+$GoVersion = "1.26.12"
 $GoZip = "go${GoVersion}.windows-amd64.zip"
 $GoUrl = "https://go.dev/dl/$GoZip"
 # Official sha256 from https://go.dev/dl/?mode=json&include=all
-$GoZipSha256 = "f4f534a486e4bc3387fa18f08208f2f854b7aaea8a08f2a2d829a914a05abb11"
+$GoZipSha256 = "9c7ccefaccc9865cc5493fb02f6eddc053d45acbc6e86f30ab6c400613d7fcf4"
 $GoInstallDir = "C:\Go"
 
 Write-Host "Downloading Go from: $GoUrl"

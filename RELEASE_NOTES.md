@@ -901,7 +901,7 @@ rights. Contributed by @bdobrzelecki-rescale ([PR #64](https://github.com/rescal
 
 ### Build and release
 
-Go toolchain 1.26.7 with refreshed dependencies. Nine advisories in the frontend's build,
+Go toolchain 1.26.12 with refreshed dependencies. Nine advisories in the frontend's build,
 test and lint tools were cleared; none of them affected the shipped application. Release
 builds use pinned toolchains: Go, checked against its published SHA-256; Node.js 24.21.0
 (Node 20 is end of life), checksum-verified in the Linux build; and, for the Windows

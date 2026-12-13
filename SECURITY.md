@@ -56,7 +56,7 @@ a maintainer's manual run from any branch, with the following controls:
   (`make test`), `GOFIPS140=certified go vet -tags fips ./...`, and the frontend test,
   lint, and build. The Windows and macOS build jobs declare `needs: [verify]`, so a
   failing check blocks the release rather than shipping beside it.
-- **Pinned, checksum-verified toolchain.** Go 1.26.7 is downloaded and checked against
+- **Pinned, checksum-verified toolchain.** Go 1.26.12 is downloaded and checked against
   its published SHA-256 before install. Node.js is pinned to 24.21.0 in every job
   (checksum-verified in the Linux build), and the WebView2 runtime bundled into the MSI
   is pinned by version and SHA-256; the installer build stops if it was not bundled

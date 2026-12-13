@@ -75,7 +75,7 @@ Each asset has a `.sha256` beside it; `shasum -a 256 -c <asset>.sha256` checks i
 Unpack the archive. The CLI binary inside is named `rescale-int` (`rescale-int.exe`
 on Windows); each archive also carries the GUI application alongside it.
 
-To build the Linux CLI from a checkout instead (the module requires Go 1.26.7 or
+To build the Linux CLI from a checkout instead (the module requires Go 1.26.12 or
 newer):
 
 ```bash

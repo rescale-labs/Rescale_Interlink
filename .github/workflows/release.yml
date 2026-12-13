@@ -124,14 +124,14 @@ jobs:
           esac
           echo "release version $RELEASE_VERSION matches $version_file $version"
 
-      - name: Install Go 1.26.7
+      - name: Install Go 1.26.12
         run: |
-          curl -fL -o go1.26.7.darwin-arm64.tar.gz https://go.dev/dl/go1.26.7.darwin-arm64.tar.gz
+          curl -fL -o go1.26.12.darwin-arm64.tar.gz https://go.dev/dl/go1.26.12.darwin-arm64.tar.gz
           # Official sha256 from https://go.dev/dl/?mode=json&include=all
-          echo "020a1e8224811be75163e920bc77e0926a1390a6aeea19bdcf23f74b9d749f6d  go1.26.7.darwin-arm64.tar.gz" | shasum -a 256 -c -
+          echo "8b4ad658d0e26c675a8ea1577dd19720e0abaa71d1b74745fb780e271889674d  go1.26.12.darwin-arm64.tar.gz" | shasum -a 256 -c -
           sudo rm -rf /usr/local/go
-          sudo tar -C /usr/local -xzf go1.26.7.darwin-arm64.tar.gz
-          rm go1.26.7.darwin-arm64.tar.gz
+          sudo tar -C /usr/local -xzf go1.26.12.darwin-arm64.tar.gz
+          rm go1.26.12.darwin-arm64.tar.gz
           echo "/usr/local/go/bin" >> $GITHUB_PATH
           echo "$HOME/go/bin" >> $GITHUB_PATH
 
@@ -283,14 +283,14 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v6.0.2
 
-      - name: Install Go 1.26.7
+      - name: Install Go 1.26.12
         run: |
-          curl -fL -o go1.26.7.darwin-arm64.tar.gz https://go.dev/dl/go1.26.7.darwin-arm64.tar.gz
+          curl -fL -o go1.26.12.darwin-arm64.tar.gz https://go.dev/dl/go1.26.12.darwin-arm64.tar.gz
           # Official sha256 from https://go.dev/dl/?mode=json&include=all
-          echo "020a1e8224811be75163e920bc77e0926a1390a6aeea19bdcf23f74b9d749f6d  go1.26.7.darwin-arm64.tar.gz" | shasum -a 256 -c -
+          echo "8b4ad658d0e26c675a8ea1577dd19720e0abaa71d1b74745fb780e271889674d  go1.26.12.darwin-arm64.tar.gz" | shasum -a 256 -c -
           sudo rm -rf /usr/local/go
-          sudo tar -C /usr/local -xzf go1.26.7.darwin-arm64.tar.gz
-          rm go1.26.7.darwin-arm64.tar.gz
+          sudo tar -C /usr/local -xzf go1.26.12.darwin-arm64.tar.gz
+          rm go1.26.12.darwin-arm64.tar.gz
           echo "/usr/local/go/bin" >> $GITHUB_PATH
           echo "$HOME/go/bin" >> $GITHUB_PATH
 

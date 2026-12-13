@@ -33,8 +33,8 @@ export APPIMAGE_EXTRACT_AND_RUN=1
 # =============================================================================
 # A release tag's assets can be replaced upstream, so the sha256, not the URL,
 # is the pin. Never point these at the mutable 'continuous' releases.
-GO_VERSION="1.26.7"
-GO_SHA256="ffb5f8de10c62550dfddab66b36b57030721e0a44a3218e9e1181d7b59f121ca"
+GO_VERSION="1.26.12"
+GO_SHA256="625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f"
 
 NODE_VERSION="24.21.0"
 NODE_SHA256="6e1db87ef58b8819e5d5402eff1536491b18edd8eb7bee5ef7897876e88dc5ff"
