@@ -303,10 +303,12 @@ jobs:
         run: |
           # Use full Xcode SDK instead of CommandLineTools for proper Objective-C
           # header resolution (NSUInteger, NSInteger, etc.) required by Wails/CGo.
-          # Find the latest Xcode installed on the runner.
-          XCODE_APP=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
-          if [ -z "$XCODE_APP" ]; then
-            echo "No Xcode found in /Applications" >&2
+          # A fixed Xcode, so every release build links against the same SDK
+          # (16.2, macOS SDK 15.2) whatever the runner image adds or makes default.
+          XCODE_APP=/Applications/Xcode_16.2.app
+          if [ ! -d "$XCODE_APP" ]; then
+            echo "$XCODE_APP is not on this runner; installed:" >&2
+            ls -d /Applications/Xcode*.app >&2 || true
             exit 1
           fi
           echo "Selecting: $XCODE_APP"
