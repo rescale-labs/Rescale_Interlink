@@ -632,6 +632,7 @@ func (d *Daemon) poll(ctx context.Context) {
 	// poll that worked perfectly into a standing "scan failed" error, which is
 	// exactly the false alarm that makes a real one easy to ignore.
 	var totalDownloadTime time.Duration
+	var paused bool
 	for i, job := range completed {
 		select {
 		case <-ctx.Done():
@@ -645,6 +646,15 @@ func (d *Daemon) poll(ctx context.Context) {
 			d.emitScanSummary(summary, time.Since(scanStart), true, nil)
 			return
 		default:
+		}
+
+		// Paused: the job under way has finished, and no other is started. The
+		// jobs left wait for the first poll after a resume, which checks them
+		// first.
+		if d.paused.Load() {
+			paused = true
+			summary.Unchecked += len(completed) - i
+			break
 		}
 
 		// Out of budget, here or while the scan looked jobs up: the jobs left
@@ -707,7 +717,11 @@ func (d *Daemon) poll(ctx context.Context) {
 		d.countOutcome(summary, job, outcome)
 	}
 
-	if summary.Unchecked > 0 {
+	if paused {
+		d.logger.Info().
+			Int("unchecked", summary.Unchecked).
+			Msg("Auto-download paused; the jobs left unchecked wait for the first poll after it resumes")
+	} else if summary.Unchecked > 0 {
 		d.logger.Warn().
 			Dur("budget", scanBudget).
 			Dur("download_time", totalDownloadTime).
@@ -767,8 +781,9 @@ func (d *Daemon) persistPollProgress(s *ScanSummary) {
 //
 //   - Complete: no markers, and the buckets sum to TotalScanned.
 //   - Interrupted: interrupted=true with partial counts, so the buckets may sum
-//     to less than TotalScanned. Ends a poll cut short by shutdown, or by its
-//     scan budget, when unchecked counts the jobs it left for the next poll.
+//     to less than TotalScanned. Ends a poll cut short by shutdown, or by a
+//     pause or its scan budget, when unchecked counts the jobs it left for the
+//     next poll.
 //   - Failed outright: a quoted error with every count zero. The scan never got
 //     past listing jobs.
 func (d *Daemon) emitScanSummary(s *ScanSummary, duration time.Duration, interrupted bool, scanErr error) {

@@ -136,7 +136,7 @@ type UserStatus struct {
 	// WorkspaceFoldersSkipped, JobsOutsideLookback and JobsUnchecked are how
 	// many workspace folders the last scan skipped, how many jobs it left out
 	// as older than the lookback window, and how many it left for the next
-	// scan when its budget ran out.
+	// scan when its budget ran out or auto-download was paused.
 	WorkspaceFoldersSkipped int `json:"workspace_folders_skipped,omitempty"`
 	JobsOutsideLookback     int `json:"jobs_outside_lookback,omitempty"`
 	JobsUnchecked           int `json:"jobs_unchecked,omitempty"`

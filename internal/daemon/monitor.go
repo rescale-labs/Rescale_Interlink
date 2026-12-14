@@ -529,7 +529,7 @@ type ScanSummary struct {
 	SkippedFolders int
 
 	// Unchecked is how many jobs the scan left for the next poll when its
-	// budget ran out.
+	// budget ran out or auto-download was paused.
 	Unchecked int
 
 	// EligibilityChecked is the number of jobs that actually reached the
