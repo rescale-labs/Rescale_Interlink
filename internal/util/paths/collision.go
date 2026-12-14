@@ -4,6 +4,8 @@ package paths
 import (
 	"fmt"
 	"path/filepath"
+	"runtime"
+	"strings"
 )
 
 // FileForDownload represents a file to be downloaded with source and destination info.
@@ -18,7 +20,8 @@ type FileForDownload struct {
 
 // ResolveCollisions takes a list of files and ensures all LocalPaths are unique.
 // When multiple files have the same LocalPath, each gets the FileID appended
-// before the extension to make it unique.
+// before the extension to make it unique. On macOS and Windows, whose file
+// systems ignore case by default, paths that differ only in case are the same.
 //
 // Example: Two files named "output.zip" become:
 //   - output_ABC123.zip
@@ -34,15 +37,20 @@ func ResolveCollisions(files []FileForDownload) ([]FileForDownload, int) {
 		return files, 0
 	}
 
+	key := func(path string) string { return path }
+	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+		key = strings.ToLower
+	}
+
 	// Group files by their LocalPath
 	pathToIndices := make(map[string][]int)
 	for i, f := range files {
-		pathToIndices[f.LocalPath] = append(pathToIndices[f.LocalPath], i)
+		pathToIndices[key(f.LocalPath)] = append(pathToIndices[key(f.LocalPath)], i)
 	}
 
 	// Resolve collisions by appending FileID
 	collisionCount := 0
-	for path, indices := range pathToIndices {
+	for _, indices := range pathToIndices {
 		if len(indices) <= 1 {
 			continue // No collision for this path
 		}
@@ -51,8 +59,8 @@ func ResolveCollisions(files []FileForDownload) ([]FileForDownload, int) {
 		collisionCount += len(indices)
 		for _, idx := range indices {
 			f := &files[idx]
-			ext := filepath.Ext(path)
-			base := path[:len(path)-len(ext)]
+			ext := filepath.Ext(f.LocalPath)
+			base := f.LocalPath[:len(f.LocalPath)-len(ext)]
 			// Insert FileID before extension: "file.zip" -> "file_ABC123.zip"
 			f.LocalPath = fmt.Sprintf("%s_%s%s", base, f.FileID, ext)
 		}
