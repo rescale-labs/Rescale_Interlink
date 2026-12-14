@@ -294,10 +294,12 @@ func SaveConfigCSV(cfg *Config, path string) error {
 	// API keys should be provided via RESCALE_API_KEY env var or --token-file flag
 	// Proxy passwords should be entered at runtime via secure prompt
 
-	// Symmetric sync: tenant_url is a legacy alias — keep in sync with api_base_url
+	// tenant_url is a legacy alias of api_base_url, and the load reads it last,
+	// so it is written with api_base_url's value whenever that is set: the app's
+	// region selector changes api_base_url alone.
 	apiBaseURL := cfg.APIBaseURL
 	tenantURL := cfg.TenantURL
-	if tenantURL == "" && apiBaseURL != "" {
+	if apiBaseURL != "" {
 		tenantURL = apiBaseURL
 	}
 	if apiBaseURL == "" && tenantURL != "" {
