@@ -3,7 +3,6 @@ package pathutil
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/rescale/rescale-int/internal/ipc"
 )
@@ -44,8 +43,9 @@ func ValidateWritablePath(path string) PathValidationResult {
 	return probeWritable(resolved)
 }
 
-// probeWritable attempts to write and remove a small marker file in the
-// target directory, creating the directory if it does not yet exist.
+// probeWritable creates and removes a file in the target directory, creating
+// the directory if it does not yet exist. The file's name is its own, so no
+// file already in the directory is touched.
 func probeWritable(dir string) PathValidationResult {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return PathValidationResult{
@@ -68,8 +68,7 @@ func probeWritable(dir string) PathValidationResult {
 		}
 	}
 
-	marker := filepath.Join(dir, ".interlink_write_test")
-	f, err := os.Create(marker)
+	f, err := os.CreateTemp(dir, ".interlink_write_test-*")
 	if err != nil {
 		return PathValidationResult{
 			ErrorCode: ipc.CodeDownloadFolderInaccessible,
@@ -77,7 +76,7 @@ func probeWritable(dir string) PathValidationResult {
 		}
 	}
 	_ = f.Close()
-	_ = os.Remove(marker)
+	_ = os.Remove(f.Name())
 
 	return PathValidationResult{Reachable: true}
 }
