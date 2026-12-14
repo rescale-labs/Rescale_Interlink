@@ -135,8 +135,8 @@ func rangeChangedOnTheWay(ctx context.Context, err error, params transfer.Legacy
 		!errors.As(err, &refused) || !refused.onlyRangeChanged() {
 		return false
 	}
-	resume, _ := state.LoadDownloadState(params.EncryptedPath)
-	return resume == nil || len(resume.CompletedChunks) == 0
+	resume, loadErr := state.LoadDownloadState(params.EncryptedPath)
+	return loadErr == nil && (resume == nil || len(resume.CompletedChunks) == 0)
 }
 
 // downloadWholeAfterRangeChanged fetches, once, the object whose ranges S3

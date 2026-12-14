@@ -356,6 +356,29 @@ func TestRangeFallbackKeepsAnEarlierRunsChunks(t *testing.T) {
 	}
 }
 
+// A file where the resume record goes that cannot be read as one is left as
+// it is, and the download ends with the ranges' refusal.
+func TestRangeFallbackLeavesARecordItCannotRead(t *testing.T) {
+	backend := &s3BehindADevice{size: constants.MultipartThreshold + 1}
+	provider, _, _ := rangeFallbackProvider(t, backend, stripRange)
+	path := filepath.Join(t.TempDir(), "results.dat.encrypted")
+	record := path + ".download.resume"
+	const content = "not a resume record"
+	if err := os.WriteFile(record, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	err := provider.DownloadEncryptedFile(context.Background(), transfer.LegacyDownloadParams{RemotePath: "results.dat", EncryptedPath: path})
+
+	var refused *signatureMismatch
+	if !errors.As(err, &refused) || strings.Contains(err.Error(), "one request") || backend.wholes != 0 {
+		t.Errorf("download returned %v after %d whole GETs, want the ranges' refusal and none", err, backend.wholes)
+	}
+	if got, readErr := os.ReadFile(record); readErr != nil || string(got) != content {
+		t.Errorf("the file at the record's path holds %q (%v), want it unchanged", got, readErr)
+	}
+}
+
 // S3 refuses a GET of an object for a moment after it has refused one, as it
 // just refused the ranges: the one request is sent again until S3 answers it.
 func TestRangeFallbackSendsARefusedRequestAgain(t *testing.T) {
