@@ -57,24 +57,44 @@ type changesKey struct{}
 // in, so calls in flight together on one client never see each other's, and
 // wraps the call's error with what its last attempt found.
 func recordChanges(ctx context.Context, in middleware.InitializeInput, next middleware.InitializeHandler) (middleware.InitializeOutput, middleware.Metadata, error) {
-	var changes string
+	var changes []change
 	out, metadata, err := next.HandleInitialize(context.WithValue(ctx, changesKey{}, &changes), in)
-	if err != nil && changes != "" {
+	if err != nil && changes != nil {
 		err = &signatureMismatch{err, changes}
 	}
 	return out, metadata, err
 }
 
+// change is one way the request S3 received differs from the one sent, said
+// in words, and the signed header it is in ("" for the method or the query).
+type change struct{ header, said string }
+
 // signatureMismatch is the SDK's error with what S3 received differently.
 type signatureMismatch struct {
 	error
-	changes string
+	changes []change
 }
 
 func (e *signatureMismatch) Unwrap() error { return e.error }
 
 // ChangedOnTheWay says how the request S3 received differs from the one sent.
-func (e *signatureMismatch) ChangedOnTheWay() string { return e.changes }
+func (e *signatureMismatch) ChangedOnTheWay() string { return said(e.changes) }
+
+// onlyRangeChanged reports whether the range header is the one part of the
+// request S3 received differently, so the same GET sent without a range
+// carries nothing that was seen to change.
+func (e *signatureMismatch) onlyRangeChanged() bool {
+	return len(e.changes) == 1 && e.changes[0].header == "range"
+}
+
+// said is changes in words, as ChangedOnTheWay and the log give them.
+func said(changes []change) string {
+	words := make([]string, len(changes))
+	for i, c := range changes {
+		words[i] = c.said
+	}
+	return strings.Join(words, "; ")
+}
 
 // signatureChecker sends each request through the client underneath and, when
 // S3 refuses any GET with 403 (a range of a download, and also a listing such
@@ -84,11 +104,11 @@ type signatureChecker struct{ s3.HTTPClient }
 
 func (c signatureChecker) Do(req *nethttp.Request) (*nethttp.Response, error) {
 	resp, err := c.HTTPClient.Do(req)
-	changes, _ := req.Context().Value(changesKey{}).(*string)
+	changes, _ := req.Context().Value(changesKey{}).(*[]change)
 	if changes == nil {
 		return resp, err
 	}
-	*changes = "" // each attempt answers for itself
+	*changes = nil // each attempt answers for itself
 	if err != nil || resp.StatusCode != nethttp.StatusForbidden || req.Method != nethttp.MethodGet {
 		return resp, err
 	}
@@ -99,22 +119,22 @@ func (c signatureChecker) Do(req *nethttp.Request) (*nethttp.Response, error) {
 		io.Reader
 		io.Closer
 	}{io.MultiReader(bytes.NewReader(body), resp.Body), resp.Body}
-	if *changes = changedOnTheWay(body, req); *changes != "" {
-		log.Printf("[S3] GET signature rejected; changed on the way: %s", *changes)
+	if *changes = changedOnTheWay(body, req); *changes != nil {
+		log.Printf("[S3] GET signature rejected; changed on the way: %s", said(*changes))
 	}
 	return resp, err
 }
 
 // changedOnTheWay compares the canonical request in S3's SignatureDoesNotMatch
-// answer with req as it was sent and says what differs: "" when nothing does,
+// answer with req as it was sent and says what differs: nil when nothing does,
 // or when the answer holds no canonical request in SigV4's layout. Only that
 // layout puts the session token where nothing is printed, so anything else (a
 // method that is none, a path without its slash, a signed header without its
 // line, a header or query parameter this client never sent) says nothing.
-func changedOnTheWay(body []byte, req *nethttp.Request) string {
+func changedOnTheWay(body []byte, req *nethttp.Request) []change {
 	var answer struct{ Code, CanonicalRequest string }
 	if xml.Unmarshal(body, &answer) != nil || answer.Code != "SignatureDoesNotMatch" {
-		return ""
+		return nil
 	}
 	// The method, path and query, a line per signed header, a blank line, the
 	// signed headers' names and the payload's hash.
@@ -122,34 +142,34 @@ func changedOnTheWay(body []byte, req *nethttp.Request) string {
 	n := len(lines)
 	if n < 7 || lines[n-3] != "" || !strings.HasPrefix(lines[1], "/") ||
 		!slices.Contains([]string{"GET", "HEAD", "PUT", "POST", "DELETE"}, lines[0]) {
-		return ""
+		return nil
 	}
 	query, err := url.ParseQuery(lines[2])
 	if err != nil {
-		return ""
+		return nil
 	}
 	sentQuery := req.URL.Query()
 	for name := range query {
 		if !sentQuery.Has(name) {
-			return ""
+			return nil
 		}
 	}
 	received := map[string]string{}
 	for _, line := range lines[3 : n-3] {
 		name, value, ok := strings.Cut(line, ":")
 		if !ok {
-			return ""
+			return nil
 		}
 		received[name] = squeeze(value)
 	}
 
-	var changes []string
+	var changes []change
 	if lines[0] != req.Method {
-		changes = append(changes, "S3 received a "+lines[0]+" request (sent: "+req.Method+")")
+		changes = append(changes, change{"", "S3 received a " + lines[0] + " request (sent: " + req.Method + ")"})
 	}
 	for _, name := range slices.Sorted(maps.Keys(sentQuery)) {
 		if !slices.Equal(slices.Sorted(slices.Values(query[name])), slices.Sorted(slices.Values(sentQuery[name]))) {
-			changes = append(changes, "S3 received a different "+name+" query parameter")
+			changes = append(changes, change{"", "S3 received a different " + name + " query parameter"})
 		}
 	}
 	for _, name := range strings.Split(lines[n-2], ";") {
@@ -158,21 +178,21 @@ func changedOnTheWay(body []byte, req *nethttp.Request) string {
 		if name == "host" {
 			sent = cmp.Or(req.Host, req.URL.Host)
 		} else if req.Header.Values(name) == nil {
-			return "" // a header this client never sent
+			return nil // a header this client never sent
 		}
 		switch show := shownHeaders[name]; {
 		case !ok:
-			return "" // S3 writes a line, empty or not, for every header it lists
+			return nil // S3 writes a line, empty or not, for every header it lists
 		case got == sent:
 		case got == "" && show:
-			changes = append(changes, "S3 received the "+name+" header empty (sent: "+sent+")")
+			changes = append(changes, change{name, "S3 received the " + name + " header empty (sent: " + sent + ")"})
 		case show:
-			changes = append(changes, "S3 received "+name+": "+got+" (sent: "+sent+")")
+			changes = append(changes, change{name, "S3 received " + name + ": " + got + " (sent: " + sent + ")"})
 		default:
-			changes = append(changes, "S3 received a different "+name+" header")
+			changes = append(changes, change{name, "S3 received a different " + name + " header"})
 		}
 	}
-	return strings.Join(changes, "; ")
+	return changes
 }
 
 // squeeze is a header value as a signature covers it, trimmed and with each

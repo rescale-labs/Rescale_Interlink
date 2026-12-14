@@ -420,6 +420,7 @@ func (d *Downloader) downloadLegacy(ctx context.Context, prep *DownloadPrep) err
 		EncryptionKey:    prep.EncryptionKey,
 		IV:               prep.IV,
 		FileSize:         0, // Let provider fetch actual encrypted size from storage
+		FormatVersion:    prep.FormatVersion,
 		FileInfo:         prep.Params.FileInfo,
 		TransferHandle:   prep.TransferHandle,
 		ProgressCallback: prep.Params.ProgressCallback,
@@ -1533,6 +1534,7 @@ type LegacyDownloadParams struct {
 	EncryptionKey    []byte                 // Encryption key for decryption
 	IV               []byte                 // IV from cloud metadata
 	FileSize         int64                  // Total file size
+	FormatVersion    int                    // Detected format; not 0 when another format is read the legacy way
 	FileInfo         *models.CloudFile      // File metadata (for cross-storage credential fetching)
 	TransferHandle   *transfer.Transfer     // For concurrency control
 	ProgressCallback cloud.ProgressCallback // Progress reporting

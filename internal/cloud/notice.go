@@ -32,6 +32,9 @@ type RetryEvent struct {
 	Err error
 	// NextDelay is how long the caller will wait before trying again.
 	NextDelay time.Duration
+	// Message, when set, is the whole notice, shown whatever the attempt: the
+	// provider is changing how it fetches the file, not repeating a request.
+	Message string
 }
 
 // Notice returns the one-line message for this retry, or "" when the attempt is
@@ -39,6 +42,9 @@ type RetryEvent struct {
 // so the "when to speak up" rule lives in one place. It prints without --verbose,
 // even for a transfer that then succeeds, so the error is redacted.
 func (e RetryEvent) Notice() string {
+	if e.Message != "" {
+		return e.Message
+	}
 	if e.Attempt < NoticeFromAttempt {
 		return ""
 	}

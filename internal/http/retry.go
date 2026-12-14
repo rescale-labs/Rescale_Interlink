@@ -51,6 +51,10 @@ type Config struct {
 	OnRetry func(attempt int, err error, errorType ErrorType, nextDelay time.Duration)
 }
 
+// CredentialRetryPause is the wait before a refused request is sent again with
+// fresh credentials. A variable only so that tests can shorten it.
+var CredentialRetryPause = 1 * time.Second
+
 // ClassifyError determines the error type for retry strategy
 // This error classification is based on extensive testing with S3/Azure uploads and downloads
 func ClassifyError(err error) ErrorType {
@@ -241,7 +245,7 @@ func ExecuteWithRetry(ctx context.Context, config Config, operation func() error
 		case ErrorTypeCredential:
 			// Credential errors - force refresh and retry immediately
 			if attempt < config.MaxRetries-1 {
-				const credentialRetryPause = 1 * time.Second
+				credentialRetryPause := CredentialRetryPause
 				// Budget first, then announce: telling the user we are "waiting 1s"
 				// for a retry that is about to be abandoned is worse than silence.
 				if elapsed, over := budgetExceeded(credentialRetryPause); over {
