@@ -145,6 +145,7 @@ func compatDownloadByFileID(ctx context.Context, fileID, outputPath string, apiC
 	resourceMgr := resources.NewManager(resources.Config{AutoScale: true})
 	transferMgr := transfer.NewManager(resourceMgr)
 	transferHandle := transferMgr.AllocateTransfer(fileInfo.DecryptedSize, 1)
+	defer transferHandle.Complete()
 
 	var downloadUI *progress.DownloadUI
 	if !cc.Quiet {
@@ -431,6 +432,9 @@ func runCompatDownloadBatch(ctx context.Context, items []compatDownloadItem, lab
 		}
 
 		transferHandle := transferMgr.AllocateTransfer(item.size, numWorkers)
+		// The downloader gives the threads back only when it succeeds; a failed
+		// file would keep them from the rest of the batch.
+		defer transferHandle.Complete()
 
 		var fileBar *progress.DownloadFileBar
 		var barOnce sync.Once

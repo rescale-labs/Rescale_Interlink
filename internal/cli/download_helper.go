@@ -619,6 +619,9 @@ func runDownloadBatch(ctx context.Context, items []cliDownloadItem, opts downloa
 		}
 
 		transferHandle := transferMgr.AllocateTransfer(item.size, numWorkers)
+		// The downloader gives the threads back only when it succeeds; a failed
+		// file would keep them from the rest of the batch.
+		defer transferHandle.Complete()
 
 		if transferHandle.GetThreads() > 1 && item.size > 100*1024*1024 {
 			fmt.Fprintf(downloadUI.Writer(), "Using %d concurrent threads for %s\n",
