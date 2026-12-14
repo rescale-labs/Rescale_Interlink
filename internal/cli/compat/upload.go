@@ -221,7 +221,6 @@ func compatUploadCoreValidated(ctx context.Context, filePaths []string, folderID
 
 	batchResult := transfer.RunBatch(ctx, items, cfg, func(ctx context.Context, item compatUploadItem) error {
 		fPath := item.path
-		fileInfo, _ := os.Stat(fPath)
 
 		transferHandle := transferMgr.AllocateTransfer(item.size, numWorkers)
 		defer transferHandle.Complete()
@@ -233,7 +232,7 @@ func compatUploadCoreValidated(ctx context.Context, filePaths []string, folderID
 		if uploadUI != nil {
 			progressCB = func(fraction float64) {
 				barOnce.Do(func() {
-					fileBar = uploadUI.AddFileBar(fPath, folderID, fileInfo.Size())
+					fileBar = uploadUI.AddFileBar(fPath, folderID, item.size)
 				})
 				if fileBar != nil {
 					fileBar.UpdateProgress(fraction)
@@ -253,7 +252,7 @@ func compatUploadCoreValidated(ctx context.Context, filePaths []string, folderID
 		if err != nil {
 			if uploadUI != nil {
 				if fileBar == nil {
-					fileBar = uploadUI.AddFileBar(fPath, folderID, fileInfo.Size())
+					fileBar = uploadUI.AddFileBar(fPath, folderID, item.size)
 				}
 				fileBar.Complete("", err)
 			}
@@ -262,7 +261,7 @@ func compatUploadCoreValidated(ctx context.Context, filePaths []string, folderID
 
 		if uploadUI != nil {
 			if fileBar == nil {
-				fileBar = uploadUI.AddFileBar(fPath, folderID, fileInfo.Size())
+				fileBar = uploadUI.AddFileBar(fPath, folderID, item.size)
 			}
 			fileBar.Complete(cloudFile.ID, nil)
 		}

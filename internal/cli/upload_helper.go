@@ -411,7 +411,6 @@ func UploadFilesWithIDs(
 	// Upload each file concurrently via BatchExecutor
 	batchResult := transfer.RunBatch(ctx, items, cfg, func(ctx context.Context, item cliUploadItem) error {
 		fPath := item.path
-		fileInfo, _ := os.Stat(fPath)
 
 		// Unnumbered: the progress line numbers each file, in the order transfers start.
 		if !silent {
@@ -431,7 +430,7 @@ func UploadFilesWithIDs(
 			barMu.Lock()
 			defer barMu.Unlock()
 			if fileBar == nil {
-				fileBar = uploadUI.AddFileBar(fPath, folderID, fileInfo.Size())
+				fileBar = uploadUI.AddFileBar(fPath, folderID, item.size)
 			}
 			return fileBar
 		}
