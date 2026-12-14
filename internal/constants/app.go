@@ -117,6 +117,12 @@ const (
 	// PartOperationTimeout - timeout for individual part uploads/downloads (10 minutes)
 	PartOperationTimeout = 10 * time.Minute
 
+	// PartUploadMinRate is the slowest steady rate, in bytes per second, at which
+	// an upload part still finishes before its deadline. A part too large to
+	// cross at this rate within PartOperationTimeout gets proportionally longer,
+	// so a large part moving steadily over a slow uplink is not cancelled.
+	PartUploadMinRate = 32 * 1024
+
 	// AbortOperationTimeout bounds an abort issued after the caller's context is
 	// already cancelled. Such an abort has to run on a detached context to reach
 	// the backend at all, so its timeout is how long a cancelled transfer keeps

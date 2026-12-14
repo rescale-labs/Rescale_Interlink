@@ -11,7 +11,6 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/rescale/rescale-int/internal/constants"
 	"github.com/rescale/rescale-int/internal/util/buffers"
 )
 
@@ -55,7 +54,7 @@ type PartPipelineConfig struct {
 
 	// StagePart sends one part to the backend and returns the tag that
 	// identifies it in the final commit (an S3 ETag, an Azure block ID). Its
-	// context is already bounded by constants.PartOperationTimeout. Errors are
+	// context is already bounded by PartUploadTimeout. Errors are
 	// returned to the caller as-is, so StagePart owns their wording.
 	StagePart func(ctx context.Context, part PartAssignment) (string, error)
 
@@ -136,7 +135,7 @@ func RunPartPipeline(ctx context.Context, cfg PartPipelineConfig) (int64, error)
 				}
 
 				// Create context with timeout for this specific part
-				partCtx, cancel := context.WithTimeout(opCtx, constants.PartOperationTimeout)
+				partCtx, cancel := context.WithTimeout(opCtx, PartUploadTimeout(int64(len(job.data))))
 
 				// Stage this part with retry logic
 				tag, stageErr := cfg.StagePart(partCtx, PartAssignment{

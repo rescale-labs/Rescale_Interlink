@@ -164,7 +164,7 @@ func (p *Provider) UploadCiphertext(ctx context.Context, uploadState *transfer.S
 	blockIDStr := fmt.Sprintf("block-%010d", partIndex)
 	blockID := base64.StdEncoding.EncodeToString([]byte(blockIDStr))
 
-	partCtx, cancel := context.WithTimeout(ctx, constants.PartOperationTimeout)
+	partCtx, cancel := context.WithTimeout(ctx, transfer.PartUploadTimeout(int64(len(ciphertext))))
 	defer cancel()
 
 	// Stage the block using AzureClient

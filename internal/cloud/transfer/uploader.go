@@ -323,6 +323,13 @@ func VerifyPartSequence(partNumbers []int32) error {
 	return nil
 }
 
+// PartUploadTimeout is the deadline for staging one upload part of size bytes,
+// retries included: PartOperationTimeout, or longer for a part that would not
+// cross a link at PartUploadMinRate within it.
+func PartUploadTimeout(size int64) time.Duration {
+	return max(constants.PartOperationTimeout, time.Duration(size/constants.PartUploadMinRate)*time.Second)
+}
+
 // VerifyBlockList reports whether every slot of an ordered Azure block list was
 // filled. An unfilled slot is a block that was never staged; committing the list
 // without it silently drops that block's bytes from the blob.
