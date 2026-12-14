@@ -1101,10 +1101,11 @@ func sanitizeDirectoryName(name string) string {
 		return "unnamed_job"
 	}
 
-	// All ValidateFilename can still refuse is a Windows device name ("CON",
+	// All WindowsNameError can still refuse is a Windows device name ("CON",
 	// "nul.txt", "CONIN$", COM with a superscript digit). Prefix with
-	// underscore to keep it recognizable.
-	if validation.ValidateFilename(sanitized) != nil {
+	// underscore to keep it recognizable. On every platform, so a job's folder
+	// has one name wherever it is downloaded.
+	if validation.WindowsNameError(sanitized) != nil {
 		sanitized = "_" + sanitized
 	}
 

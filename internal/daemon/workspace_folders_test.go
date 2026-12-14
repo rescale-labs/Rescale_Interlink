@@ -115,7 +115,7 @@ func TestPoll_CountsWhatItLeftOut(t *testing.T) {
 	p.tree = map[string]any{"sharedWithWorkspace": map[string]any{"id": "root", "name": "Shared", "children": []any{
 		map[string]any{"id": "a", "name": "A"},
 		map[string]any{"id": "old", "name": "Old", "isArchived": true},
-		map[string]any{"id": "colon", "name": "Q1: results"},
+		map[string]any{"id": "tab", "name": "Q1\tresults"},
 	}}}
 
 	for _, flatten := range []bool{false, true} {
@@ -149,9 +149,9 @@ func TestPoll_CountsWhatItLeftOut(t *testing.T) {
 // and no started tag goes on it, another member's job as it may be.
 func TestPoll_RefusesAnUnmirrorableJobBeforeClaimingIt(t *testing.T) {
 	shortenClaimSettle(t)
-	p := newPlatform(t, &fakeJob{id: "shared1", folder: "colon"})
+	p := newPlatform(t, &fakeJob{id: "shared1", folder: "tab"})
 	p.tree = map[string]any{"sharedWithWorkspace": map[string]any{"id": "root", "name": "Shared", "children": []any{
-		map[string]any{"id": "colon", "name": "Q1: results"},
+		map[string]any{"id": "tab", "name": "Q1\tresults"},
 	}}}
 	d := p.daemon(t.TempDir(), EligibilityConfig{IncludeWorkspaceFolders: true})
 
@@ -212,7 +212,7 @@ func TestJobBaseDir_RefusesAWorkspaceFolderPathItCannotMirror(t *testing.T) {
 		path []string
 		why  string
 	}{
-		{"a name that cannot name a folder", []string{"Q1: results"}, "cannot contain"},
+		{"a name that cannot name a folder", []string{"Q1\tresults"}, "cannot contain"},
 		{"symlinked parent", []string{"Linked", "Sub"}, "escapes"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -279,7 +279,7 @@ func TestPoll_ChecksTheDestinationAgainAfterTheClaim(t *testing.T) {
 func TestJobBaseDir_OwnDownloadPathWinsOverAnUnmirrorableFolder(t *testing.T) {
 	dir := t.TempDir()
 	d := &Daemon{cfg: &Config{DownloadDir: dir}, logger: logging.NewLoggerWithWriter(io.Discard)}
-	base, err := d.jobBaseDir(&CompletedJob{ID: "custom1", Name: "job", FolderPath: []string{"CON"}}, "Mine")
+	base, err := d.jobBaseDir(&CompletedJob{ID: "custom1", Name: "job", FolderPath: []string{"Q1\tresults"}}, "Mine")
 	if real, _ := filepath.EvalSymlinks(dir); err != nil || base != filepath.Join(real, "Mine") {
 		t.Errorf("base folder %q (%v), want the job's own download path in %s", base, err, real)
 	}

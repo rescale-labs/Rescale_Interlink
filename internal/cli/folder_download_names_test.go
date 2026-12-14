@@ -24,8 +24,8 @@ func TestFoldersDownloadDirRefusesNamesAndDownloadsTheRest(t *testing.T) {
 		return map[string]any{"type": kind, "item": map[string]any{"id": id, "name": name, "decryptedSize": 1}}
 	}
 	tree := map[string][]map[string]any{
-		"root": {entry("folder", "ok", "ok"), entry("folder", "bad", "run:1"), entry("file", "f1", "a.dat"), entry("file", "f2", "results.")},
-		"ok":   {entry("file", "f3", "inner.dat"), entry("file", "f4", "NUL.txt")},
+		"root": {entry("folder", "ok", "ok"), entry("folder", "bad", "run\t1"), entry("file", "f1", "a.dat"), entry("file", "f2", "results\t1")},
+		"ok":   {entry("file", "f3", "inner.dat"), entry("file", "f4", "tab\t1.txt")},
 		"bad":  {entry("file", "f5", "inner.dat")},
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -57,9 +57,9 @@ func TestFoldersDownloadDirRefusesNamesAndDownloadsTheRest(t *testing.T) {
 			t.Errorf("%v: returned %v after printing\n%s\nwant 2 downloaded, 3 failed and an error", flags, err, printed)
 		}
 		for _, reason := range []string{
-			`file at the top level not downloaded: filename cannot end in a dot or a space: "results."`,
-			`folder at the top level and its contents not downloaded: filename cannot contain ':': "run:1"`,
-			`file in "ok" not downloaded: filename is a reserved Windows device name: "NUL.txt"`,
+			`file at the top level not downloaded: filename cannot contain a control character: "results\t1"`,
+			`folder at the top level and its contents not downloaded: filename cannot contain a control character: "run\t1"`,
+			`file in "ok" not downloaded: filename cannot contain a control character: "tab\t1.txt"`,
 		} {
 			if !strings.Contains(said, reason) {
 				t.Errorf("%v: printed\n%s\nwant %s", flags, said, reason)

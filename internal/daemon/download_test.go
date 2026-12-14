@@ -536,8 +536,8 @@ func TestDownloadJob_AFileItCannotPlaceIsNotADownload(t *testing.T) {
 		{"nofolder", []models.JobFile{present, {ID: "y", Name: "y.txt", RelativePath: "sub/y.txt", DecryptedSize: 1}}, "1 of 2 files could not be downloaded: mkdir "},
 		{"refused", []models.JobFile{present, refused}, "1 of 2 files could not be downloaded: filename cannot contain path separators: \"../escape.txt\""},
 		{"refused-alone", []models.JobFile{refused}, "1 of 1 file could not be downloaded: filename cannot contain path separators: \"../escape.txt\""},
-		{"badpath", []models.JobFile{present, {ID: "y", Name: "y.txt", RelativePath: "run:1/y.txt", DecryptedSize: 1}},
-			"1 of 2 files could not be downloaded: invalid path from API for file y: in \"run:1/y.txt\": filename cannot contain ':': \"run:1\""},
+		{"badpath", []models.JobFile{present, {ID: "y", Name: "y.txt", RelativePath: "run\t1/y.txt", DecryptedSize: 1}},
+			`1 of 2 files could not be downloaded: invalid path from API for file y: in "run\t1/y.txt": filename cannot contain a control character: "run\t1"`},
 		{"link", []models.JobFile{present, {ID: "l", Name: "linked.txt", DecryptedSize: 3}}, "1 of 2 files could not be downloaded: refusing to download to "},
 	} {
 		p := newPlatform(t, &fakeJob{id: tc.jobID, files: tc.files})

@@ -22,7 +22,7 @@ import (
 // when every file is refused. With --file-id and --output the server's name
 // builds no path, so it is not held against the file, and it is printed quoted.
 func TestDownloadsFailForRefusedNamesAndKeepTheRest(t *testing.T) {
-	names := map[string]string{"F1": "a.dat", "F2": "run 10:30.log", "F3": "evil\x1b[31m.log"}
+	names := map[string]string{"F1": "a.dat", "F2": "run\t10.log", "F3": "evil\x1b[31m.log"}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := path.Base(r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
@@ -44,7 +44,7 @@ func TestDownloadsFailForRefusedNamesAndKeepTheRest(t *testing.T) {
 	write := func(_ context.Context, p download.DownloadParams) error {
 		return os.WriteFile(p.LocalPath, []byte("x"), 0o644)
 	}
-	const reason = `filename cannot contain ':': "run 10:30.log"`
+	const reason = `filename cannot contain a control character: "run\t10.log"`
 
 	for _, tc := range []struct {
 		command string
@@ -101,7 +101,7 @@ func TestJobsDownloadChecksEveryPathComponent(t *testing.T) {
 	listJobFilesFn = func(context.Context, *api.Client, string) ([]models.JobFile, error) {
 		return []models.JobFile{
 			{ID: "F1", Name: "a.dat", RelativePath: "sub/a.dat", DecryptedSize: 1},
-			{ID: "F2", Name: "out.log", RelativePath: "run:1/out.log", DecryptedSize: 1},
+			{ID: "F2", Name: "out.log", RelativePath: "run\t1/out.log", DecryptedSize: 1},
 			{ID: "F3", Name: "x.log", RelativePath: "../x.log", DecryptedSize: 1},
 		}, nil
 	}
@@ -111,8 +111,8 @@ func TestJobsDownloadChecksEveryPathComponent(t *testing.T) {
 		return os.WriteFile(p.LocalPath, []byte("x"), 0o644)
 	}, "--job-id", "JOB1", "--outdir", out)
 	if err == nil || !strings.Contains(printed, "✗ Failed to download 2 file(s)") ||
-		!strings.Contains(printed, `filename cannot contain ':': "run:1"`) || !strings.Contains(printed, `filename cannot be only dots: ".."`) {
-		t.Errorf("returned %v after printing\n%s\nwant run:1/out.log and ../x.log refused and counted", err, printed)
+		!strings.Contains(printed, `filename cannot contain a control character: "run\t1"`) || !strings.Contains(printed, `filename cannot be only dots: ".."`) {
+		t.Errorf("returned %v after printing\n%s\nwant run\\t1/out.log and ../x.log refused and counted", err, printed)
 	}
 	var onDisk []string
 	_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {

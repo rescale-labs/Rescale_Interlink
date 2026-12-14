@@ -6,13 +6,12 @@ import (
 	"testing"
 )
 
-// TestValidateFilename covers every input class ValidateFilename distinguishes:
-// ordinary names, a leading dot, spaces, non-ASCII, long names, an interior ".."
-// substring (accepted), the empty string, names of only dots, both path
-// separators, control characters, and the names Windows would not store as
-// given: device names, alternate data streams, the characters < > " | ? *, and
-// a trailing dot or space. Those are refused on every platform, because the
-// name comes from the server.
+// TestValidateFilename covers every input class ValidateFilename distinguishes
+// on every platform: ordinary names, a leading dot, spaces, non-ASCII, long
+// names, an interior ".." substring (accepted), names that only look like a
+// device name, the empty string, names of only dots, both path separators and
+// control characters. The names only Windows refuses are in
+// windows_names_test.go.
 func TestValidateFilename(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -32,28 +31,12 @@ func TestValidateFilename(t *testing.T) {
 		{"null_byte", "file\x00.txt", true},
 		{"current_dir", ".", true},
 		{"only_dots", "...", true},
-		{"device", "CON", true},
-		{"device_lower_case", "nul", true},
-		{"device_with_extension", "NUL.txt", true},
-		{"device_space_before_extension", "aux .log", true},
-		{"com_port", "COM1", true},
-		{"lpt_superscript", "LPT\u00b2", true},
-		{"console_input", "CONIN$", true},
-		{"alternate_stream", "a.txt:stream", true},
-		{"trailing_dot", "trail.", true},
-		{"trailing_space", "trail ", true},
 		{"device_prefix", "CONSOLE.txt", false},
 		{"com_ten", "COM10", false},
 		{"device_inside_name", "my-NUL.txt", false},
 		{"leading_space", " lead.txt", false},
 		{"long_ascii", strings.Repeat("a", 251) + ".txt", false},
 		{"long_multibyte", strings.Repeat("\u00e9", 125) + ".txt", false},
-		{"less_than", "a<b.txt", true},
-		{"greater_than", "a>b.txt", true},
-		{"double_quote", `say "hi".txt`, true},
-		{"pipe", "a|b.txt", true},
-		{"question_mark", "why?.txt", true},
-		{"asterisk", "all*.txt", true},
 		{"newline", "a\nb.txt", true},
 		{"escape", "a\x1b[31mb.txt", true},
 		{"delete", "a\x7fb.txt", true},
@@ -72,12 +55,10 @@ func TestValidateFilename(t *testing.T) {
 	}
 }
 
-// A refusal quotes the name, so a trailing space or a control character shows,
-// and leaves a backslash single, so a Windows-style name reads as the server
-// sent it.
+// A refusal quotes the name, so a control character shows, and leaves a
+// backslash single, so a Windows-style name reads as the server sent it.
 func TestValidateFilenameQuotesTheName(t *testing.T) {
 	for name, want := range map[string]string{
-		"trail ":       `"trail "`,
 		"a\x1b[31mb":   `"a\x1b[31mb"`,
 		`dir\file.txt`: `"dir\file.txt"`,
 	} {
@@ -180,8 +161,7 @@ func TestDownloadPath(t *testing.T) {
 		{"results", "", abs("results", "victim.txt")},
 		{"results", "sub/victim.txt", abs("results", "sub", "victim.txt")},
 		{"results", "../victim.txt", ""},
-		{"results", "run:1/victim.txt", ""},
-		{"results", "dots./victim.txt", ""},
+		{"results", "run\t1/victim.txt", ""},
 		{"results", "/abs/victim.txt", ""},
 		{"results", "sub//victim.txt", ""},
 		{"results", `sub\victim.txt`, ""},

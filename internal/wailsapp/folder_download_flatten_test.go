@@ -91,7 +91,7 @@ func TestFolderDownloadFlattensTheJobSplitOnly(t *testing.T) {
 	a, eng := flattenApp(t, map[string][][]map[string]any{
 		"job":     {{folder("in", "Input"), folder("out", "Output"), folder("data", "data")}},
 		"in":      {{file("f1", "model.inp"), file("f2", "shared.dat")}},
-		"out":     {{folder("run1", "run1"), file("f3", "results.dat"), file("f4", "shared.dat"), file("f5", "linked.dat"), file("f6", "bad."), file("f10", "Model.inp")}},
+		"out":     {{folder("run1", "run1"), file("f3", "results.dat"), file("f4", "shared.dat"), file("f5", "linked.dat"), file("f6", "bad\t1"), file("f10", "Model.inp")}},
 		"run1":    {{file("f7", "a.dat")}},
 		"data":    {{folder("dataout", "Output")}},
 		"dataout": {{file("f8", "x.dat")}},
@@ -119,7 +119,7 @@ func TestFolderDownloadFlattensTheJobSplitOnly(t *testing.T) {
 	in := func(parts ...string) string { return filepath.Join(append([]string{dest}, parts...)...) }
 	wantStarted := []string{in("JOB", "Model.inp"), in("JOB", "data", "Output", "x.dat"), in("JOB", "results.dat"),
 		in("JOB", "run1", "a.dat"), in("JOB", "shared.dat"), in("PLAIN", "Output")}
-	wantRefused := []string{"bad.", "f1", "f2", "linked.dat"} // by name, or by file ID for Input's clashing files
+	wantRefused := []string{"bad\t1", "f1", "f2", "linked.dat"} // by name, or by file ID for Input's clashing files
 	var started, refused []string
 	var duplicate string
 	var refusals []error

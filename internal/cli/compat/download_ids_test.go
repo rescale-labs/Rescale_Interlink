@@ -42,7 +42,7 @@ func TestCompatJobDownloadRefusesAJobIDThatIsNotAnID(t *testing.T) {
 func TestCompatFileIDDownloadChecksTheNameOnlyWhereItIsUsed(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"id": "FAKEID", "name": "run 10:30.log"}`))
+		_, _ = w.Write([]byte(`{"id": "FAKEID", "name": "run\t10.log"}`))
 	}))
 	defer server.Close()
 	client := api.NewClientForTest(&config.Config{APIBaseURL: server.URL, APIKey: "test"})
@@ -61,17 +61,17 @@ func TestCompatFileIDDownloadChecksTheNameOnlyWhereItIsUsed(t *testing.T) {
 func TestCompatJobDownloadChecksEveryPathComponent(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"results": [{"id": "FAKEID", "name": "out.log", "relativePath": "run:1/out.log", "decryptedSize": 1}]}`))
+		_, _ = w.Write([]byte(`{"results": [{"id": "FAKEID", "name": "out.log", "relativePath": "run\t1/out.log", "decryptedSize": 1}]}`))
 	}))
 	defer server.Close()
 	client := api.NewClientForTest(&config.Config{APIBaseURL: server.URL, APIKey: "test"})
 
 	out := t.TempDir()
 	err := compatDownloadByJobID(context.Background(), "JOB1", compatDownloadOpts{OutputDir: out}, client, &CompatContext{Quiet: true})
-	if err == nil || !strings.Contains(err.Error(), `"run:1"`) {
+	if err == nil || !strings.Contains(err.Error(), `"run\t1"`) {
 		t.Errorf("err = %v, want the path refused", err)
 	}
-	if _, statErr := os.Stat(filepath.Join(out, "run:1")); !os.IsNotExist(statErr) {
+	if _, statErr := os.Stat(filepath.Join(out, "run\t1")); !os.IsNotExist(statErr) {
 		t.Errorf("a folder was made for the refused path: %v", statErr)
 	}
 }
@@ -112,7 +112,7 @@ func TestCompatJobDownloadRefusesALinkAtTheDestination(t *testing.T) {
 func TestCompatJobDownloadPrintsEveryRefusal(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"results": [{"id": "F1", "name": "a:b"}, {"id": "F2", "name": "c|d"}]}`))
+		_, _ = w.Write([]byte(`{"results": [{"id": "F1", "name": "a\tb"}, {"id": "F2", "name": "c\td"}]}`))
 	}))
 	defer server.Close()
 	client := api.NewClientForTest(&config.Config{APIBaseURL: server.URL, APIKey: "test"})
@@ -126,7 +126,7 @@ func TestCompatJobDownloadPrintsEveryRefusal(t *testing.T) {
 	os.Stderr = stderr
 	err = compatDownloadByJobID(context.Background(), "JOB1", compatDownloadOpts{OutputDir: t.TempDir()}, client, &CompatContext{Quiet: true})
 	said, _ := os.ReadFile(stderr.Name())
-	for _, name := range []string{`"a:b"`, `"c|d"`} {
+	for _, name := range []string{`"a\tb"`, `"c\td"`} {
 		if err == nil || !strings.Contains(err.Error()+string(said), name) {
 			t.Errorf("returned %v after printing %q, want the refusal of %s", err, said, name)
 		}

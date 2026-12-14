@@ -22,10 +22,10 @@ func TestScansReportRefusedNamesAndKeepTheRest(t *testing.T) {
 	}
 	tree := map[string]contents{
 		"root": {
-			folders: []map[string]string{{"id": "ok", "name": "ok"}, {"id": "bad1", "name": "run:1"}, {"id": "bad2", "name": "dots."}},
-			files:   []map[string]interface{}{makeFile("f1", "a.dat", 1), makeFile("f2", "run 10:30.log", 1)},
+			folders: []map[string]string{{"id": "ok", "name": "ok"}, {"id": "bad1", "name": "run\t1"}, {"id": "bad2", "name": "dots\t1"}},
+			files:   []map[string]interface{}{makeFile("f1", "a.dat", 1), makeFile("f2", "run\t10.log", 1)},
 		},
-		"ok":   {folders: []map[string]string{{"id": "deep", "name": "deep"}}, files: []map[string]interface{}{makeFile("f3", "inner.dat", 1), makeFile("f4", "CON.txt", 1)}},
+		"ok":   {folders: []map[string]string{{"id": "deep", "name": "deep"}}, files: []map[string]interface{}{makeFile("f3", "inner.dat", 1), makeFile("f4", "tab\t1.txt", 1)}},
 		"deep": {files: []map[string]interface{}{makeFile("f5", "x.dat", 1)}},
 		"bad1": {files: []map[string]interface{}{makeFile("f6", "inner.dat", 1)}},
 		"bad2": {files: []map[string]interface{}{makeFile("f7", "inner.dat", 1)}},
@@ -45,12 +45,12 @@ func TestScansReportRefusedNamesAndKeepTheRest(t *testing.T) {
 
 	want := []string{
 		"a.dat",
-		filepath.Join("ok", "CON.txt") + `: file in "ok" not downloaded: filename is a reserved Windows device name: "CON.txt"`,
+		filepath.Join("ok", "tab\t1.txt") + `: file in "ok" not downloaded: filename cannot contain a control character: "tab\t1.txt"`,
 		filepath.Join("ok", "deep", "x.dat"),
 		filepath.Join("ok", "inner.dat"),
-		`dots.: folder at the top level and its contents not downloaded: filename cannot end in a dot or a space: "dots."`,
-		`run 10:30.log: file at the top level not downloaded: filename cannot contain ':': "run 10:30.log"`,
-		`run:1: folder at the top level and its contents not downloaded: filename cannot contain ':': "run:1"`,
+		"dots\t1" + `: folder at the top level and its contents not downloaded: filename cannot contain a control character: "dots\t1"`,
+		"run\t10.log" + `: file at the top level not downloaded: filename cannot contain a control character: "run\t10.log"`,
+		"run\t1" + `: folder at the top level and its contents not downloaded: filename cannot contain a control character: "run\t1"`,
 	}
 	slices.Sort(want)
 	describe := func(task RemoteFileTask) string {

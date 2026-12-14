@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 )
@@ -14,16 +15,10 @@ import (
 // This should be used for validating filenames received from external sources
 // (like API responses) before using them in filepath.Join operations.
 //
-// Returns an error if the filename:
-//   - Is empty, or only dots ("." and ".." among them)
-//   - Contains a path separator (/ or \), a control character, or any of : < > " | ? *
-//   - Ends in a dot or a space
-//   - Is a Windows device name, with or without an extension ("NUL.txt")
-//
-// The Windows rules apply on every platform: the name comes from the server,
-// and on Windows a colon names an alternate data stream, the other characters
-// cannot be stored, a trailing dot or space is dropped (so the file lands under
-// another name), and a device name opens the device instead of a file.
+// Returns an error if the filename is empty or only dots ("." and ".." among
+// them), or contains a path separator (/ or \) or a control character; on
+// Windows also if WindowsNameError refuses it. Elsewhere those names are
+// ordinary files (WRF writes "wrfout_d01_2026-12-12_00:00:00").
 func ValidateFilename(filename string) error {
 	if filename == "" {
 		return fmt.Errorf("filename cannot be empty")
@@ -39,14 +34,27 @@ func ValidateFilename(filename string) error {
 	if strings.Trim(filename, ".") == "" {
 		return fmt.Errorf("filename cannot be only dots: %s", name)
 	}
-	if i := strings.IndexAny(filename, `:<>"|?*`); i >= 0 {
-		return fmt.Errorf("filename cannot contain %q: %s", filename[i], name)
+	if runtime.GOOS == "windows" {
+		return WindowsNameError(filename)
 	}
-	if strings.HasSuffix(filename, ".") || strings.HasSuffix(filename, " ") {
-		return fmt.Errorf("filename cannot end in a dot or a space: %s", name)
+	return nil
+}
+
+// WindowsNameError returns why Windows cannot hold name as given, or nil: a
+// colon names an alternate data stream, the characters < > " | ? * cannot be
+// stored, a trailing dot or space is dropped (so the file lands under another
+// name), and a device name, with or without an extension ("NUL.txt"), opens
+// the device instead of a file. It does not depend on the platform, so a
+// name made to pass it is the same name everywhere.
+func WindowsNameError(name string) error {
+	if i := strings.IndexAny(name, `:<>"|?*`); i >= 0 {
+		return fmt.Errorf("filename cannot contain %q: %s", name[i], Quote(name))
 	}
-	if base, _, _ := strings.Cut(filename, "."); windowsDeviceName.MatchString(base) {
-		return fmt.Errorf("filename is a reserved Windows device name: %s", name)
+	if strings.HasSuffix(name, ".") || strings.HasSuffix(name, " ") {
+		return fmt.Errorf("filename cannot end in a dot or a space: %s", Quote(name))
+	}
+	if base, _, _ := strings.Cut(name, "."); windowsDeviceName.MatchString(base) {
+		return fmt.Errorf("filename is a reserved Windows device name: %s", Quote(name))
 	}
 	return nil
 }

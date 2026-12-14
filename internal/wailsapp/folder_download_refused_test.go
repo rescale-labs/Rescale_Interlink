@@ -33,8 +33,8 @@ func TestFolderDownloadShowsEveryRefusedEntryAsAFailedRow(t *testing.T) {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"results": []map[string]any{
-			entry("folder", "bad", "run:1"), entry("file", "f1", "."), entry("file", "f2", ".."), entry("file", "f3", ""),
-			entry("file", "f4", "results."), entry("file", "f5", "linked.dat"), entry("file", "f6", "kept.dat"), entry("file", "f7", "ok.dat"), entry("file", "f8", "short.dat"),
+			entry("folder", "bad", "run\t1"), entry("file", "f1", "."), entry("file", "f2", ".."), entry("file", "f3", ""),
+			entry("file", "f4", "results\t1"), entry("file", "f5", "linked.dat"), entry("file", "f6", "kept.dat"), entry("file", "f7", "ok.dat"), entry("file", "f8", "short.dat"),
 			entry("file", "f9", "long.dat")}})
 	}))
 	defer server.Close()
@@ -62,7 +62,7 @@ func TestFolderDownloadShowsEveryRefusedEntryAsAFailedRow(t *testing.T) {
 		t.Fatalf("StartFolderDownload: %s", result.Error)
 	}
 
-	want := []string{"", ".", "..", "linked.dat", "results.", "run:1"}
+	want := []string{"", ".", "..", "linked.dat", "results\t1", "run\t1"}
 	wantStarted := []string{"long.dat", "ok.dat", "short.dat"}
 	var refused, started []string
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {

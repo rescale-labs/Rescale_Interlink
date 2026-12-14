@@ -137,8 +137,9 @@ jobs:
           # reach piddomain_windows.go and, for a live PID, liveness_windows.go;
           # the Windows-only tests of the retired service, the per-user pipes,
           # the tray, the app's daemon start and stop, and drive-relative scan
-          # roots; and the tests that reach the Windows process checks of
-          # 'daemon stop --force'.
+          # roots; the tests that reach the Windows process checks of
+          # 'daemon stop --force'; and the test that file names only Windows
+          # cannot hold are refused there.
           PLATFORM_TESTS: >-
             ./cmd/rescale-int-tray:TestStartRefusalsAreShown
             ./cmd/rescale-int-tray:TestStartupStartsOnlyWhenEnabledAndShowsWhy
@@ -162,6 +163,7 @@ jobs:
             ./internal/service:TestRetiredServiceReportsRunningThenStops
             ./internal/service:TestUninstallWithoutTheServiceSucceeds
             ./internal/util/multipart:TestScanDirectories_DriveRelativeRoots
+            ./internal/validation:TestValidateFilename_RefusesNamesWindowsCannotHold
             ./internal/wailsapp:TestStartDaemonSaysWhyItCannotStart
             ./internal/wailsapp:TestStopDaemonNamesADaemonItCannotReach
         run: |
