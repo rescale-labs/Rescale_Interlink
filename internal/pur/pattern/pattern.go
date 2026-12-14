@@ -234,27 +234,16 @@ func IterateCommandPatterns(templateCommand string, templateIndex, targetIndex i
 		return filteredPatterns[i].StartPos > filteredPatterns[j].StartPos
 	})
 
-	// Build result by replacing patterns from right to left
-	result := []rune(templateCommand)
-
+	// StartPos and EndPos are byte offsets, so the command is cut as a string.
+	result := templateCommand
 	for _, pattern := range filteredPatterns {
-		// Create replacement with same padding
-		var newNumber string
+		newNumber := strconv.Itoa(targetIndex)
 		if pattern.Padding > 1 {
 			newNumber = fmt.Sprintf("%0*d", pattern.Padding, targetIndex)
-		} else {
-			newNumber = strconv.Itoa(targetIndex)
 		}
-
-		replacement := pattern.Prefix + newNumber + pattern.Suffix
-
-		// Replace this specific occurrence at its position
-		before := result[:pattern.StartPos]
-		after := result[pattern.EndPos:]
-		result = append(before, append([]rune(replacement), after...)...)
+		result = result[:pattern.StartPos] + pattern.Prefix + newNumber + pattern.Suffix + result[pattern.EndPos:]
 	}
-
-	return string(result)
+	return result
 }
 
 // filterOverlappingPatterns removes overlapping patterns, keeping only the longest one
