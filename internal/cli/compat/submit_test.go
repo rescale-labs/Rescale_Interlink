@@ -390,27 +390,36 @@ func TestCompatE2EDownload_AppliesFilters(t *testing.T) {
 // fakeSubmitAPI answers what submit asks the API for, with the user's projects
 // and the core types for a script that names them, and keeps each job
 // create's body. The upload of submit's two staged files is stood in for and
-// counted: they go to the storage the platform names.
+// counted: they go to the storage the platform names. Each tag request is
+// answered with tagStatus, and steps lists the create, tag and submit
+// requests in the order they came.
 type fakeSubmitAPI struct {
-	client  *api.Client
-	mu      sync.Mutex
-	creates [][]byte
-	uploads int
+	client    *api.Client
+	mu        sync.Mutex
+	creates   [][]byte
+	uploads   int
+	tagStatus int
+	steps     []string
 }
 
 func newFakeSubmitAPI(t *testing.T) *fakeSubmitAPI {
 	t.Helper()
-	f := &fakeSubmitAPI{}
+	f := &fakeSubmitAPI{tagStatus: http.StatusCreated}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
+		f.mu.Lock()
+		defer f.mu.Unlock()
 		switch r.Method + " " + r.URL.Path {
 		case "POST /api/v3/jobs/":
-			f.mu.Lock()
 			f.creates = append(f.creates, body)
-			f.mu.Unlock()
+			f.steps = append(f.steps, "create")
 			w.WriteHeader(http.StatusCreated)
 			fmt.Fprint(w, `{"id":"JOB1"}`)
+		case "POST /api/v3/jobs/JOB1/tags/":
+			f.steps = append(f.steps, "tag "+string(body))
+			w.WriteHeader(f.tagStatus)
 		case "POST /api/v2/jobs/JOB1/submit/":
+			f.steps = append(f.steps, "submit")
 		case "GET /api/v2/users/me/projects/":
 			fmt.Fprint(w, `{"results":[{"id":"PROJ0","name":"Other"},{"id":"PROJ1","name":"CFD Program"}]}`)
 		case "GET /api/v3/coretypes/":

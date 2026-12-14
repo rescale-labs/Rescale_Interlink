@@ -154,6 +154,12 @@ func newSubmitCmd() *cobra.Command {
 			}
 
 			cc.Printf("%s - Job %s: Saved\n", FormatSLF4JTimestamp(compatNow()), jobResp.ID)
+			if err := client.AddJobTags(ctx, jobResp.ID, jobReq.Tags); err != nil {
+				// Standard error, so scripts that read standard output see
+				// what rescale-cli prints.
+				fmt.Fprintf(os.Stderr, "%s - Warning: job %s was saved, but these tags were not added; add them on the Rescale platform:\n%v\n",
+					FormatSLF4JTimestamp(compatNow()), jobResp.ID, err)
+			}
 
 			// Submit job
 			cc.Printf("%s - Job %s: Submitting\n", FormatSLF4JTimestamp(compatNow()), jobResp.ID)

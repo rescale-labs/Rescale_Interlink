@@ -2910,6 +2910,23 @@ func (c *Client) AddJobTag(ctx context.Context, jobID, tag string) error {
 	return nil
 }
 
+// AddJobTags adds each tag to a job with its own request. The platform does
+// not apply the tags field of a job's create body, so this is how a new job
+// gets its tags. Empty tags are skipped. Every tag is tried, and the error
+// names each one that was not added.
+func (c *Client) AddJobTags(ctx context.Context, jobID string, tags []string) error {
+	var errs []error
+	for _, tag := range tags {
+		if tag == "" {
+			continue
+		}
+		if err := c.AddJobTag(ctx, jobID, tag); err != nil {
+			errs = append(errs, fmt.Errorf("tag %q: %w", tag, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
 // DeleteJobTag removes a tag from a job.
 // Used by auto-download to release the "started" lock on error (so the job
 // can be retried) and to clear the "started" tag once "done" is applied.

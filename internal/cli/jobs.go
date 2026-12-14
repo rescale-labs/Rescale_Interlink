@@ -1067,8 +1067,17 @@ func uploadAndCreateJob(
 	if err != nil {
 		return nil, fmt.Errorf("failed to create job: %w", err)
 	}
+	tagCreatedJob(ctx, apiClient, jobResp.ID, jobReq.Tags)
 
 	return jobResp, nil
+}
+
+// tagCreatedJob adds the request's tags to the job just created. A tag that
+// is not added is a warning, not a failure: the job exists either way.
+func tagCreatedJob(ctx context.Context, apiClient *api.Client, jobID string, tags []string) {
+	if err := apiClient.AddJobTags(ctx, jobID, tags); err != nil {
+		fmt.Printf("⚠️  Job %s was created, but these tags were not added; add them on the Rescale platform:\n%v\n", jobID, err)
+	}
 }
 
 // runCreateOnlyWorkflow handles creating a job without submitting
@@ -1177,6 +1186,7 @@ func runEndToEndJobWorkflow(
 
 	fmt.Printf("✓ Job created: %s\n", jobResp.ID)
 	fmt.Printf("  Name: %s\n", jobResp.Name)
+	tagCreatedJob(ctx, apiClient, jobResp.ID, jobReq.Tags)
 
 	logger.Info().Str("job_id", jobResp.ID).Msg("Submitting job")
 	if err := apiClient.SubmitJob(ctx, jobResp.ID); err != nil {
