@@ -50,6 +50,12 @@ type SGEMetadata struct {
 	// from, for SGEMetadataToJobSpec to name.
 	licenseSettingsLine int
 
+	// useLicenseLine is the line that turned UseLicense on, and envName and
+	// envLine the script's first environment variable and its line, for
+	// SGEMetadataToJobSpec to name.
+	useLicenseLine, envLine int
+	envName                 string
+
 	// A rescale-cli script names its project, and may name its core type, where
 	// the job request carries the project's ID and the core type's code, which
 	// ToJobRequest looks up. The lines are where the script gave them.
@@ -230,6 +236,9 @@ func setDirective(m *SGEMetadata, first map[string]int, name string, eq bool, va
 			name, line, prev)
 	case isEnv && env != "" && value != "": // Interlink's form; setEnv reads rescale-cli's
 		m.EnvVariables[env] = value
+		if m.envLine == 0 {
+			m.envName, m.envLine = env, line
+		}
 	case eq && again && name != "RESCALE_TAGS" && name != "RESCALE_AUTOMATION":
 		// rescale-cli reads a directive given twice from its first line.
 	case name == "RESCALE_NAME":
@@ -384,6 +393,9 @@ func setEnv(m *SGEMetadata, first map[string]int, name, value string, line int) 
 			"last \"=\", and a variable's name cannot hold \"=\"", line, name)
 	}
 	value = unquote(value)
+	if m.envLine == 0 {
+		m.envName, m.envLine = name, line
+	}
 	if _, again := first["RESCALE_ENV_"+name]; again {
 		m.EnvVariables[name] += ":" + value
 	} else {
@@ -409,6 +421,9 @@ func setUseLicense(m *SGEMetadata, eq bool, value string, line int) error {
 		m.UseLicense = false
 	default:
 		return fmt.Errorf("invalid USE_RESCALE_LICENSE at line %d: want true or false, not %q", line, value)
+	}
+	if m.UseLicense {
+		m.useLicenseLine = line
 	}
 	return nil
 }
@@ -876,6 +891,22 @@ func SGEMetadataToJobSpec(m *SGEMetadata) (models.JobSpec, error) {
 		}
 		feature := ls.FeatureSets[0].Features[0]
 		spec.LicenseFeatureName, spec.LicensesPerJob = feature.Name, feature.Count
+	}
+	// The template has no place for the Rescale license and one for a single
+	// environment variable, so a script that sets either is refused rather than
+	// loaded without it.
+	if len(m.EnvVariables) > 0 {
+		return models.JobSpec{}, fmt.Errorf("RESCALE_ENV_%s at line %d sets the environment variable %s, which the "+
+			"app cannot carry out from a loaded script; delete the line and set the variable in the template's "+
+			"License Settings, which holds one variable (License Type \"Custom\", License Value %s=<value>), or "+
+			"submit the script as it is with \"rescale-int jobs submit --script\"", m.envName, m.envLine, m.envName, m.envName)
+	}
+	if m.UseLicense {
+		return models.JobSpec{}, fmt.Errorf("USE_RESCALE_LICENSE at line %d turns on the Rescale license, which the "+
+			"app cannot carry out: the template has no setting for it. If the job does not need the Rescale "+
+			"license, delete the line; to use your own license, delete it and set the license in the template's "+
+			"License Settings; to run with the Rescale license, submit the script as it is with "+
+			"\"rescale-int jobs submit --script\"", m.useLicenseLine)
 	}
 	return spec, nil
 }

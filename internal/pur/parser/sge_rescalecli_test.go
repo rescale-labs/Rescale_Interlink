@@ -313,7 +313,11 @@ func TestSGEMetadata_ToJobRequestLooksUpNames(t *testing.T) {
 // them, and refuses a project given by name, which it cannot look up, rather
 // than load the job without it.
 func TestSGEMetadataToJobSpec_RescaleCLIScript(t *testing.T) {
-	m, err := parseCompat(t, strings.Replace(testsupport.RescaleCLIScript, "#RESCALE_PROJECT_ID=CFD Program\n", "", 1))
+	// The template takes neither a project by name nor a script's environment
+	// variables; without those lines the rest loads.
+	m, err := parseCompat(t, strings.NewReplacer("#RESCALE_PROJECT_ID=CFD Program\n", "",
+		"#RESCALE_ENV_OMP_NUM_THREADS=8\n", "", "#RESCALE_ENV_LM_LICENSE_FILE=\"27000@license.example.com\"\n", "",
+	).Replace(testsupport.RescaleCLIScript))
 	if err != nil {
 		t.Fatal(err)
 	}
