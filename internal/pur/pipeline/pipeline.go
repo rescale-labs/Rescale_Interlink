@@ -809,7 +809,9 @@ func (p *Pipeline) Run(ctx context.Context) error {
 			// engine (Single Job localFiles uploads via ReportUploadProgress)
 			// is preserved — only non-terminal statuses flip to "skipped".
 			if !hasLocalArchive(jobSpec) {
-				if err := p.checkJobHasInputs(jobSpec); err != nil {
+				// A job already created took its inputs then; what this run was
+				// given says nothing about them.
+				if err := p.checkJobHasInputs(jobSpec); err != nil && item.state.JobID == "" {
 					p.logf("ERROR", "job", item.state.JobName, "REJECTED: %v", err)
 					// Nothing is sent from here, so a job being created again
 					// keeps the unconfirmed record this run was authorized to
