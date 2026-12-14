@@ -218,8 +218,9 @@ Examples:
 			// A sweep generated again under the same name has the same case
 			// names, which the state file check cannot tell from the first's.
 			if _, err := os.Stat(stateFile); err == nil {
-				fmt.Printf("\nNote: %s already exists. It records an earlier run, and a run with it skips every case it "+
-					"records as done. To run this sweep from the start, delete it or give another --state.\n", stateFile)
+				fmt.Printf("\nNote: %s already exists. If it is the state file of an earlier run of this sweep, a run with it "+
+					"skips every case it records as done; if it is anything else, a run can write over it. Give another "+
+					"--state unless you mean to continue that run.\n", stateFile)
 			}
 			return nil
 		},
