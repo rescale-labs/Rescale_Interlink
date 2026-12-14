@@ -2359,7 +2359,8 @@ func sidecars(t *testing.T, localPath string) (record, lock []byte) {
 	return record, lock
 }
 
-// TestUploadStreamingRunsStatelessBesideAnUploadOfTheSameSource is N4. Once the
+// TestUploadStreamingRunsStatelessBesideAnUploadOfTheSameSource runs a second
+// streaming upload of a source while a first one holds its lock. Once the
 // streaming path resumes a checkpoint, that checkpoint names a multipart upload
 // on the backend — so two invocations for one source that both used it would
 // fill the SAME object, and whichever stopped first would abort the other's
@@ -2437,8 +2438,8 @@ func TestUploadStreamingRunsStatelessBesideAnUploadOfTheSameSource(t *testing.T)
 	}
 }
 
-// TestUploadPreEncryptRunsStatelessBesideAnUploadOfTheSameSource is the other
-// half of N4: the pre-encrypt path examines and deletes the artifacts of an
+// TestUploadPreEncryptRunsStatelessBesideAnUploadOfTheSameSource does the same
+// on the pre-encrypt path, which examines and deletes the artifacts of an
 // interrupted attempt, so a second invocation that did so could retire the
 // ciphertext and state of an upload that was still running. It runs without
 // resume instead, encrypts into a temporary file of its own and removes only
