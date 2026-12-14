@@ -2345,116 +2345,162 @@ func waitForCheckpoint(t *testing.T, localPath string, count int) {
 	}
 }
 
-// TestUploadStreamingRefusesASecondUploadOfTheSameSource is N4. Once the
+// sidecars reads the resume record and the lock file beside a source, which an
+// upload holding that source owns.
+func sidecars(t *testing.T, localPath string) (record, lock []byte) {
+	t.Helper()
+	record, err := os.ReadFile(localPath + ".upload.resume")
+	if err != nil {
+		t.Fatalf("failed to read the resume record: %v", err)
+	}
+	if lock, err = os.ReadFile(state.UploadLockPath(localPath)); err != nil {
+		t.Fatalf("failed to read the lock: %v", err)
+	}
+	return record, lock
+}
+
+// TestUploadStreamingRunsStatelessBesideAnUploadOfTheSameSource is N4. Once the
 // streaming path resumes a checkpoint, that checkpoint names a multipart upload
-// on the backend — so two invocations for one source fill the SAME object, and
-// whichever stops first aborts the other's upload out from under it. Nothing
-// excluded them: the lock the pre-encrypt providers take was never taken here.
-func TestUploadStreamingRefusesASecondUploadOfTheSameSource(t *testing.T) {
-	const partSize = 64
-	localPath, data := writeStreamingSource(t, 4*partSize)
-	backend := newFakeStreamingBackend()
+// on the backend — so two invocations for one source that both used it would
+// fill the SAME object, and whichever stopped first would abort the other's
+// upload out from under it. The second invocation runs without resume instead,
+// as a backend upload of its own, and says so. Whether it finishes or is
+// cancelled, it leaves the holder's backend upload, resume record and lock
+// alone, and the holder finishes as if it had been alone.
+func TestUploadStreamingRunsStatelessBesideAnUploadOfTheSameSource(t *testing.T) {
+	for _, cancelled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("cancelled=%v", cancelled), func(t *testing.T) {
+			const partSize = 64
+			localPath, data := writeStreamingSource(t, 4*partSize)
+			backend := newFakeStreamingBackend()
 
-	first := newResumableStreamingUploader(backend, partSize)
-	// The last part waits for a release only this test gives, so the first
-	// invocation is still holding the source when the second one arrives.
-	first.holdPart = 3
-	first.holdUntil = math.MaxInt32
+			first := newResumableStreamingUploader(backend, partSize)
+			// The last part waits for a release only this test gives, so the first
+			// invocation is still holding the source when the second one arrives.
+			first.holdPart = 3
+			first.holdUntil = math.MaxInt32
 
-	params := UploadParams{LocalPath: localPath}
-	type outcome struct {
-		result *cloud.UploadResult
-		err    error
-	}
-	done := make(chan outcome, 1)
-	go func() {
-		result, err := uploadStreaming(context.Background(), first, params, int64(len(data)))
-		done <- outcome{result: result, err: err}
-	}()
-	waitForCheckpoint(t, localPath, 1)
+			type outcome struct {
+				result *cloud.UploadResult
+				err    error
+			}
+			done := make(chan outcome, 1)
+			go func() {
+				result, err := uploadStreaming(context.Background(), first, UploadParams{LocalPath: localPath}, int64(len(data)))
+				done <- outcome{result: result, err: err}
+			}()
+			waitForCheckpoint(t, localPath, 1)
+			record, lock := sidecars(t, localPath)
 
-	// A second invocation of the same source, on a context its caller has
-	// already given up on: the shape that used to abort the first's upload.
-	second := newResumableStreamingUploader(backend, partSize)
-	cancelled, cancel := context.WithCancel(context.Background())
-	cancel()
-	_, err := uploadStreaming(cancelled, second, params, int64(len(data)))
-	if err == nil {
-		t.Fatal("a second upload of a source another upload is holding was allowed to run")
-	}
-	if !strings.Contains(err.Error(), "already in progress") {
-		t.Fatalf("the second upload failed with %q, want a refusal from the upload lock", err)
-	}
-	if second.uploadID != "" {
-		t.Errorf("the refused invocation opened or reopened upload %q", second.uploadID)
-	}
-	if backend.get(first.uploadID).aborted {
-		t.Fatal("the second invocation aborted the multipart upload the first was still filling")
-	}
+			ctx, cancel := context.WithCancel(context.Background())
+			if cancelled {
+				cancel()
+			}
+			var said bytes.Buffer
+			second := newResumableStreamingUploader(backend, partSize)
+			result, err := uploadStreaming(ctx, second, UploadParams{LocalPath: localPath, OutputWriter: &said}, int64(len(data)))
+			cancel()
+			if cancelled != (err != nil) {
+				t.Fatalf("the second upload returned %v", err)
+			}
+			if !cancelled {
+				if second.uploadID == first.uploadID {
+					t.Fatal("the second upload filled the backend upload the first holds")
+				}
+				object := backend.object(t, second.uploadID)
+				if want := uninterruptedCiphertext(t, data, result.EncryptionKey, result.IV, partSize); !bytes.Equal(object, want) {
+					t.Errorf("the second object is %d bytes, want the %d an uninterrupted upload writes", len(object), len(want))
+				}
+			}
+			if !strings.Contains(said.String(), "without resume") {
+				t.Errorf("the second upload said %q, want a notice that it runs without resume", said.String())
+			}
+			if backend.get(first.uploadID).aborted {
+				t.Fatal("the second upload aborted the backend upload the first was still filling")
+			}
+			if r, l := sidecars(t, localPath); !bytes.Equal(r, record) || !bytes.Equal(l, lock) {
+				t.Error("the second upload changed the resume record or the lock of the first")
+			}
 
-	close(first.release)
-	finished := <-done
-	if finished.err != nil {
-		t.Fatalf("the first upload failed: %v", finished.err)
-	}
-	object := backend.object(t, first.uploadID)
-	want := uninterruptedCiphertext(t, data, finished.result.EncryptionKey, finished.result.IV, partSize)
-	if !bytes.Equal(object, want) {
-		t.Errorf("the object the first upload assembled is %d bytes, want the %d an uninterrupted upload writes",
-			len(object), len(want))
+			close(first.release)
+			finished := <-done
+			if finished.err != nil {
+				t.Fatalf("the first upload failed: %v", finished.err)
+			}
+			object := backend.object(t, first.uploadID)
+			want := uninterruptedCiphertext(t, data, finished.result.EncryptionKey, finished.result.IV, partSize)
+			if !bytes.Equal(object, want) {
+				t.Errorf("the object the first upload assembled is %d bytes, want the %d an uninterrupted upload writes",
+					len(object), len(want))
+			}
+		})
 	}
 }
 
-// TestUploadPreEncryptRefusesWhenTheSourceIsLocked is the other half of N4: the
-// pre-encrypt path examines and deletes the artifacts of an interrupted attempt
-// before the provider takes the lock, so a second invocation could retire the
-// ciphertext and state of an upload that was still running.
-func TestUploadPreEncryptRefusesWhenTheSourceIsLocked(t *testing.T) {
-	const partSize = 64
-	localPath, data := writeStreamingSource(t, 3*partSize)
+// TestUploadPreEncryptRunsStatelessBesideAnUploadOfTheSameSource is the other
+// half of N4: the pre-encrypt path examines and deletes the artifacts of an
+// interrupted attempt, so a second invocation that did so could retire the
+// ciphertext and state of an upload that was still running. It runs without
+// resume instead, encrypts into a temporary file of its own and removes only
+// that, whether it finishes or fails.
+func TestUploadPreEncryptRunsStatelessBesideAnUploadOfTheSameSource(t *testing.T) {
+	for _, fails := range []bool{false, true} {
+		t.Run(fmt.Sprintf("fails=%v", fails), func(t *testing.T) {
+			const partSize = 64
+			localPath, data := writeStreamingSource(t, 3*partSize)
 
-	// What the invocation that holds the lock has already recorded.
-	encryptedPath := localPath + ".encrypted"
-	if err := os.WriteFile(encryptedPath, []byte("ciphertext"), 0600); err != nil {
-		t.Fatalf("failed to write the encrypted copy: %v", err)
-	}
-	if err := state.SaveUploadState(&state.UploadResumeState{
-		LocalPath:     localPath,
-		EncryptedPath: encryptedPath,
-		ObjectKey:     "fake/path/held",
-		OriginalSize:  int64(len(data)),
-		TotalSize:     int64(len("ciphertext")),
-		CreatedAt:     time.Now(),
-		StorageType:   "FakeStorage",
-	}, localPath); err != nil {
-		t.Fatalf("failed to write the state: %v", err)
-	}
+			// What the invocation that holds the lock has already recorded.
+			encryptedPath := localPath + ".encrypted"
+			if err := os.WriteFile(encryptedPath, []byte("ciphertext"), 0600); err != nil {
+				t.Fatalf("failed to write the encrypted copy: %v", err)
+			}
+			if err := state.SaveUploadState(&state.UploadResumeState{
+				LocalPath:     localPath,
+				EncryptedPath: encryptedPath,
+				ObjectKey:     "fake/path/held",
+				OriginalSize:  int64(len(data)),
+				TotalSize:     int64(len("ciphertext")),
+				CreatedAt:     time.Now(),
+				StorageType:   "FakeStorage",
+			}, localPath); err != nil {
+				t.Fatalf("failed to write the state: %v", err)
+			}
+			lock, err := state.AcquireUploadLock(localPath)
+			if err != nil {
+				t.Fatalf("failed to take the lock the running upload would hold: %v", err)
+			}
+			defer state.ReleaseUploadLock(lock)
+			record, lockFile := sidecars(t, localPath)
 
-	lock, err := state.AcquireUploadLock(localPath)
-	if err != nil {
-		t.Fatalf("failed to take the lock the running upload would hold: %v", err)
-	}
-	defer state.ReleaseUploadLock(lock)
-
-	provider := &resumableFakeUploader{partSize: partSize}
-	_, err = uploadPreEncrypt(context.Background(), provider, UploadParams{LocalPath: localPath}, int64(len(data)))
-	if err == nil {
-		t.Fatal("a second pre-encrypt upload of a locked source was allowed to run")
-	}
-	if !strings.Contains(err.Error(), "already in progress") {
-		t.Fatalf("the second upload failed with %q, want a refusal from the upload lock", err)
-	}
-
-	if _, statErr := os.Stat(encryptedPath); statErr != nil {
-		t.Error("the refused invocation deleted the encrypted copy of the upload that holds the lock")
-	}
-	if saved, _ := state.LoadUploadState(localPath); saved == nil {
-		t.Error("the refused invocation deleted the state of the upload that holds the lock")
-	}
-	provider.mu.Lock()
-	defer provider.mu.Unlock()
-	if len(provider.attempts) != 0 {
-		t.Errorf("the refused invocation reached the provider %d time(s)", len(provider.attempts))
+			provider := &resumableFakeUploader{partSize: partSize}
+			if fails {
+				provider.failAfterParts = 1
+			}
+			var said bytes.Buffer
+			_, err = uploadPreEncrypt(context.Background(), provider, UploadParams{LocalPath: localPath, OutputWriter: &said}, int64(len(data)))
+			if fails != (err != nil) {
+				t.Fatalf("the second upload returned %v", err)
+			}
+			if !strings.Contains(said.String(), "without resume") {
+				t.Errorf("the second upload said %q, want a notice that it runs without resume", said.String())
+			}
+			if got, _ := os.ReadFile(encryptedPath); string(got) != "ciphertext" {
+				t.Error("the second upload changed or removed the encrypted copy of the upload that holds the lock")
+			}
+			if r, l := sidecars(t, localPath); !bytes.Equal(r, record) || !bytes.Equal(l, lockFile) {
+				t.Error("the second upload changed the resume record or the lock of the upload that holds it")
+			}
+			provider.mu.Lock()
+			defer provider.mu.Unlock()
+			if len(provider.attempts) != 1 {
+				t.Fatalf("the second upload reached the provider %d time(s), want once", len(provider.attempts))
+			}
+			if own := provider.attempts[0].encryptedPath; own == encryptedPath {
+				t.Error("the second upload used the encrypted copy of the upload that holds the lock")
+			} else if _, err := os.Stat(own); err == nil {
+				t.Errorf("the second upload left its own encrypted copy %s behind", own)
+			}
+		})
 	}
 }
 

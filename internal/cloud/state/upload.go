@@ -126,9 +126,8 @@ const lockTakeoverAttempts = 8
 // refuses to take one — read-only, full, unwritable or gone. Nothing holds the
 // upload in that case; there is simply nowhere to record that we do, which is a
 // different answer from the contention errors and one a caller may choose to
-// carry on past. It never covers a lock file that exists: one we cannot read,
-// decode or clear may have a live owner behind it, and there is no answer to
-// carry on past there.
+// carry on past quietly. It never covers a lock file that exists: one we cannot
+// read, decode or clear may have a live owner behind it.
 var ErrUploadLockUnavailable = errors.New("the source directory cannot hold an upload lock")
 
 // ErrUploadLocked is what every refusal to share a source's upload lock
@@ -363,6 +362,9 @@ func releaseLocalLock(lockFilePath string) {
 	heldLocksMu.Unlock()
 }
 
+// UploadLockPath is the lock file an upload of localPath takes.
+func UploadLockPath(localPath string) string { return lockFilePathFor(localPath) }
+
 // lockFilePathFor derives the lock file for a source path, resolved so that two
 // spellings of one file name one lock: relative against absolute, or through a
 // symlinked directory. Honouring the caller's spelling gave each alias its own
@@ -493,8 +495,8 @@ func createLockFile(lockFilePath, localPath string, newLock uploadLockState, dat
 // only ErrUploadLockUnavailable when the filesystem itself refused to hold the
 // file, because that is the one class of failure that also establishes there is
 // no lock — and so no owner — at the path. Anything else is a plain refusal:
-// the caller may carry on without a lock it could not create, never without one
-// whose absence it could not establish.
+// the caller may carry on quietly without a lock it could not create, never
+// without one whose absence it could not establish.
 func lockCreationError(localPath, verb string, err error) error {
 	switch {
 	case errors.Is(err, fs.ErrPermission), errors.Is(err, fs.ErrNotExist),
@@ -652,7 +654,7 @@ func readLockRecord(lockFilePath string) (os.FileInfo, []byte, error) {
 // inspectionError reports that an existing lock could not be read or examined.
 // It is deliberately not ErrUploadLockUnavailable: a lock we cannot inspect may
 // have a live owner behind it, and that is the one case which must never be
-// read as "nothing holds this upload, carry on without a lock".
+// read as "nothing holds this upload".
 func inspectionError(localPath string, err error) error {
 	return fmt.Errorf("cannot inspect the existing upload lock of %s: %w", localPath, err)
 }

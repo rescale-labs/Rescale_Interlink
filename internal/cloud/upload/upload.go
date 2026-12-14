@@ -441,27 +441,40 @@ func planStreamingUpload(handle *internaltransfer.Transfer, fileSize, partSize i
 	return plan, handle.ReleaseUploadPlan, nil
 }
 
-// acquireSourceLock takes the upload lock for a source, or reports that there is
-// no lock to be had.
+// acquireSourceLock takes the upload lock for a source, or returns nil for an
+// attempt that runs without one.
 //
 // The lock path is canonical while the resume state keys on the caller's
 // spelling of the source, so a directory that cannot hold the lock may hold a
 // perfectly writable checkpoint. What makes running without the lock safe is not
 // the directories but the attempt: an unlocked one is stateless, and reads,
-// writes and retires no shared state whatever they allow — while refusing would
-// fail an upload that a read-only or full source directory has always been able
-// to run. Contention is a different answer and is still refused.
-func acquireSourceLock(localPath string) (*state.UploadLock, error) {
-	lock, err := state.AcquireUploadLock(localPath)
+// writes and retires no shared state whatever they allow. So no lock error stops
+// the upload. A directory that cannot hold a lock has nothing for the user to
+// act on; a lock held, or left, by another upload is said where the user sees
+// it, because one left by an upload that is gone turns resume off for that file
+// until it is deleted.
+func acquireSourceLock(params UploadParams) *state.UploadLock {
+	lock, err := state.AcquireUploadLock(params.LocalPath)
 	if err == nil {
-		return lock, nil
+		return lock
 	}
-	if !errors.Is(err, state.ErrUploadLockUnavailable) {
-		return nil, fmt.Errorf("failed to acquire upload lock: %w", err)
+	name := filepath.Base(params.LocalPath)
+	if errors.Is(err, state.ErrUploadLockUnavailable) {
+		log.Printf("Uploading %s without an upload lock, so this attempt cannot be resumed: %v", name, err)
+		return nil
 	}
-	log.Printf("Uploading %s without an upload lock, so this attempt cannot be resumed: %v",
-		filepath.Base(localPath), err)
-	return nil, nil
+	lockPath := state.UploadLockPath(params.LocalPath)
+	notice := fmt.Sprintf("Uploading %s without resume, because its upload lock could not be taken: %v. "+
+		"If no other upload of %s is running, delete %s so that later uploads of it can resume.\n",
+		name, err, name, lockPath)
+	// A caller that discards the upload's output, as a PUR batch does, still
+	// gets the notice in its log.
+	if w := params.OutputWriter; w != nil && w != io.Discard {
+		fmt.Fprint(w, notice)
+	} else {
+		log.Print(notice)
+	}
+	return nil
 }
 
 // openUploadSource opens the plaintext byte source for a streaming upload.
@@ -500,10 +513,7 @@ func uploadStreaming(ctx context.Context, provider cloud.CloudTransfer, params U
 	// that read it would fill the SAME object as this one and abort it on its
 	// way out. The lock is taken before anything is loaded, restored or
 	// abandoned, and held until the upload has been completed or given up on.
-	uploadLock, err := acquireSourceLock(params.LocalPath)
-	if err != nil {
-		return nil, err
-	}
+	uploadLock := acquireSourceLock(params)
 	defer state.ReleaseUploadLock(uploadLock)
 	// Without the lock this attempt is stateless: see acquireSourceLock.
 	stateless := uploadLock == nil
@@ -1508,10 +1518,7 @@ func uploadPreEncrypt(ctx context.Context, provider cloud.CloudTransfer, params 
 	// invocation could delete the ciphertext and state of an upload that is
 	// still running. One acquisition covers both, which is why the providers no
 	// longer take this same non-re-entrant lock for the transfer itself.
-	uploadLock, err := acquireSourceLock(params.LocalPath)
-	if err != nil {
-		return nil, err
-	}
+	uploadLock := acquireSourceLock(params)
 	defer state.ReleaseUploadLock(uploadLock)
 	// Without the lock this attempt is stateless — see acquireSourceLock — and
 	// the provider has to be told, because the checkpoint lifecycle of this mode
