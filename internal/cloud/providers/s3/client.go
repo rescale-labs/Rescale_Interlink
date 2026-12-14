@@ -9,6 +9,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"io"
 	"log"
 	nethttp "net/http"
 	"net/http/httptrace"
@@ -298,19 +299,21 @@ func required[T any](field *T, name string) (T, error) {
 	return *field, nil
 }
 
-// GetObject downloads an entire object from S3.
-// Uses retry logic with credential refresh.
-func (c *S3Client) GetObject(ctx context.Context, objectKey string) (*s3.GetObjectOutput, error) {
-	var resp *s3.GetObjectOutput
-	err := c.RetryWithBackoff(ctx, "GetObject", func() error {
-		r, err := c.Client().GetObject(ctx, &s3.GetObjectInput{
+// GetObject downloads an entire object from S3 and hands its body to read.
+// The request and the read are retried together, with credential refresh, so
+// a body that breaks off part way is fetched again from its first byte.
+func (c *S3Client) GetObject(ctx context.Context, objectKey string, read func(io.Reader) error) error {
+	return c.RetryWithBackoff(ctx, "GetObject", func() error {
+		resp, err := c.Client().GetObject(ctx, &s3.GetObjectInput{
 			Bucket: aws.String(c.Bucket()),
 			Key:    aws.String(objectKey),
 		})
-		resp = r
-		return err
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		return read(resp.Body)
 	})
-	return resp, err
 }
 
 // GetObjectRangeOnce downloads a range of bytes WITHOUT retry (for use in provider-level retry).

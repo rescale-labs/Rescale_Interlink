@@ -85,17 +85,16 @@ func (p *Provider) DownloadEncryptedFile(ctx context.Context, params transfer.Le
 	)
 }
 
-// downloadSingleWithProgress downloads a file in a single GET request with progress callback.
-// Uses S3Client directly.
+// downloadSingleWithProgress downloads a file in a single GET request with
+// progress callback. A retry rewrites the file from its first byte, so the
+// progress shown can step back.
 func (p *Provider) downloadSingleWithProgress(ctx context.Context, s3Client *S3Client, objectKey, localPath string, progressCallback func(float64), totalSize int64) error {
-	// Get object
-	resp, err := s3Client.GetObject(ctx, objectKey)
-	if err != nil {
+	if err := s3Client.GetObject(ctx, objectKey, func(body io.Reader) error {
+		return transfer.WriteBodyWithProgress(body, localPath, progressCallback, totalSize)
+	}); err != nil {
 		return fmt.Errorf("failed to get object: %w", err)
 	}
-	defer resp.Body.Close()
-
-	return transfer.WriteBodyWithProgress(resp.Body, localPath, progressCallback, totalSize)
+	return nil
 }
 
 // downloadChunkedWithProgress downloads a file in chunks with progress callback.

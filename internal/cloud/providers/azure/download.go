@@ -86,22 +86,21 @@ func (p *Provider) DownloadEncryptedFile(ctx context.Context, params transfer.Le
 	)
 }
 
-// downloadSingleWithProgress downloads a blob in a single GET request with progress callback.
-// Uses AzureClient directly.
+// downloadSingleWithProgress downloads a blob in a single GET request with
+// progress callback. A retry rewrites the file from its first byte, so the
+// progress shown can step back.
 func (p *Provider) downloadSingleWithProgress(ctx context.Context, azureClient *AzureClient, remotePath, localPath string, progressCallback func(float64), totalSize int64) error {
 	// Report 0% at start
 	if progressCallback != nil {
 		progressCallback(0.0)
 	}
 
-	// Download blob using AzureClient
-	resp, err := azureClient.DownloadStream(ctx, remotePath, nil)
-	if err != nil {
+	if err := azureClient.DownloadStream(ctx, remotePath, func(body io.Reader) error {
+		return transfer.WriteBodyWithProgress(body, localPath, progressCallback, totalSize)
+	}); err != nil {
 		return fmt.Errorf("failed to download blob: %w", err)
 	}
-	defer resp.Body.Close()
-
-	return transfer.WriteBodyWithProgress(resp.Body, localPath, progressCallback, totalSize)
+	return nil
 }
 
 // downloadChunkedWithProgress downloads a blob in chunks with progress callback.

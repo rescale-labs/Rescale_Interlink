@@ -468,21 +468,26 @@ func (c *AzureClient) GetBlobProperties(ctx context.Context, blobPath string) (*
 	return &props, err
 }
 
-// DownloadStream downloads a blob stream from Azure.
-// Uses retry logic with credential refresh.
-func (c *AzureClient) DownloadStream(ctx context.Context, blobPath string, options *azblob.DownloadStreamOptions) (azblob.DownloadStreamResponse, error) {
-	var resp azblob.DownloadStreamResponse
-	err := c.RetryWithBackoff(ctx, "DownloadStream", func() error {
+// DownloadStream downloads a whole blob from Azure and hands its body to read.
+// The request and the read are retried together, with credential refresh, so
+// a body that breaks off part way is fetched again from its first byte. The
+// body is read as it arrives, not through the SDK's retry reader: that would
+// resume a broken body with range requests out of sight of this retry and its
+// notices. The SDK's own retry covers the request only, as for every call.
+func (c *AzureClient) DownloadStream(ctx context.Context, blobPath string, read func(io.Reader) error) error {
+	return c.RetryWithBackoff(ctx, "DownloadStream", func() error {
 		c.clientMu.Lock()
 		client := c.client
 		c.clientMu.Unlock()
 
 		blobClient := client.ServiceClient().NewContainerClient(c.Container()).NewBlobClient(blobPath)
-		r, err := blobClient.DownloadStream(ctx, options)
-		resp = r
-		return err
+		resp, err := blobClient.DownloadStream(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		return read(resp.Body)
 	})
-	return resp, err
 }
 
 // DownloadRangeOnce downloads a range of bytes WITHOUT retry (for use in provider-level retry).

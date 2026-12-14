@@ -327,7 +327,7 @@ func TestTransportErrorsCarryNoSAS(t *testing.T) {
 	// One try per SDK call: the SDK's own backoff takes seconds and changes no text.
 	ctx := policy.WithRetryOptions(context.Background(), policy.RetryOptions{MaxRetries: -1})
 
-	_, streamErr := azureClient.DownloadStream(ctx, "user/job/data.bin", nil)
+	streamErr := azureClient.DownloadStream(ctx, "user/job/data.bin", nil)
 	provider := &Provider{storageInfo: azureClient.storageInfo, apiClient: apiClient, azureClient: azureClient}
 	_, _, sizeErr := provider.GetEncryptedSize(ctx, "user/job/data.bin")
 	if len(notices) != 1 || streamErr == nil || sizeErr == nil {

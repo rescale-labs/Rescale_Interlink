@@ -3,7 +3,8 @@
 // fake endpoint, so they need the same redirecting HTTP client, the same
 // position-dependent payload, the same multi-threaded transfer handle and the
 // same on-disk resume state — stated here once instead of once per provider.
-// The S3 and CLI tests of a rejected signature share its fake S3 answer.
+// The S3 and CLI tests of a rejected signature share its fake S3 answer, and
+// both providers' tests of a small download a server whose answer breaks off.
 package testsupport
 
 import (
@@ -17,7 +18,9 @@ import (
 	"net"
 	nethttp "net/http"
 	"os"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/rescale/rescale-int/internal/cloud/state"
@@ -89,6 +92,31 @@ func S3SignatureMismatch(edit func(canonical string) string) nethttp.HandlerFunc
 			CanonicalRequest                                 string `xml:",omitempty"`
 		}{Code: "SignatureDoesNotMatch", AWSAccessKeyId: keyID, SignatureProvided: signature, CanonicalRequest: canonical,
 			Message: "The request signature we calculated does not match the signature you provided. Check your key and signing method."})
+	}
+}
+
+// BreaksFirstGet answers every GET with Body as a whole object, except the
+// first, which stops half way through the body and drops the connection. It
+// counts the GETs, and those that asked for a range.
+type BreaksFirstGet struct {
+	Body         []byte
+	Gets, Ranged atomic.Int32
+}
+
+func (b *BreaksFirstGet) ServeHTTP(w nethttp.ResponseWriter, r *nethttp.Request) {
+	if r.Header.Get("Range") != "" || r.Header.Get("X-Ms-Range") != "" {
+		b.Ranged.Add(1)
+	}
+	w.Header().Set("Content-Length", strconv.Itoa(len(b.Body)))
+	w.Header().Set("ETag", `"0x8DEXAMPLE"`)
+	if b.Gets.Add(1) > 1 {
+		_, _ = w.Write(b.Body)
+		return
+	}
+	_, _ = w.Write(b.Body[:len(b.Body)/2])
+	w.(nethttp.Flusher).Flush()
+	if conn, _, err := w.(nethttp.Hijacker).Hijack(); err == nil {
+		_ = conn.Close()
 	}
 }
 

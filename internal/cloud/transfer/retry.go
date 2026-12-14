@@ -176,7 +176,9 @@ func startCredentialRefresh(ctx context.Context, refresh func(context.Context) e
 // closed before returning so the caller can checksum it immediately: without
 // the sync, the OS buffer may not be flushed and checksums fail sporadically.
 //
-// With no callback or no known size it copies straight through.
+// With no callback or no known size it reports nothing. A body that breaks
+// off and a file that cannot be written fail in different words, as one is
+// the network and the other the local disk.
 func WriteBodyWithProgress(body io.Reader, localPath string, progressCallback func(float64), totalSize int64) error {
 	file, err := os.Create(localPath)
 	if err != nil {
@@ -190,13 +192,7 @@ func WriteBodyWithProgress(body io.Reader, localPath string, progressCallback fu
 		}
 	}()
 
-	if progressCallback == nil || totalSize <= 0 {
-		if _, err := io.Copy(file, body); err != nil {
-			return fmt.Errorf("failed to write file: %w", err)
-		}
-		return syncAndClose(file, &fileClosed)
-	}
-
+	report := progressCallback != nil && totalSize > 0
 	var downloaded int64
 	buffer := make([]byte, 32*1024)
 	lastProgress := 0.0
@@ -209,8 +205,7 @@ func WriteBodyWithProgress(body io.Reader, localPath string, progressCallback fu
 			}
 			downloaded += int64(n)
 
-			progress := float64(downloaded) / float64(totalSize)
-			if progress-lastProgress >= 0.01 || progress >= 1.0 {
+			if progress := float64(downloaded) / float64(totalSize); report && (progress-lastProgress >= 0.01 || progress >= 1.0) {
 				progressCallback(progress)
 				lastProgress = progress
 			}
@@ -219,11 +214,13 @@ func WriteBodyWithProgress(body io.Reader, localPath string, progressCallback fu
 			break
 		}
 		if readErr != nil {
-			return fmt.Errorf("failed to read: %w", readErr)
+			return fmt.Errorf("the download broke off after %d bytes: %w", downloaded, readErr)
 		}
 	}
 
-	progressCallback(1.0)
+	if report {
+		progressCallback(1.0)
+	}
 
 	return syncAndClose(file, &fileClosed)
 }
