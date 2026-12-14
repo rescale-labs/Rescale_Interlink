@@ -122,13 +122,17 @@ func warmUploadCredentials(ctx context.Context, apiClient *api.Client, logger *l
 	credentials.GetManager(apiClient).WarmAll(ctx)
 }
 
-// printSkippedLink shows a link the folder walk left out, and why.
+// printSkippedLink shows an entry the folder walk left out, and why.
 func printSkippedLink(w io.Writer, root string, link localfs.FileEntry) {
 	rel, err := filepath.Rel(root, link.Path)
 	if err != nil {
 		rel = link.Path
 	}
-	fmt.Fprintf(w, "⚠️  Skipped link %s: %s\n", rel, link.SkipReason)
+	kind := "link "
+	if !link.IsSymlink {
+		kind = ""
+	}
+	fmt.Fprintf(w, "⚠️  Skipped %s%s: %s\n", kind, rel, link.SkipReason)
 }
 
 // checkFileExists checks if a file with the given name exists in the folder

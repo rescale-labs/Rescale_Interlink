@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/rescale/rescale-int/internal/cloud/state"
 	"github.com/rescale/rescale-int/internal/localfs"
 	"github.com/rescale/rescale-int/internal/util/filter"
 	"github.com/rescale/rescale-int/internal/validation"
@@ -15,7 +16,9 @@ import (
 
 // ExpandPatterns expands file glob patterns, deduplicating results by absolute path.
 // Non-glob patterns are included as-is (after resolving to absolute paths).
-// Returns an error if a glob pattern matches no files.
+// Returns an error if a glob pattern matches no files. A match that is an
+// upload's resume record or lock file is left out, as a folder walk leaves it
+// out, and named on stderr, which compat mode keeps free of its output.
 func ExpandPatterns(patterns []string) ([]string, error) {
 	var expandedFiles []string
 	seenFiles := make(map[string]bool)
@@ -34,6 +37,10 @@ func ExpandPatterns(patterns []string) ([]string, error) {
 			}
 
 			for _, match := range matches {
+				if state.IsUploadSidecar(match) {
+					fmt.Fprintf(os.Stderr, "⚠️  Skipped %s: %s\n", match, localfs.SkipUploadSidecar)
+					continue
+				}
 				absPath, err := filepath.Abs(match)
 				if err != nil {
 					return nil, fmt.Errorf("failed to get absolute path for %s: %w", match, err)

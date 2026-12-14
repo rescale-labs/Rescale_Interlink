@@ -1375,9 +1375,12 @@ func (a *App) StartFolderUpload(localPath string, destFolderID string, uploadTag
 	}
 }
 
-// skippedLinkMessage says which link a folder upload left out, and why, as
+// skippedLinkMessage says which entry a folder upload left out, and why, as
 // 'folders upload-dir' does.
 func skippedLinkMessage(entry localfs.FileEntry) string {
+	if !entry.IsSymlink {
+		return fmt.Sprintf("Skipped %s: %s", entry.Path, entry.SkipReason)
+	}
 	return fmt.Sprintf("Skipped link %s: %s", entry.Path, entry.SkipReason)
 }
 

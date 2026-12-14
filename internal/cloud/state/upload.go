@@ -145,9 +145,29 @@ func (lockRefusal) Is(target error) bool { return target == ErrUploadLocked }
 // Basic I/O functions - these are the core operations needed everywhere
 // =============================================================================
 
+// The files an upload keeps beside its source: the resume record, and the lock
+// (beside the source's resolved path).
+const (
+	uploadResumeSuffix = ".upload.resume"
+	uploadLockSuffix   = ".upload.lock"
+)
+
+// IsUploadSidecar reports whether path names the resume record or the lock file
+// of an upload of the file beside it, which has to exist: without that file, a
+// name with one of these endings is just a file of the user's.
+func IsUploadSidecar(path string) bool {
+	for _, suffix := range []string{uploadResumeSuffix, uploadLockSuffix} {
+		if source, ok := strings.CutSuffix(path, suffix); ok {
+			info, err := os.Lstat(source)
+			return err == nil && !info.IsDir()
+		}
+	}
+	return false
+}
+
 // SaveUploadState saves the upload resume state to a sidecar file.
 func SaveUploadState(state *UploadResumeState, localPath string) error {
-	return writeSidecar(localPath+".upload.resume", state)
+	return writeSidecar(localPath+uploadResumeSuffix, state)
 }
 
 // writeSidecar writes a resume sidecar, which holds the file's key, owner-only.
@@ -165,7 +185,7 @@ func writeSidecar(path string, state any) error {
 // LoadUploadState loads the upload resume state from a sidecar file.
 // Returns nil without error if no resume state exists.
 func LoadUploadState(localPath string) (*UploadResumeState, error) {
-	stateFilePath := localPath + ".upload.resume"
+	stateFilePath := localPath + uploadResumeSuffix
 
 	data, err := os.ReadFile(stateFilePath)
 	if err != nil {
@@ -185,7 +205,7 @@ func LoadUploadState(localPath string) (*UploadResumeState, error) {
 
 // DeleteUploadState deletes the upload resume state file.
 func DeleteUploadState(localPath string) error {
-	stateFilePath := localPath + ".upload.resume"
+	stateFilePath := localPath + uploadResumeSuffix
 	err := os.Remove(stateFilePath)
 	if err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("failed to delete state file: %w", err)
@@ -195,7 +215,7 @@ func DeleteUploadState(localPath string) error {
 
 // UploadResumeStateExists checks if a resume state file exists.
 func UploadResumeStateExists(localPath string) bool {
-	_, err := os.Stat(localPath + ".upload.resume")
+	_, err := os.Stat(localPath + uploadResumeSuffix)
 	return err == nil
 }
 
@@ -380,7 +400,7 @@ func lockFilePathFor(localPath string) string {
 	if evaluated, err := filepath.EvalSymlinks(resolved); err == nil {
 		resolved = evaluated
 	}
-	return resolved + ".upload.lock"
+	return resolved + uploadLockSuffix
 }
 
 // localLockKey is the identity heldLocks files a lock under. Windows paths that

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/rescale/rescale-int/internal/cloud/state"
 )
 
 // ancestryMap tracks the chain of real directory identities from root
@@ -161,6 +163,12 @@ const (
 	skipCycle     = "it leads back into a folder that contains it"
 	skipNoDirLink = "links to folders are not followed on Windows"
 )
+
+// SkipUploadSidecar is the reason a walk, or a file pattern, gives for leaving
+// out an upload's resume record or lock file (state.IsUploadSidecar). Rerunning
+// an interrupted folder upload is how it resumes, and that rerun would
+// otherwise send Interlink's own files as the user's.
+const SkipUploadSidecar = "it is the resume or lock file Interlink keeps for the file beside it"
 
 // entryInfo is a helper struct for ListDirectoryEx internal use.
 type entryInfo struct {
@@ -475,6 +483,9 @@ func (w walker) walk(dir, shown string, ancestry *ancestryMap, linked bool) erro
 				return filepath.SkipDir
 			}
 			return nil
+		}
+		if !d.IsDir() && state.IsUploadSidecar(path) {
+			return w.emit(FileEntry{Path: shownPath, Name: name, SkipReason: SkipUploadSidecar})
 		}
 
 		// Check if symlink using Lstat (doesn't follow symlinks)
