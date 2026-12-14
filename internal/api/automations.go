@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	nethttp "net/http"
 
 	"github.com/rescale/rescale-int/internal/models"
 )
@@ -25,6 +26,16 @@ func (c *Client) ListAutomations(ctx context.Context) ([]models.Automation, erro
 		return nil, fmt.Errorf("failed to list automations: %w", err)
 	}
 	defer resp.Body.Close()
+
+	// The platform answers some accounts with 404 here. To the user that is an
+	// account with no automations, so it lists none.
+	if resp.StatusCode == nethttp.StatusNotFound {
+		return nil, nil
+	}
+	if resp.StatusCode != nethttp.StatusOK {
+		body := readResponseBody(resp.Body)
+		return nil, fmt.Errorf("list automations failed: status %d: %s", resp.StatusCode, body)
+	}
 
 	// Read body to allow trying multiple decode formats
 	body, err := io.ReadAll(resp.Body)
