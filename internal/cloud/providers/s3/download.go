@@ -165,9 +165,15 @@ func downloadWholeAfterRangeChanged(ctx context.Context, s3Client *S3Client, par
 	return fmt.Errorf("%w; downloading it in one request instead failed too: %v", refused, err)
 }
 
+// wholeStallLimit is how long the one GET without a range may go without S3's
+// answer, or its body without another byte, before the download gives up on
+// it, as it would on one range. A variable so a test can shorten it.
+var wholeStallLimit = constants.PartOperationTimeout
+
 // downloadWhole fetches the object as one GET without a range into
 // params.EncryptedPath. Its time limit is what the ranges would have had one
-// after another. The answer has to be all of the object the HEAD described:
+// after another, and a request that brings nothing for wholeStallLimit is
+// given up on. The answer has to be all of the object the HEAD described:
 // status 200 with no Content-Range, the same ETag and exactly size bytes.
 //
 // For a second or two after S3 has refused a GET of an object it refuses the
@@ -178,17 +184,27 @@ func downloadWhole(ctx context.Context, s3Client *S3Client, params transfer.Lega
 	chunks := (size + constants.ChunkSize - 1) / constants.ChunkSize
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(chunks)*constants.PartOperationTimeout)
 	defer cancel()
+	ctx, stall := context.WithCancelCause(ctx)
+	defer stall(nil)
+	stalled := fmt.Errorf("no data arrived for %v", wholeStallLimit)
+	timer := time.AfterFunc(wholeStallLimit, func() { stall(stalled) })
+	defer timer.Stop()
 	var resp *s3.GetObjectOutput
 	var failed error
 	err := s3Client.RetryWithBackoff(ctx, "GetObject", func() (err error) {
+		timer.Reset(wholeStallLimit)
 		resp, err = s3Client.Client().GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(s3Client.Bucket()), Key: aws.String(params.RemotePath)},
 			func(o *s3.Options) { o.RetryMaxAttempts = 1 })
+		timer.Reset(wholeStallLimit) // S3 answered
 		if err != nil && inthttp.ClassifyError(err) != inthttp.ErrorTypeCredential {
 			failed, err = err, nil
 		}
 		return err
 	})
 	if err = cmp.Or(err, failed); err != nil {
+		if context.Cause(ctx) == stalled {
+			return stalled
+		}
 		return err
 	}
 	defer resp.Body.Close()
@@ -203,7 +219,11 @@ func downloadWhole(ctx context.Context, s3Client *S3Client, params transfer.Lega
 	if got := aws.ToString(resp.ETag); got != etag {
 		return fmt.Errorf("S3 answered with ETag %s, not the object's %s", got, etag)
 	}
-	if err := transfer.WriteBodyWithProgress(io.LimitReader(resp.Body, size+1), params.EncryptedPath, params.ProgressCallback, size); err != nil {
+	body := &transfer.ProgressReader{Reader: io.LimitReader(resp.Body, size+1), Callback: func(int64) { timer.Reset(wholeStallLimit) }}
+	if err := transfer.WriteBodyWithProgress(body, params.EncryptedPath, params.ProgressCallback, size); err != nil {
+		if context.Cause(ctx) == stalled {
+			return stalled
+		}
 		return err
 	}
 	info, err := os.Stat(params.EncryptedPath)

@@ -84,8 +84,11 @@ type s3BehindADevice struct {
 	wholeRange   string
 	wholeETag    string
 	wholeSize    int64
-	wholeStalled bool // half the body, then nothing until the client goes
-	wholeRefused int  // that many are refused first, though they arrived as signed
+	wholeStalled bool          // half the body, then nothing until the client goes
+	wholeSilent  bool          // no answer at all until the client goes
+	wholeLate    time.Duration // the answer this long after the request, and the body this long after the answer
+	wholeSlow    time.Duration // the body in 20 pieces, this long apart
+	wholeRefused int           // that many are refused first, though they arrived as signed
 
 	mu                      sync.Mutex
 	refused, ranged, wholes int
@@ -121,6 +124,13 @@ func (b *s3BehindADevice) ServeHTTP(w nethttp.ResponseWriter, r *nethttp.Request
 		return
 	}
 	b.count(&b.wholes)
+	if b.wholeSilent {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(10 * time.Second):
+		}
+		return
+	}
 	if b.wholes <= b.wholeRefused {
 		testsupport.S3SignatureMismatch(nil)(w, r)
 		return
@@ -133,7 +143,12 @@ func (b *s3BehindADevice) ServeHTTP(w nethttp.ResponseWriter, r *nethttp.Request
 	if b.wholeRange != "" {
 		w.Header().Set("Content-Range", b.wholeRange)
 	}
+	time.Sleep(b.wholeLate)
 	w.WriteHeader(cmp.Or(b.wholeStatus, nethttp.StatusOK))
+	if b.wholeLate > 0 {
+		w.(nethttp.Flusher).Flush()
+		time.Sleep(b.wholeLate)
+	}
 	if b.wholeStalled {
 		_, _ = io.Copy(w, &pattern{n: n / 2})
 		w.(nethttp.Flusher).Flush()
@@ -143,7 +158,13 @@ func (b *s3BehindADevice) ServeHTTP(w nethttp.ResponseWriter, r *nethttp.Request
 		}
 		return
 	}
-	_, _ = io.Copy(w, &pattern{n: n})
+	body := &pattern{n: n}
+	for b.wholeSlow > 0 && body.off < n {
+		_, _ = io.CopyN(w, body, n/20)
+		w.(nethttp.Flusher).Flush()
+		time.Sleep(b.wholeSlow)
+	}
+	_, _ = io.Copy(w, body)
 }
 
 func (b *s3BehindADevice) count(n *int) {
