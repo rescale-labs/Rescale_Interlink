@@ -7,16 +7,18 @@ import (
 	"testing"
 )
 
-// A folder walk leaves out the resume record and the lock file beside a file,
-// and reports each with its reason, in both of its forms. A file with one of
-// those endings and no file beside it is the user's own, and is walked.
+// A folder walk leaves out the resume record, the record being written and the
+// lock file beside a file, and reports each with its reason, in both of its
+// forms. A file with one of those endings and no file beside it is the user's
+// own, and is walked, as is any other ".tmp" file.
 func TestWalkLeavesOutUploadSidecars(t *testing.T) {
 	root := mkTree(t, nil, []string{
-		"big.dat", "big.dat.upload.resume", "big.dat.upload.lock",
-		"sub/orphan.dat.upload.lock", "sub/run.upload.resume",
+		"big.dat", "big.dat.upload.resume", "big.dat.upload.resume.tmp", "big.dat.upload.lock", "big.dat.tmp",
+		"sub/orphan.dat.upload.lock", "sub/orphan.dat.upload.resume.tmp", "sub/run.upload.resume",
 	})
-	wantFiles := []string{"big.dat", filepath.Join("sub", "orphan.dat.upload.lock"), filepath.Join("sub", "run.upload.resume")}
-	wantSkipped := []string{"big.dat.upload.lock", "big.dat.upload.resume"}
+	wantFiles := []string{"big.dat", "big.dat.tmp", filepath.Join("sub", "orphan.dat.upload.lock"),
+		filepath.Join("sub", "orphan.dat.upload.resume.tmp"), filepath.Join("sub", "run.upload.resume")}
+	wantSkipped := []string{"big.dat.upload.lock", "big.dat.upload.resume", "big.dat.upload.resume.tmp"}
 
 	check := func(form string, files, skipped []FileEntry) {
 		t.Helper()

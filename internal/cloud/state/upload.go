@@ -154,9 +154,11 @@ const (
 
 // IsUploadSidecar reports whether path names the resume record or the lock file
 // of an upload of the file beside it, which has to exist: without that file, a
-// name with one of these endings is just a file of the user's.
+// name with one of these endings is just a file of the user's. The record's
+// staging name, "<record>.tmp" (see paths.WriteFileAtomic), counts as the
+// record: a write stopped before its rename leaves it there.
 func IsUploadSidecar(path string) bool {
-	for _, suffix := range []string{uploadResumeSuffix, uploadLockSuffix} {
+	for _, suffix := range []string{uploadResumeSuffix, uploadResumeSuffix + ".tmp", uploadLockSuffix} {
 		if source, ok := strings.CutSuffix(path, suffix); ok {
 			info, err := os.Lstat(source)
 			return err == nil && !info.IsDir()
