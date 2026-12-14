@@ -1040,6 +1040,9 @@ Example:
 				if err := stateMgr.Load(); err != nil {
 					return fmt.Errorf("failed to load state: %w", err)
 				}
+				if err := pipeline.CheckStateMatchesJobs(stateMgr, f.stateFile, jobs); err != nil {
+					return err
+				}
 
 				// Counted by the stage the resume itself would start each job at.
 				// A job whose creation could not be confirmed is work only with

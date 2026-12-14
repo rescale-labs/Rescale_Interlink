@@ -388,6 +388,9 @@ func NewPipeline(cfg *config.Config, apiClient *api.Client, jobs []models.JobSpe
 	if statePath == "" {
 		statePath = stateMgr.FilePath()
 	}
+	if err := CheckStateMatchesJobs(stateMgr, statePath, jobs); err != nil {
+		return nil, err
+	}
 	var tempDir string
 	var err error
 	switch {
@@ -441,6 +444,39 @@ func NewPipeline(cfg *config.Config, apiClient *api.Client, jobs []models.JobSpe
 		totalJobs:             len(jobs),
 		recreateIndeterminate: opts.RecreateIndeterminate,
 	}, nil
+}
+
+// CheckStateMatchesJobs refuses a state file whose saved job names differ from
+// the jobs' own. Saved state is matched to a job by its row number alone, so a
+// state file written for another batch, or a CSV whose rows have moved, would
+// hand one row's progress to another: rows counted as created that this batch
+// never created, or a job created with another row's files. A saved name is the
+// one its row had when the row was first seen, so a resume of the same CSV
+// always matches; an empty name on either side says nothing, and is skipped.
+// The way out depends on the cause, and the message gives both: a new state
+// file for another batch, the rows as they were for this one, where a new
+// state file would create its jobs again.
+func CheckStateMatchesJobs(stateMgr *state.Manager, statePath string, jobs []models.JobSpec) error {
+	var row, differ int
+	var saved string
+	for i, job := range jobs {
+		st := stateMgr.GetState(i + 1)
+		if st == nil || st.JobName == "" || job.JobName == "" || st.JobName == job.JobName {
+			continue
+		}
+		if differ == 0 {
+			row, saved = i+1, st.JobName
+		}
+		differ++
+	}
+	if differ == 0 {
+		return nil
+	}
+	return reporting.UsageError(fmt.Errorf("state file %s does not match the jobs CSV: row %d is %q in the state "+
+		"file and %q in the CSV (%d of %d rows differ). If the CSV is another batch, start it with pur run or "+
+		"pur submit-existing and --state <a new file>. If it is this batch's CSV with rows renamed, moved, "+
+		"added or removed, put the rows back as they were and run again: a new state file would create the "+
+		"jobs this one records a second time", statePath, row, saved, jobs[row-1].JobName, differ, len(jobs)))
 }
 
 // SetProgressCallback sets the progress callback function

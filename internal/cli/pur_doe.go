@@ -205,12 +205,21 @@ Examples:
 				Msg("Sweep generated successfully")
 
 			fmt.Printf("\nGenerated %d cases in %s\n", len(jobs), outputPath)
+			// Named after the sweep, so a second sweep run in the same folder does
+			// not meet the first one's state file, which PUR refuses.
+			stateFile := strings.TrimSuffix(outputPath, ".csv") + ".state"
 			if len(opts.BaseFileIDs) > 0 {
 				fmt.Printf("\nEvery case references the same %d pre-uploaded file(s), so run it with:\n", len(opts.BaseFileIDs))
-				fmt.Printf("  rescale-int pur submit-existing --jobs-csv %s\n", outputPath)
+				fmt.Printf("  rescale-int pur submit-existing --jobs-csv %s --state %s\n", outputPath, stateFile)
 			} else {
 				fmt.Printf("\nCases carry no input directory, so supply the shared deck once at run time:\n")
-				fmt.Printf("  rescale-int pur run --jobs-csv %s --state sweep.state --common-input-files <path-or-id:fileId>\n", outputPath)
+				fmt.Printf("  rescale-int pur run --jobs-csv %s --state %s --common-input-files <path-or-id:fileId>\n", outputPath, stateFile)
+			}
+			// A sweep generated again under the same name has the same case
+			// names, which the state file check cannot tell from the first's.
+			if _, err := os.Stat(stateFile); err == nil {
+				fmt.Printf("\nNote: %s already exists. It records an earlier run, and a run with it skips every case it "+
+					"records as done. To run this sweep from the start, delete it or give another --state.\n", stateFile)
 			}
 			return nil
 		},
