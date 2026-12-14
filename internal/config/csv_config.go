@@ -566,7 +566,7 @@ func (c *Config) ValidateNTLMForFIPS() string {
 		return ntlmProxyBuildWarning()
 	}
 	if IsFRMPlatform(c.APIBaseURL) {
-		return "NTLM proxy mode uses non-FIPS algorithms (MD4/MD5) and is not compliant with FedRAMP requirements. Consider using 'basic' proxy mode over TLS."
+		return "NTLM proxy mode uses non-FIPS algorithms (MD4/MD5) and is not compliant with FedRAMP requirements. Consider using 'basic' proxy mode."
 	}
 	return ""
 }

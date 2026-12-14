@@ -68,7 +68,7 @@ func init() {
 		if err == nil && cfg != nil {
 			if warning := cfg.ValidateNTLMForFIPS(); warning != "" {
 				log.Printf("[WARN] NTLM proxy mode uses non-FIPS algorithms (MD4/MD5)")
-				log.Printf("[WARN] For strict FIPS compliance, use 'basic' proxy mode over TLS")
+				log.Printf("[WARN] For strict FIPS compliance, use 'basic' proxy mode")
 			}
 		}
 	}
