@@ -111,6 +111,13 @@ func (a *App) GetDaemonStatus() DaemonStatusDTO {
 		lastErrorTime = st.LastErrorTime.Format(time.RFC3339)
 	}
 
+	// A PID file that holds while nothing answers keeps Start from being
+	// offered, so the way to clear one left behind is shown here.
+	detail := pres.GUILongForm
+	if st.PerUser == service.PerUserError && pid != 0 && !st.IPCConnected {
+		detail += " " + daemon.StalePIDFileAdvice(pid)
+	}
+
 	return DaemonStatusDTO{
 		Running:         st.IPCConnected || pid != 0,
 		PID:             pid,
@@ -125,7 +132,7 @@ func (a *App) GetDaemonStatus() DaemonStatusDTO {
 		ErrorCode:       string(st.LastErrorCode),
 		LastErrorTime:   lastErrorTime,
 		UserState:       userState,
-		UserStateDetail: pres.GUILongForm,
+		UserStateDetail: detail,
 	}
 }
 

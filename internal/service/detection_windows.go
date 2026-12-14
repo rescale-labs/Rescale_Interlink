@@ -81,7 +81,7 @@ func blockSubprocess(d ServiceDetectionResult) (bool, string) {
 		return true, OldServiceRunning
 	}
 	if d.SubprocessPID > 0 {
-		return true, fmt.Sprintf("Auto-download is already running (PID %d). %s", d.SubprocessPID, EarlierDaemonRunning)
+		return true, fmt.Sprintf("Auto-download is already running (PID %d). %s. %s", d.SubprocessPID, EarlierDaemonRunning, daemon.StalePIDFileAdvice(d.SubprocessPID))
 	}
 	if d.PipeInUse {
 		return true, d.Error

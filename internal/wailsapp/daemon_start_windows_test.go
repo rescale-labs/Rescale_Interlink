@@ -28,7 +28,8 @@ func TestStartDaemonSaysWhyItCannotStart(t *testing.T) {
 }
 
 // Stop names a daemon whose PID file names a live process that does not
-// answer, and how to end it, instead of reporting it stopped.
+// answer, how to end it, and how to clear the PID file if no daemon runs,
+// instead of reporting it stopped.
 func TestStopDaemonNamesADaemonItCannotReach(t *testing.T) {
 	setIsolatedUserConfigEnv(t) // WritePIDFile also removes an earlier version's PID file
 	if ipc.IsPipeInUse() {
@@ -39,7 +40,8 @@ func TestStopDaemonNamesADaemonItCannotReach(t *testing.T) {
 	}
 	t.Cleanup(daemon.RemovePIDFile)
 	err := (&App{}).StopDaemon()
-	if want := fmt.Sprintf("PID %d", os.Getpid()); err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "Task Manager") {
-		t.Errorf("StopDaemon: %v, want it to name %s and how to end it", err, want)
+	clear := "is not a rescale-int process, delete " + daemon.PIDFilePath()
+	if want := fmt.Sprintf("PID %d", os.Getpid()); err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "Task Manager") || !strings.Contains(err.Error(), clear) {
+		t.Errorf("StopDaemon: %v, want it to name %s, how to end it and %q", err, want, clear)
 	}
 }

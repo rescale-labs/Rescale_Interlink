@@ -661,6 +661,7 @@ If no daemon is running (or IPC is not enabled), shows the state file with:
 				if onWindows {
 					fmt.Println(service.EarlierDaemonRunning + ".")
 				}
+				fmt.Println(daemon.StalePIDFileAdvice(pid) + ".")
 				fmt.Println()
 			} else {
 				fmt.Println("No running daemon detected.")
@@ -797,7 +798,7 @@ watch, so it cannot confirm the exit.`,
 					if onWindows {
 						advice = service.EarlierDaemonRunning
 					}
-					return reporting.UsageError(fmt.Errorf("daemon (PID %d) was not stopped. %s", pid, advice))
+					return reporting.UsageError(fmt.Errorf("daemon (PID %d) was not stopped. %s. %s", pid, advice, daemon.StalePIDFileAdvice(pid)))
 				}
 				return nil
 			}

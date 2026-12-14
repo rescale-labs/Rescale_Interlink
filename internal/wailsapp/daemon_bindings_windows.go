@@ -110,7 +110,7 @@ func (a *App) StopDaemon() error {
 	// Check if daemon is running
 	if !client.IsServiceRunning(ctx) {
 		if pid := daemon.IsDaemonRunning(); pid != 0 {
-			return fmt.Errorf("daemon process found (PID %d) but IPC not responding. %s", pid, service.EarlierDaemonRunning)
+			return fmt.Errorf("daemon process found (PID %d) but IPC not responding. %s. %s", pid, service.EarlierDaemonRunning, daemon.StalePIDFileAdvice(pid))
 		}
 		return nil // Already stopped
 	}

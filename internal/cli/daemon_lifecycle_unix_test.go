@@ -389,7 +389,8 @@ func TestDaemonRunStopsOnSIGHUP(t *testing.T) {
 // version's pipe may be an earlier version's, which listens where this version
 // does not look: status says how to end it, with 'daemon stop --force', which
 // ends it by its process, and stop, which ends nothing, fails saying the same,
-// as a usage error: no error report.
+// as a usage error: no error report. Both say how to clear a PID file that a
+// daemon ended by force left behind, if no daemon runs.
 func TestDaemonStatusAndStopSayHowToEndAnEarlierVersionsDaemon(t *testing.T) {
 	isolateDaemonHome(t)
 	if err := daemon.WritePIDFile(); err != nil {
@@ -401,12 +402,13 @@ func TestDaemonStatusAndStopSayHowToEndAnEarlierVersionsDaemon(t *testing.T) {
 	t.Cleanup(func() { onWindows = orig })
 
 	const want = "To end it, including one an earlier version of Interlink started, run 'rescale-int daemon stop --force' or end the rescale-int process in Task Manager"
-	if out, err := runDaemonCommand(t, newDaemonStatusCmd()); err != nil || !strings.Contains(out, want) {
-		t.Errorf("daemon status: %v; want the line %q\n%s", err, want, out)
+	clear := "is not a rescale-int process, delete " + daemon.PIDFilePath()
+	if out, err := runDaemonCommand(t, newDaemonStatusCmd()); err != nil || !strings.Contains(out, want) || !strings.Contains(out, clear) {
+		t.Errorf("daemon status: %v; want the lines %q and %q\n%s", err, want, clear, out)
 	}
 	_, err := runDaemonCommand(t, newDaemonStopCmd())
-	if err == nil || !strings.Contains(err.Error(), want) {
-		t.Errorf("daemon stop: %v, want it to fail saying %q", err, want)
+	if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), clear) {
+		t.Errorf("daemon stop: %v, want it to fail saying %q and %q", err, want, clear)
 	}
 	if saved := reporting.HandleCLIError(err, "cli", "rescale-int daemon stop", ""); saved != "" {
 		t.Errorf("the stop that ended nothing saved an error report to %s", saved)

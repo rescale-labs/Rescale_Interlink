@@ -61,7 +61,7 @@ func (a *App) StopDaemon() error {
 
 	// Check if IPC is responding
 	if !client.IsServiceRunning(ctx) {
-		return fmt.Errorf("daemon process found (PID %d) but IPC not responding; use 'kill %d' to force stop", pid, pid)
+		return fmt.Errorf("daemon process found (PID %d) but IPC not responding; use 'kill %d' to force stop. %s", pid, pid, daemon.StalePIDFileAdvice(pid))
 	}
 
 	a.logInfo("Daemon", fmt.Sprintf("Stopping daemon (PID %d)...", pid))

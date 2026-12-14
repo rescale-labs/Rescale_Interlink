@@ -78,9 +78,17 @@ func CheckPIDFile() error {
 		return fmt.Errorf("failed to read PID file: %w", err)
 	}
 	if pid != os.Getpid() && HoldsClaim(pid) {
-		return reporting.UsageError(fmt.Errorf("daemon is already running (PID %d)", pid))
+		return reporting.UsageError(fmt.Errorf("daemon is already running (PID %d). %s", pid, StalePIDFileAdvice(pid)))
 	}
 	return nil
+}
+
+// StalePIDFileAdvice says how to clear a PID file that a daemon ended by force
+// left behind: once its PID names a process this user cannot inspect, the file
+// holds until that process ends. It names the PID, so that the one process to
+// look at is clear: the app and the tray are rescale-int processes too.
+func StalePIDFileAdvice(pid int) string {
+	return fmt.Sprintf("If PID %d is not a rescale-int process, delete %s", pid, PIDFilePath())
 }
 
 // HoldsClaim reports whether the process with this PID holds the claim of a PID
@@ -184,7 +192,7 @@ func killDaemon(pid int, wait time.Duration) error {
 func checkDaemonProcess(pid int) error {
 	image, args, err := processInfo(pid)
 	if err != nil {
-		return fmt.Errorf("cannot tell whether PID %d is this user's daemon, so it was not ended: %w", pid, err)
+		return fmt.Errorf("cannot tell whether PID %d is this user's daemon (%w), so it was not ended. %s", pid, err, StalePIDFileAdvice(pid))
 	}
 	if name := strings.TrimSuffix(strings.ToLower(filepath.Base(image)), ".exe"); name != "rescale-int" && (name != "rescale-int-gui" || runtime.GOOS == "windows") {
 		return fmt.Errorf("PID %d is not an Interlink daemon, so it was not ended: it runs %s", pid, image)

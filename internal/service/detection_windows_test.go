@@ -9,6 +9,7 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 
+	"github.com/rescale/rescale-int/internal/daemon"
 	"github.com/rescale/rescale-int/internal/ipc"
 )
 
@@ -50,10 +51,11 @@ func TestServiceStateDecidesBlocking(t *testing.T) {
 
 // A daemon from an earlier version listens where this version no longer looks,
 // so the app cannot stop it; the refusal says what can: 'daemon stop --force',
-// which ends it by its process, or Task Manager.
+// which ends it by its process, or Task Manager. It also says how to clear a
+// PID file that a daemon ended by force left behind, if no daemon runs.
 func TestBlockSubprocess_SaysHowToStopTheRunningDaemon(t *testing.T) {
 	blocked, reason := blockSubprocess(ServiceDetectionResult{SubprocessPID: 1234})
-	for _, want := range []string{"PID 1234", "'rescale-int daemon stop --force'", "Task Manager"} {
+	for _, want := range []string{"PID 1234", "'rescale-int daemon stop --force'", "Task Manager", "is not a rescale-int process, delete " + daemon.PIDFilePath()} {
 		if !blocked || !strings.Contains(reason, want) {
 			t.Errorf("blockSubprocess = %v, %q; want a refusal naming %q", blocked, reason, want)
 		}
