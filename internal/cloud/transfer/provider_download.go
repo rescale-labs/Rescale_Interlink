@@ -60,7 +60,7 @@ type OpenRangeVersioned func(ctx context.Context, offset, length int64) (io.Read
 // catch it, is not attached to every file.
 //
 // The version each range reports is compared against the pinned one rather than
-// sent as an If-Match condition. Intercepting proxies (see the open ITAR issue)
+// sent as an If-Match condition. Intercepting proxies (issue #22)
 // can mangle a conditional header into a spurious 412, which would fail
 // downloads that are perfectly fine; an ETag that comes back different is
 // unambiguous and costs nothing on the wire. version may be empty when the

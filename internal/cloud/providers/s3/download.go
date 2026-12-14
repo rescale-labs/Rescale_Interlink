@@ -244,7 +244,7 @@ func noteAccepted(open transfer.OpenRangeVersioned, accepted *atomic.Bool) trans
 func rangeReaderWithETag(s3Client *S3Client, objectKey string) transfer.OpenRangeVersioned {
 	return func(attemptCtx context.Context, offset, length int64) (io.ReadCloser, string, error) {
 		// Per-request If-Match is deliberately not sent: intercepting proxies
-		// (see the open ITAR issue) can mangle ETag headers into spurious 412s.
+		// (issue #22) can mangle ETag headers into spurious 412s.
 		// Comparing the ETag that comes back detects the same replacement
 		// without putting a condition on the wire.
 		resp, err := s3Client.GetObjectRangeOnce(attemptCtx, objectKey, offset, offset+length-1, "")

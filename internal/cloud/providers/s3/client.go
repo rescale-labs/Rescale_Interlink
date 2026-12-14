@@ -325,7 +325,8 @@ func (c *S3Client) GetObject(ctx context.Context, objectKey string, read func(io
 // returning a file stitched from two versions. S3 answers a mismatch with 412,
 // which the retry classifier treats as fatal.
 // ifMatch is accepted but currently always passed empty by callers
-// (per-request If-Match is disabled pending the ITAR proxy issue).
+// (intercepting proxies can turn a per-request If-Match into a spurious 412;
+// issue #22).
 func (c *S3Client) GetObjectRangeOnce(ctx context.Context, objectKey string, startByte, endByte int64, ifMatch string) (*s3.GetObjectOutput, error) {
 	rangeHeader := fmt.Sprintf("bytes=%d-%d", startByte, endByte)
 	input := &s3.GetObjectInput{

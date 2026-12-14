@@ -499,7 +499,8 @@ func (c *AzureClient) DownloadStream(ctx context.Context, blobPath string, read 
 // returning a file stitched from two versions. Azure answers a mismatch with
 // 412, which the retry classifier treats as fatal.
 // ifMatch is accepted but currently always passed empty by callers
-// (per-request If-Match is disabled pending the ITAR proxy issue).
+// (intercepting proxies can turn a per-request If-Match into a spurious 412;
+// issue #22).
 func (c *AzureClient) DownloadRangeOnce(ctx context.Context, blobPath string, offset, count int64, ifMatch string) (azblob.DownloadStreamResponse, error) {
 	c.clientMu.Lock()
 	client := c.client

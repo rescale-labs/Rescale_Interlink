@@ -125,7 +125,7 @@ func (p *Provider) downloadChunkedWithProgress(ctx context.Context, azureClient 
 func rangeReaderWithETag(azureClient *AzureClient, remotePath string) transfer.OpenRangeVersioned {
 	return func(attemptCtx context.Context, offset, length int64) (io.ReadCloser, string, error) {
 		// Per-request If-Match is deliberately not sent: intercepting proxies
-		// (see the open ITAR issue) can mangle ETag headers into spurious 412s.
+		// (issue #22) can mangle ETag headers into spurious 412s.
 		// Comparing the ETag that comes back detects the same replacement
 		// without putting a condition on the wire.
 		resp, err := azureClient.DownloadRangeOnce(attemptCtx, remotePath, offset, length, "")
