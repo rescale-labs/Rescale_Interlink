@@ -1277,7 +1277,11 @@ func (p *Pipeline) directoryArchiver(item *workItem) (tarPath string, createArch
 		}
 	}
 
-	tarPath = tar.GenerateTarPath(tarSourceDir, p.tempDir, p.cfg.TarCompression)
+	// The row index leads the name for the reason GenerateTarPathForFiles gives:
+	// two rows may run one folder with different commands, and would otherwise
+	// share one archive path.
+	tarPath = filepath.Join(p.tempDir, fmt.Sprintf("%d_%s", item.index,
+		filepath.Base(tar.GenerateTarPath(tarSourceDir, p.tempDir, p.cfg.TarCompression))))
 
 	createArchive = func() error {
 		if len(p.cfg.IncludePatterns) > 0 || len(p.cfg.ExcludePatterns) > 0 || p.cfg.FlattenTar {
