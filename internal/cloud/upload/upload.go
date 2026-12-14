@@ -23,6 +23,7 @@ import (
 	"github.com/rescale/rescale-int/internal/constants"
 	"github.com/rescale/rescale-int/internal/crypto"
 	"github.com/rescale/rescale-int/internal/models"
+	"github.com/rescale/rescale-int/internal/progress"
 	"github.com/rescale/rescale-int/internal/resources"
 	internaltransfer "github.com/rescale/rescale-int/internal/transfer"
 	"github.com/rescale/rescale-int/internal/validation"
@@ -468,9 +469,12 @@ func acquireSourceLock(params UploadParams) *state.UploadLock {
 		"If no other upload of %s is running, delete %s so that later uploads of it can resume.\n",
 		name, err, name, lockPath)
 	// A caller that discards the upload's output, as a PUR batch does, still
-	// gets the notice in its log.
+	// gets the notice in its log, or, where the log is discarded too, as a
+	// command does unless asked for it, on standard error.
 	if w := params.OutputWriter; w != nil && w != io.Discard {
 		fmt.Fprint(w, notice)
+	} else if log.Writer() == io.Discard {
+		fmt.Fprint(progress.SinkWriter(os.Stderr), notice)
 	} else {
 		log.Print(notice)
 	}

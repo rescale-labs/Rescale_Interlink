@@ -100,10 +100,15 @@ func TestUploadRunsStatelessPastALockItCannotTake(t *testing.T) {
 }
 
 // TestLockNoticeReachesTheLogWhenOutputIsDiscarded: a caller that discards the
-// upload's output, or sets none, still gets the notice, in its log.
+// upload's output, or sets none, still gets the notice, in its log and on
+// standard error, where a command shows it even when it discards the log.
 func TestLockNoticeReachesTheLogWhenOutputIsDiscarded(t *testing.T) {
-	for name, out := range map[string]io.Writer{"output discarded": io.Discard, "no output": nil} {
+	for name, tt := range map[string]struct {
+		out     io.Writer
+		keepLog bool // the caller keeps the standard logger, so the notice goes there
+	}{"output discarded": {io.Discard, true}, "no output": {nil, true}, "output and log discarded": {io.Discard, false}} {
 		t.Run(name, func(t *testing.T) {
+			out := tt.out
 			const partSize = 64
 			localPath, data := writeStreamingSource(t, 2*partSize)
 			lockPath := state.UploadLockPath(localPath)
@@ -112,16 +117,34 @@ func TestLockNoticeReachesTheLogWhenOutputIsDiscarded(t *testing.T) {
 			}
 			var logged bytes.Buffer
 			log.SetOutput(&logged)
+			if !tt.keepLog {
+				log.SetOutput(io.Discard)
+			}
 			t.Cleanup(func() { log.SetOutput(os.Stderr) })
+			stderr, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer stderr.Close()
+			defer func(orig *os.File) { os.Stderr = orig }(os.Stderr)
+			os.Stderr = stderr
 
 			uploader := newResumableStreamingUploader(newFakeStreamingBackend(), partSize)
 			if _, err := uploadStreaming(context.Background(), uploader, UploadParams{LocalPath: localPath, OutputWriter: out}, int64(len(data))); err != nil {
 				t.Fatalf("the upload failed: %v", err)
 			}
+			shown, _ := os.ReadFile(stderr.Name())
+			where, got, other := "log", logged.String(), string(shown)
+			if !tt.keepLog {
+				where, got, other = "standard error", string(shown), logged.String()
+			}
 			for _, want := range []string{"without resume", lockPath} {
-				if !strings.Contains(logged.String(), want) {
-					t.Errorf("the log holds %q, want it to say %q", logged.String(), want)
+				if !strings.Contains(got, want) {
+					t.Errorf("the %s holds %q, want it to say %q", where, got, want)
 				}
+			}
+			if other != "" {
+				t.Errorf("the notice was also written elsewhere: %q", other)
 			}
 		})
 	}
