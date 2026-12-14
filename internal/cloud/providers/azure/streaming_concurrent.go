@@ -154,6 +154,11 @@ func (p *Provider) UploadCiphertext(ctx context.Context, uploadState *transfer.S
 	if !ok {
 		return nil, fmt.Errorf("invalid provider data for Azure streaming upload")
 	}
+	// The block list was sized when the upload was opened, and a block outside
+	// it could never be committed.
+	if partIndex < 0 || partIndex >= int64(len(providerData.blockIDs)) {
+		return nil, fmt.Errorf("block %d is outside the %d blocks planned for this upload", partIndex, len(providerData.blockIDs))
+	}
 
 	// Generate block ID (must be consistent and base64-encoded)
 	blockIDStr := fmt.Sprintf("block-%010d", partIndex)

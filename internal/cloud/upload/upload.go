@@ -753,6 +753,18 @@ func uploadStreaming(ctx context.Context, provider cloud.CloudTransfer, params U
 				return
 			}
 
+			// A source that grew after it was planned has bytes past its last
+			// planned part. No backend can place them: the object's part count
+			// was fixed when it was opened.
+			if n > 0 && partIndex >= uploadState.TotalParts {
+				errOnce.Do(func() {
+					firstErr = fmt.Errorf("%s changed during the upload: it grew past its planned %d parts; upload it again once nothing is writing to it",
+						filepath.Base(params.LocalPath), uploadState.TotalParts)
+				})
+				cancelUpload()
+				return
+			}
+
 			if n > 0 {
 				// Make copy of plaintext (buffer will be reused)
 				plaintext := make([]byte, n)
