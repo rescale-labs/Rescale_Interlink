@@ -110,6 +110,7 @@ func TestClassifyErrorClass(t *testing.T) {
 		{`download failed: refusing to download to "/tmp/out/f.dat": it is not a regular file`, ClassLocalFS},
 		{"open /Volumes/gone/f.dat: no such file or directory", ClassLocalFS},
 		{"write /mnt/ro/f.dat: read-only file system", ClassLocalFS},
+		{"failed to write config file: /mnt/ro/config.csv is read-only; make it writable, then save again", ClassLocalFS},
 		// fd exhaustion is usually our own leak — deliberately NOT LocalFS.
 		{"open /tmp/f.dat: too many open files", ClassInternal},
 		{"open /tmp/aaaa...: file name too long", ClassLocalFS},

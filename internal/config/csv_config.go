@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/csv"
 	"fmt"
+	"io"
 	"log"
 	"net/url"
 	"os"
@@ -10,8 +11,10 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/rescale/rescale-int/internal/ipc"
+	"github.com/rescale/rescale-int/internal/util/paths"
 )
 
 // Config represents the application configuration for Rescale Interlink.
@@ -263,6 +266,10 @@ func LoadConfigCSV(path string) (*Config, error) {
 //
 // CSV format: key,value pairs
 func SaveConfigCSV(cfg *Config, path string) error {
+	// One save at a time: the app saves from several places, and two saves
+	// under way together would meet at the one staging file.
+	saveMu.Lock()
+	defer saveMu.Unlock()
 	if cfg != nil {
 		if err := ValidateProxyModeForBuild(cfg.ProxyMode); err != nil {
 			return err
@@ -273,20 +280,6 @@ func SaveConfigCSV(cfg *Config, path string) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return fmt.Errorf("failed to create config directory: %w", err)
-	}
-
-	file, err := os.Create(path)
-	if err != nil {
-		return fmt.Errorf("failed to create config file: %w", err)
-	}
-	defer file.Close()
-
-	writer := csv.NewWriter(file)
-	defer writer.Flush()
-
-	// Write header
-	if err := writer.Write([]string{"key", "value"}); err != nil {
-		return fmt.Errorf("failed to write header: %w", err)
 	}
 
 	// Write all config fields
@@ -307,6 +300,7 @@ func SaveConfigCSV(cfg *Config, path string) error {
 	}
 
 	records := [][]string{
+		{"key", "value"},
 		{"tar_workers", strconv.Itoa(cfg.TarWorkers)},
 		{"upload_workers", strconv.Itoa(cfg.UploadWorkers)},
 		{"job_workers", strconv.Itoa(cfg.JobWorkers)},
@@ -337,14 +331,41 @@ func SaveConfigCSV(cfg *Config, path string) error {
 	// Write ALL values unconditionally. A previous filter skipped "0", "false",
 	// and "" values, which silently reverted settings like sort_ascending=false,
 	// max_retries=0, and cleared proxy settings to defaults on reload.
-	for _, record := range records {
-		if err := writer.Write(record); err != nil {
-			return fmt.Errorf("failed to write record: %w", err)
+	//
+	// The file is replaced whole or not at all, so a save that fails keeps the
+	// earlier settings instead of leaving a file that loads as the defaults.
+	// Through a link the file it names is replaced, so the link stays. A new
+	// file gets the mode os.Create gives; an existing one keeps its own, so a
+	// save never widens who can read it.
+	if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		if target, err := filepath.EvalSymlinks(path); err == nil {
+			path = target
 		}
 	}
-
+	perm := os.FileMode(0o666)
+	info, statErr := os.Stat(path)
+	if statErr == nil {
+		perm = info.Mode().Perm()
+		// A read-only file stays as its owner set it.
+		if perm&0o200 == 0 {
+			return fmt.Errorf("failed to write config file: %s is read-only; make it writable, then save again", path)
+		}
+	}
+	if err := paths.WriteFileAtomic(path, perm, false, func(w io.Writer) error {
+		return csv.NewWriter(w).WriteAll(records)
+	}); err != nil {
+		return fmt.Errorf("failed to write config file: %w", err)
+	}
+	if statErr == nil {
+		// The new file was created under the umask; the one it replaces had
+		// this mode.
+		_ = os.Chmod(path, perm)
+	}
 	return nil
 }
+
+// saveMu serializes SaveConfigCSV within this process.
+var saveMu sync.Mutex
 
 // sameKey reports whether every non-empty value is identical, i.e. the API key
 // sources agree and there is nothing for the user to resolve.
