@@ -18,7 +18,8 @@ import (
 // Non-glob patterns are included as-is (after resolving to absolute paths).
 // Returns an error if a glob pattern matches no files. A match that is an
 // upload's resume record or lock file is left out, as a folder walk leaves it
-// out, and named on stderr, which compat mode keeps free of its output.
+// out, and named on stderr, which compat mode keeps free of its output; a
+// pattern left with no other match is an error too.
 func ExpandPatterns(patterns []string) ([]string, error) {
 	var expandedFiles []string
 	seenFiles := make(map[string]bool)
@@ -36,11 +37,13 @@ func ExpandPatterns(patterns []string) ([]string, error) {
 				return nil, fmt.Errorf("no files match pattern: %s", pattern)
 			}
 
+			files := 0
 			for _, match := range matches {
 				if state.IsUploadSidecar(match) {
 					fmt.Fprintf(os.Stderr, "⚠️  Skipped %s: %s\n", match, localfs.SkipUploadSidecar)
 					continue
 				}
+				files++
 				absPath, err := filepath.Abs(match)
 				if err != nil {
 					return nil, fmt.Errorf("failed to get absolute path for %s: %w", match, err)
@@ -50,6 +53,10 @@ func ExpandPatterns(patterns []string) ([]string, error) {
 					expandedFiles = append(expandedFiles, absPath)
 					seenFiles[absPath] = true
 				}
+			}
+			if files == 0 {
+				return nil, fmt.Errorf("no files match pattern: %s (its only matches are resume and lock files Interlink keeps "+
+					"for the files beside them; give a pattern that matches the files themselves)", pattern)
 			}
 		} else {
 			absPath, err := filepath.Abs(pattern)

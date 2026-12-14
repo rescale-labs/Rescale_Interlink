@@ -44,3 +44,33 @@ func TestExpandPatternsLeavesOutUploadSidecars(t *testing.T) {
 		}
 	}
 }
+
+// A pattern whose only matches are resume and lock files is refused as one
+// that matches nothing is, saying why; one that also matches the file beside
+// them expands to that file.
+func TestExpandPatternsRefusesAPatternOfOnlyUploadSidecars(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"big.dat", "big.dat.upload.resume", "big.dat.upload.lock"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stderr, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stderr.Close()
+	defer func(orig *os.File) { os.Stderr = orig }(os.Stderr)
+	os.Stderr = stderr
+
+	sidecars := filepath.Join(dir, "*.upload.*")
+	got, err := ExpandPatterns([]string{sidecars})
+	if err == nil || !strings.Contains(err.Error(), "no files match pattern: "+sidecars+" (its only matches are resume and lock files") {
+		t.Errorf("expanded to %v with error %v, want the pattern refused", got, err)
+	}
+
+	got, err = ExpandPatterns([]string{filepath.Join(dir, "big.dat*")})
+	if err != nil || !slices.Equal(got, []string{filepath.Join(dir, "big.dat")}) {
+		t.Errorf("expanded to %v with error %v, want big.dat alone", got, err)
+	}
+}
