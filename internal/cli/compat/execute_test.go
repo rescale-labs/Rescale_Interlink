@@ -13,10 +13,11 @@ func TestExecuteCompat_SpubPlaceholder(t *testing.T) {
 	rootCmd, _ := NewCompatRootCmd()
 	rootCmd.SetArgs([]string{"spub", "register"})
 
-	// A placeholder needs no account: it says it is deferred, with no key found.
+	// A placeholder needs no account: it says it is not supported, with no key
+	// found.
 	err := rootCmd.Execute()
-	if err == nil || err.Error() != "compat command 'spub register' is deferred to v5.0.0" {
-		t.Errorf("error = %v, want the deferred message", err)
+	if err == nil || err.Error() != "compat command 'spub register' is not supported in Interlink" {
+		t.Errorf("error = %v, want the not-supported message", err)
 	}
 }
 

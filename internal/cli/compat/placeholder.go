@@ -7,11 +7,11 @@ import (
 )
 
 // addPlaceholderCommands registers placeholder commands for rescale-cli
-// commands that are not yet implemented. Each returns a descriptive error
+// commands that Interlink does not support. Each returns a descriptive error
 // that goes through the standard error path (exit code 33), with no account
 // needed to say so.
 func addPlaceholderCommands(rootCmd *cobra.Command) {
-	// SPUB (software publisher) placeholders — deferred to v5.0.0
+	// SPUB (software publisher) placeholders
 	spubCmd := &cobra.Command{
 		Use:                "spub",
 		Short:              "Software publisher commands (not available in compat mode)",
@@ -19,7 +19,7 @@ func addPlaceholderCommands(rootCmd *cobra.Command) {
 		FParseErrWhitelist: cobra.FParseErrWhitelist{UnknownFlags: true},
 		Args:               cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return fmt.Errorf("compat command 'spub' is deferred to v5.0.0")
+			return fmt.Errorf("compat command 'spub' is not supported in Interlink")
 		},
 	}
 	spubPlaceholders := []string{
@@ -32,7 +32,7 @@ func addPlaceholderCommands(rootCmd *cobra.Command) {
 			FParseErrWhitelist: cobra.FParseErrWhitelist{UnknownFlags: true},
 			Args:               cobra.ArbitraryArgs,
 			RunE: func(cmd *cobra.Command, args []string) error {
-				return fmt.Errorf("compat command 'spub %s' is deferred to v5.0.0", cmd.Name())
+				return fmt.Errorf("compat command 'spub %s' is not supported in Interlink", cmd.Name())
 			},
 		}
 		spubCmd.AddCommand(sub)

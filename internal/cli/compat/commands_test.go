@@ -119,7 +119,7 @@ func TestCompatRootCmdExecute(t *testing.T) {
 		{name: "check-for-update needs no API key", args: []string{"check-for-update"}},
 		{name: "check-for-update -i is deferred", args: []string{"check-for-update", "-i"}, wantErr: true, errWant: "not yet implemented"},
 		// Commands that need no account run with no key, and so offline.
-		{name: "spub says it is deferred", args: []string{"spub"}, wantErr: true, errWant: "compat command 'spub' is deferred to v5.0.0"},
+		{name: "spub says it is not supported", args: []string{"spub"}, wantErr: true, errWant: "compat command 'spub' is not supported in Interlink"},
 		{name: "completion needs no API key", args: []string{"completion", "zsh", "--no-descriptions"}, wantOut: "#compdef"},
 		{name: "a shell's completion request needs no API key", args: []string{"__complete", "st"}, wantOut: "status"},
 		{name: "help needs no API key", args: []string{"help", "status"}},

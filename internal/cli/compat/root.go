@@ -100,7 +100,7 @@ Exit codes:
 	rootCmd.AddCommand(newListFilesCmd())
 	rootCmd.AddCommand(newSyncCmd())
 
-	// Add remaining placeholder commands (SPUB — deferred to v5.0.0)
+	// Add the placeholder commands Interlink does not support (SPUB)
 	addPlaceholderCommands(rootCmd)
 
 	// Use argparse4j-style help format to match rescale-cli's look and feel
