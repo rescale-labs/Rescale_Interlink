@@ -687,7 +687,7 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 
 	// Handle conflict mode for existing directories
 	if conflictMode == "overwrite" {
-		if _, err := os.Stat(rootOutputDir); err == nil {
+		if info, err := os.Stat(rootOutputDir); err == nil && info.IsDir() {
 			emitLog(events.InfoLevel, fmt.Sprintf("Overwrite mode: removing existing folder %s", rootOutputDir))
 			if err := os.RemoveAll(rootOutputDir); err != nil {
 				scanCancel()
@@ -702,9 +702,13 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 
 	if err := os.MkdirAll(rootOutputDir, 0755); err != nil {
 		scanCancel() // Release context resources on early return
-		emitLog(events.ErrorLevel, fmt.Sprintf("Failed to create root folder: %s", err.Error()))
-		emitEnumeration(events.EventEnumerationCompleted, 0, 0, 0, true, "Failed to create root folder: "+err.Error(), "", events.EnumPhaseError)
-		return FolderDownloadResultDTO{Error: "Failed to create root folder: " + err.Error()}
+		reason := "Failed to create root folder: " + err.Error()
+		if info, statErr := os.Stat(rootOutputDir); statErr == nil && !info.IsDir() {
+			reason = fmt.Sprintf("Failed to create root folder: a file named %s is in the way in %s; move or rename it, then download again", rootFolderName, destPath)
+		}
+		emitLog(events.ErrorLevel, reason)
+		emitEnumeration(events.EventEnumerationCompleted, 0, 0, 0, true, reason, "", events.EnumPhaseError)
+		return FolderDownloadResultDTO{Error: reason}
 	}
 
 	inthttp.WarmupProxyIfNeeded(scanCtx, apiClient.GetConfig())
