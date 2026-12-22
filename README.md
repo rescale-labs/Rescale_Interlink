@@ -14,7 +14,7 @@ A unified tool combining comprehensive command-line interface and graphical inte
 
 > **FIPS 140-3 Compliance (FedRAMP Moderate)**
 >
-> Built with FIPS 140-3 compliant cryptography using the Go 1.26.12 native FIPS module.
+> Built with FIPS 140-3 compliant cryptography using Go's native FIPS module.
 > Every `make` build target sets `GOFIPS140=certified` — the Go Cryptographic Module
 > version that holds a CMVP validation certificate — and builds with the `fips` build
 > tag. Verify FIPS status with `rescale-int --version`.
@@ -26,8 +26,8 @@ A unified tool combining comprehensive command-line interface and graphical inte
 ## What's New in v4.9.9
 
 - **Parameter sweeps and per-file commands in PUR.** One base job can be expanded into a parameter sweep — one Rescale job per design point — from the CLI (`pur doe`) or the PUR tab's sweep builder, with each case's values rendered into its own command line. Eight designs, per-case job name and tag templates, and one shared input deck for the whole sweep. File-scan mode (`pur scan-files`, or Job Source → Files in the PUR tab) now renders each job's command and name from its own input file, and uploads only that file and the secondaries resolved for it instead of the whole containing folder. Common input files can be several files, folders or Rescale Library files, as in Single Job ([#68](https://github.com/rescale-labs/Rescale_Interlink/issues/68)), and a file scan can search subfolders with Recursive scan or `pur scan-files --recursive` ([#69](https://github.com/rescale-labs/Rescale_Interlink/issues/69)).
-- **New Job Status tab.** The GUI gains a dedicated tab listing your most recent jobs with status, dates and a name/ID filter, loading a page at a time rather than fetching everything up front.
-- **File Browser: search, owner filter, sorting and better pagination.** The remote pane can search by file name, restrict a listing to your own files or files shared with you, and sort by name, size or upload date, with the pagination cursor carried through search.
+- **New Job Status tab.** The GUI gains a dedicated tab listing your most recent jobs with status, dates and an ID, name or status filter, loading a page at a time rather than fetching everything up front.
+- **File Browser: search, owner filter, sorting and better pagination.** The remote pane can search by file name and, in the Legacy view, restrict the listing to your own files or files shared with you and sort the whole listing by name, size or created date, with the pagination cursor carried through search.
 - **Transfers tell the truth about what happened.** A cancelled folder transfer now reads as cancelled rather than as a clean completion, on the batch row and in the CLI. Storage retries and API rate-limit throttling are surfaced instead of silently stalling a transfer ([#22](https://github.com/rescale-labs/Rescale_Interlink/issues/22)), including for the detached auto-download daemon.
 - **CLI progress bars and exit codes fixed.** Diagnostic log lines are routed through the progress-bar writer instead of landing inside a redrawing frame ([#23](https://github.com/rescale-labs/Rescale_Interlink/issues/23)). And a run that printed a failure summary no longer exits 0: `folders upload-dir` and `pur run` return an error when any item failed, aborting at a prompt stops the batch instead of continuing through the remaining files, and a prompt that cannot run (no terminal) records the file as failed rather than dropping it silently — so scripts and CI see a failed run as failed.
 - **Auto-download daemon reliability.** A broken daemon now says so on every surface that reports its state, a failed job is retried with a backoff and held after five failures until `daemon retry`, only one daemon per user runs at a time, a zero-task download batch no longer wedges the poll loop, and its unbounded internal state is now bounded.
@@ -38,11 +38,11 @@ A unified tool combining comprehensive command-line interface and graphical inte
 - **Job submission carries SSH access settings.** `cidrRule`, `publicKey` and `sshPort` from a job file, and the CIDR rule and public key from an SGE script (the SGE format carries no port directive), now reach the API instead of being dropped during decode ([#43](https://github.com/rescale-labs/Rescale_Interlink/issues/43)).
 - **Job templates: license features, a project picker, and a coretype-aware core stepper.** A job can check a named feature out of your own license server, the project is chosen from a dropdown of the projects the API key can see rather than typed as an ID (the organization code is resolved from the key, so its field is gone), and the Cores control steps through the sizes the selected coretype actually offers. SGE scripts carry the same license feature sets, written Interlink's way or rescale-cli's ([#67](https://github.com/rescale-labs/Rescale_Interlink/issues/67)), and compat mode reads a script written for rescale-cli, `#RESCALE_NAME=job1` and the rest, with rescale-cli's meanings.
 - **Linux AppImage renders on hosts with a different WebKit.** The AppImage now bundles the WebKitGTK helper processes it forks and WebKit's injected bundle, with a release gate that verifies they resolve their libraries from inside the bundle and that the app starts. Previously a host WebKit mismatch left a window that painted but never rendered content.
-- **Safe file names.** A file or folder name from the platform that is not safe on this computer is refused for that file, or for that folder and everything in it, and the rest of the download continues.
+- **Safe file names.** A file or folder name from the platform that is empty, holds a path separator or a control character, or on Windows is one Windows cannot hold, is refused for that file, or for that folder and everything in it, and the rest of the download continues.
 - **Security hardening** in credential handling, file handling, Windows auto-download and the release process.
 - **Toolchain pinned; release builds gated on tests.** A checksum-verified Go 1.26.12 toolchain and a pinned Node 24.21.0 (checksum-verified in the Linux build), deterministic `npm ci` installs, a release pipeline that runs the full test suite before it builds or signs anything, and, for every pull request and change to a release branch, Go tests run natively on Windows and Linux, with the frontend checks and `go vet` on macOS.
 
-See [RELEASE_NOTES.md](RELEASE_NOTES.md) for complete version history.
+See [RELEASE_NOTES.md](RELEASE_NOTES.md) for everything that changed.
 
 ---
 
@@ -73,7 +73,7 @@ See [RELEASE_NOTES.md](RELEASE_NOTES.md) for complete version history.
 - **Progress Tracking**: Multi-progress bars for concurrent operations
 - **Streaming Encryption**: Per-part AES-256-CBC encryption during upload
 - **Multi-part/Multi-threaded Transfers**: Dynamic thread allocation based on file size
-- **Resume Support**: Interrupted uploads resume from the parts the backend already accepted; legacy-format downloads resume from their byte position
+- **Resume Support**: Interrupted uploads resume from the parts the backend already accepted; large legacy-format downloads resume from the 32 MB chunks already fetched
 
 ### GUI Features
 
@@ -83,7 +83,7 @@ Built with [Wails](https://wails.io/) (Go backend, React/TypeScript frontend):
   - **Setup**: API key, proxy configuration, logging settings, test connection, auto-download daemon
   - **Single Job**: Configure and submit individual jobs (directory with tar options, local files, or remote files)
   - **PUR (Multiple Jobs)**: Batch job pipeline (PUR = Parallel Upload and Run) with Pipeline Settings (workers, tar options), folder and file scanning, and a DOE parameter sweep builder
-  - **Job Status**: Paged listing of your recent jobs with status, dates and a name/ID filter
+  - **Job Status**: Paged listing of your recent jobs with status, dates and an ID, name or status filter
   - **File Browser**: Two-pane local/remote file browser with upload/download
   - **Transfers**: Real-time transfer queue with progress, cancel, retry, disk space error banner
   - **Activity Logs**: Live log display with filtering, search, and run history panel
@@ -97,7 +97,7 @@ Built with [Wails](https://wails.io/) (Go backend, React/TypeScript frontend):
 - **File Browser**:
   - Two-pane layout (local left, remote right)
   - My Library / My Jobs / Legacy / Trash browse modes
-  - Search by file name, filter by owner (your files or files shared with you), sort by name, size or upload date
+  - Search by file name; in Legacy, filter by owner (your files or files shared with you) and sort the whole listing by name, size or created date
   - Paged remote listings, with the page cursor carried through search
   - Multi-file selection with checkboxes and Shift/Ctrl
   - Upload/download with concurrent transfers
@@ -117,7 +117,10 @@ Built with [Wails](https://wails.io/) (Go backend, React/TypeScript frontend):
 
 ### Prerequisites
 
-- macOS, Linux, or Windows
+- One of these systems:
+  - **macOS** 12 or later on Apple Silicon, for the app and the CLI
+  - **Windows** 10 or later, 64-bit, for the app and the CLI. Both Windows packages bring the WebView2 runtime the app needs
+  - **Linux** x64 with GLIBC 2.28 or later (Red Hat/Rocky/Alma 8, Debian 10, Ubuntu 20.04), for the app and the CLI. The app is an AppImage, which needs FUSE (`fusermount`)
 - Rescale API key
 - For building from source: Go 1.26.12, Node.js 24, and the [Wails v2 CLI](https://wails.io/) for the GUI binary
 
@@ -137,7 +140,7 @@ Each asset has a `<asset>.sha256` beside it. On macOS or Linux, check a download
 
 **macOS:** Unzip, move `rescale-int-gui.app` to Applications. Copy `rescale-int` to a directory in your PATH for CLI usage.
 
-**Linux:** Extract the tarball, `chmod +x` both binaries. Double-click the AppImage or run `./rescale-int --help` for CLI.
+**Linux:** Extract the tarball, `chmod +x` both binaries. Double-click the AppImage or run `./rescale-int --help` for CLI. On a host without FUSE, run `./rescale-int-gui.AppImage --appimage-extract-and-run`.
 
 **Windows:** Unzip and run `rescale-int-gui.exe`, or use the MSI installer for Start Menu integration.
 
@@ -263,7 +266,7 @@ The GUI provides seven tabs:
 1. **Setup**: API credentials, proxy settings, logging, daemon control
 2. **Single Job**: Create and submit individual jobs (directory with tar options, local files, or remote files)
 3. **PUR (Multiple Jobs)**: Parallel Upload and Run - batch job pipeline, from folders, input files, or a DOE parameter sweep
-4. **Job Status**: Browse your recent jobs a page at a time, filtered by name or ID
+4. **Job Status**: Browse your recent jobs a page at a time, filtered by ID, name or status
 5. **File Browser**: Two-pane file manager for local and remote files
 6. **Transfers**: Monitor active transfers with progress and controls
 7. **Activity Logs**: View real-time logs with filtering and search
@@ -273,7 +276,8 @@ The GUI provides seven tabs:
 The auto-download daemon automatically downloads completed jobs. Control it via CLI or GUI:
 
 ```bash
-# Start daemon in background with IPC control
+# Start daemon in background with IPC control (macOS and Linux; on Windows,
+# start it from the app or the tray)
 rescale-int daemon run --background --ipc --download-dir ./results
 
 # Query running daemon status — includes the most recent scan failure,
@@ -289,7 +293,7 @@ rescale-int daemon retry --all
 rescale-int daemon stop
 ```
 
-In the GUI, the Setup tab provides start/stop/pause/resume buttons, status indicators, and "Scan Now" for immediate job checks. A scan that fails (expired key, dead network, proxy trouble) is reported with its age rather than showing only as a last-scan timestamp that stops advancing. On Windows, a tray icon can also start, pause and resume auto-download and trigger a scan; stopping it is done in the Setup tab. Both Windows distributions ship `rescale-int-tray.exe`; the MSI additionally registers it to start with your session, while from the portable zip you start it yourself. Either way auto-download runs in your own session: the tray starts it when it starts, if auto-download is enabled, and you can also use the Setup tab or the tray's "Start Auto-Download" item. macOS and Linux do not include a tray — the main GUI fills that role.
+In the GUI, the Setup tab provides start/stop/pause/resume buttons, status indicators, and "Scan Now" for immediate job checks. Pausing takes effect during a poll too: the job being checked or downloaded finishes, no other job is started, and the jobs left wait for the first poll after you resume. A scan that fails (expired key, dead network, proxy trouble) is reported with its age rather than showing only as a last-scan timestamp that stops advancing. On Windows, a tray icon can also start, pause and resume auto-download and trigger a scan; stopping it is done in the Setup tab. Both Windows distributions ship `rescale-int-tray.exe`; the MSI additionally registers it to start with your session, while from the portable zip you start it yourself. Either way auto-download runs in your own session: the tray starts it when it starts, if auto-download is enabled, and you can also use the Setup tab or the tray's "Start Auto-Download" item. macOS and Linux do not include a tray — the main GUI fills that role.
 
 For auto-start on login (macOS launchd, Linux systemd), see [CLI_GUIDE.md](CLI_GUIDE.md#auto-start-on-login).
 
@@ -378,7 +382,7 @@ rescale-int/
 
 ```bash
 # Development with hot reload
-wails dev -appargs "--gui"
+RESCALE_ALLOW_NON_FIPS=true wails dev -appargs "--gui"
 
 # CLI builds (all FIPS 140-3)
 make build-darwin-arm64
@@ -401,7 +405,7 @@ make test                                 # go test under GOFIPS140=certified -t
 `make check` (compile check, no binary output) is a local convenience; the pipeline does
 not run it.
 
-After changing Go binding methods: `wails generate module`
+After changing Go binding methods: `RESCALE_ALLOW_NON_FIPS=true wails generate module`
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed development setup and guidelines.
 
@@ -419,7 +423,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed development setup and guidel
 
 ## Known Limitations
 
-- Compat mode covers 10 of rescale-cli's commands; software publisher (spub) commands are not yet supported. In a job script, a directive Interlink cannot carry out, such as a core type set or an on-demand license seller, is refused, naming its line
+- Compat mode covers 10 of rescale-cli's commands; software publisher (spub) commands are not supported. In a job script, a directive Interlink cannot carry out, such as a core type set or an on-demand license seller, is refused, naming its line
 - No support for Rescale CFS or Publisher capabilities. In compat mode, `upload --copy-to-cfs` and `upload -T/--Target` return an explicit "not yet implemented" error rather than silently doing nothing
 - Terminal resize during CLI progress bars causes visual artifacts (transfers continue correctly)
 - The system tray is Windows-only. On macOS and Linux the auto-download daemon does not start by itself at login; you can set that up yourself (see [CLI_GUIDE.md](CLI_GUIDE.md#auto-start-on-login))
@@ -439,7 +443,7 @@ MIT License - see [LICENSE](LICENSE) for the full text
 - **[SECURITY.md](SECURITY.md)** - Security documentation (FIPS, proxy, logging, IPC)
 - **[TESTING.md](TESTING.md)** - Test strategy and procedures
 - **[CONTRIBUTING.md](CONTRIBUTING.md)** - Developer onboarding guide
-- **[RELEASE_NOTES.md](RELEASE_NOTES.md)** - Version history and release details
+- **[RELEASE_NOTES.md](RELEASE_NOTES.md)** - What changed in this and recent releases
 - **[FEATURE_SUMMARY.md](FEATURE_SUMMARY.md)** - Comprehensive feature list with source references
 
 ---

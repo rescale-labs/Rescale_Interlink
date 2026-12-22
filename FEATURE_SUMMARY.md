@@ -3,7 +3,7 @@
 **Version:** 4.9.9
 **Status:** Production Ready, FIPS 140-3 Compliant (Mandatory)
 
-This document catalogs what Rescale Interlink can do. For full command syntax, see [CLI_GUIDE.md](CLI_GUIDE.md). For architecture internals, see [ARCHITECTURE.md](ARCHITECTURE.md). For version history, see [RELEASE_NOTES.md](RELEASE_NOTES.md).
+This document catalogs what Rescale Interlink can do. For full command syntax, see [CLI_GUIDE.md](CLI_GUIDE.md). For architecture internals, see [ARCHITECTURE.md](ARCHITECTURE.md). For what changed in recent releases, see [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
 ---
 
@@ -30,7 +30,7 @@ This document catalogs what Rescale Interlink can do. For full command syntax, s
 
 ### Dual Interface
 - **CLI Mode** (default): Command-line interface for automation and scripting. Entry point: `cmd/rescale-int/`
-- **GUI Mode**: Graphical interface with Wails v2 + React/TypeScript frontend. Entry point: root `main.go` with `--gui` flag via `rescale-int-gui` binary
+- **GUI Mode**: Graphical interface with Wails v2 + React/TypeScript frontend. Entry point: root `main.go`, the `rescale-int-gui` binary, which opens the window when started with `--gui` or with no arguments
 
 ### Supported Platforms
 
@@ -40,9 +40,8 @@ This document catalogs what Rescale Interlink can do. For full command syntax, s
 - Windows (amd64) — portable `.zip` and `.msi`; the executables are signed before zipping and the MSI is signed after it is built
 - Every asset is published with a `.sha256` beside it
 
-**Additional build targets** (`make build-all`, not published with a release):
-- macOS (darwin/amd64)
-- Windows (amd64) Mesa software-rendering variant, for VMs and RDP sessions without usable GPU acceleration
+**Additional build target** (`make build-darwin-amd64`, not published with a release):
+- macOS (darwin/amd64), the CLI
 
 ### FIPS 140-3 Compliance
 All production builds are compiled with `GOFIPS140=certified` (the CMVP-validated Go Cryptographic Module) and the `fips` build tag. Non-FIPS builds refuse to run (exit code 2) unless `RESCALE_ALLOW_NON_FIPS=true` is set. Mandatory for FedRAMP environments.
@@ -60,7 +59,9 @@ All production builds are compiled with `GOFIPS140=certified` (the CMVP-validate
 - **Legacy mode** (`--pre-encrypt`): full-file encryption before upload, compatible with older clients
 - Every streaming upload is multipart, whatever the file size. The 100MB threshold (`constants.MultipartThreshold`) applies only to `--pre-encrypt`, which sends smaller files in a single request, and to legacy download chunking. Part size is planned per file, not fixed: 16MB / 32MB / 48MB / 64MB by file size, clamped to the transfer memory budget, then raised as far as needed to keep the part count inside the backend's limit (10,000 for S3, 50,000 for Azure). A file too large for even the largest legal part is refused up front, naming the biggest file that backend can take
 - An interrupted upload resumes. A `<file>.upload.resume` record beside the source names the backend upload and the parts it has accepted, and a rerun continues from it while the source file is unchanged and the record is less than seven days old. The streaming default continues from the last contiguous part and rewrites the record at most every 10 seconds and once when it stops; `--pre-encrypt` continues from its encrypted copy. An upload from a folder that cannot hold the record runs without it and cannot resume
-- An exclusive `<file>.upload.lock` keeps two transfers off one source file; symbolic links are followed, and a named pipe, device or socket is refused as a source
+- An exclusive `<file>.upload.lock` lets one upload of a file at a time keep the resume record. Another upload of the same file, or one that finds a lock Interlink cannot judge, runs as a separate upload without resume and prints a notice that names the lock file
+- Each part has at least 10 minutes to upload, retries included, and proportionally longer when it is too large to cross the link at 32 KiB/s in that time
+- Symbolic links are followed, and a named pipe, device or socket is refused as a source
 - Every upload path checks completeness before committing and aborts rather than registering a partial object: the streaming default requires every part to be present, and `--pre-encrypt` additionally verifies the byte count and that the part or block sequence has no gaps (v4.9.9)
 - Progress bars with transfer speed and ETA, including a retry label when a part is retried
 - S3 and Azure backends with seekable upload streams for retry
@@ -70,11 +71,13 @@ All production builds are compiled with `GOFIPS140=certified` (the CMVP-validate
 - Single or multiple file download
 - Automatic decryption after download
 - Chunked/concurrent download for files larger than 100MB
-- Byte-offset resume via HTTP Range requests (`<file>.encrypted.download.resume` sidecar, beside the downloaded ciphertext) — legacy-format objects only. The current v2 CBC format decrypts sequentially into the output file, so an interrupted download restarts from zero
-- Progress bars during download and decryption
-- Names from the platform are checked before they become local paths: an empty or dot-only name, a reserved Windows device name, or one with a colon, a Windows-forbidden or control character, or a trailing dot or space is refused for that file, or for that folder and everything in it, and the command exits non-zero. A download never writes through a symbolic link or special file at its destination
+- Resume from the 32MB chunks already fetched, via HTTP Range requests (`<file>.encrypted.download.resume` sidecar, beside the downloaded ciphertext) — legacy-format objects over 100MB fetched with several threads only. The current v2 CBC format decrypts sequentially into the output file, so an interrupted download restarts from zero
+- When S3 refuses the ranges of a legacy-format object because the Range header was changed on the way, the object is downloaded in one request without that header, with a notice
+- Files of one `files download` or `jobs download` whose local names are the same, or on macOS and Windows differ only in upper and lower case, are saved with their file IDs added to the names
+- Progress bars during download
+- Names from the platform are checked before they become local paths: an empty or dot-only name or one with a path separator or a control character, and on Windows also a reserved device name or one with a colon, another character Windows forbids, or a trailing dot or space, is refused for that file, or for that folder and everything in it, and the command exits non-zero. A download never writes through a symbolic link or special file at its destination
 - SHA-512 verification, with the algorithm name matched in any spelling; a file whose listed checksums include no SHA-512 is reported as not verified
-- Pre-flight disk space check that reports the requirement it actually enforced, measured on the filesystem holding the output directory — on the legacy path, which stages an encrypted temp file, and on the Azure v1 path. The v2 CBC format writes plaintext straight out and has no pre-flight check
+- Pre-flight disk space check that reports the requirement it actually enforced, measured on the filesystem holding the output directory — on the legacy path, which stages an encrypted temp file, and for the older v1 format when it is downloaded with one thread. The v2 CBC format writes plaintext straight out and has no pre-flight check
 - No file size limit
 
 ### List
@@ -98,7 +101,7 @@ All production builds are compiled with `GOFIPS140=certified` (the CMVP-validate
 - Create new folder in library, returns folder ID
 
 ### List Folders
-- List all folders with metadata
+- List the folders and files in a folder (My Library unless `--folder-id` names one), with their IDs and the files' sizes
 
 ### Upload Directory
 - Recursive directory upload preserving structure
@@ -133,21 +136,21 @@ All production builds are compiled with `GOFIPS140=certified` (the CMVP-validate
 - No server-side status filter: Rescale's `/jobs/` endpoint accepts the parameter and ignores it, so filtering is client-side
 
 ### Get Job Details
-- Detailed job info: status and status reason, command, compute resources, timing, owner
+- Job ID, name, current status and its reason, creation date and owner
 
 ### Submit Job
 - Submit from a JSON job specification (`--job-file`) or an SGE-style script (`--script`), whose directives may be written Interlink's way (`#RESCALE_NAME job1`) or rescale-cli's (`#RESCALE_NAME=job1`), or submit an already-created job by ID
 - Three workflow modes: `--create` (create only), `--submit` (default), `-E/--end-to-end` (upload → create → submit → monitor, with `--download` for results)
 - Automatic file upload with encryption
-- Core type, walltime, slots, tags, project, environment variables, license settings, and automation parameters
+- Core type, walltime, slots, tags, project, environment variables, license settings, and automation parameters. Each tag is added to the job once it is created; a tag that cannot be added is named in a warning, and the job is still submitted
 - **SSH access fields** reach the API: `cidrRule`, `publicKey`, and `sshPort` in a `--job-file`; `#RESCALE_INBOUND_SSH_CIDR` and `#RESCALE_PUBLIC_KEY` in a script. All are omitted when unset, so specs that do not use them produce an unchanged payload
 - Top-level `--job-file` keys Interlink does not model are named in a warning and the submit continues, instead of vanishing silently
 
 ### Stop Job
 - Graceful termination of running or queued jobs
 
-### Tail Job Logs
-- Real-time log streaming with configurable polling interval
+### Follow Job Status
+- `jobs tail` prints each change of the job's status until the job ends, checking at a configurable interval
 
 ### List Job Output Files
 - Optimized v2 API endpoint for fast file listing
@@ -158,7 +161,7 @@ All production builds are compiled with `GOFIPS140=certified` (the CMVP-validate
 - Optimized: zero per-file `GetFileInfo` calls (metadata from listing)
 
 ### Delete Jobs
-- Delete one or more completed jobs
+- Delete one or more jobs, after a confirmation. This cannot be undone
 - `--job-id` accepts `--id` as an alias; passing both is rejected rather than acting on whichever was parsed last (same on `jobs get` and `jobs download`)
 
 ### Watch Jobs
@@ -191,8 +194,8 @@ Compatibility mode implements ten commands from `rescale-cli`, the legacy Java-b
 - `sync` command: watch and incrementally download job outputs (wraps shared watch engine)
 - `submit` reads a job script's directives as rescale-cli writes them (`#RESCALE_NAME=job1`), with rescale-cli's meanings, and refuses one Interlink cannot carry out, naming its line
 
-### Deferred Commands
-`spub` (software publisher) subcommands: clear error indicating deferral to v5.0.0.
+### Unsupported Commands
+`spub` (software publisher) and its subcommands stop with exit code 33 and `compat command 'spub <name>' is not supported in Interlink`.
 
 See [CLI_GUIDE.md](CLI_GUIDE.md) for full command reference.
 
@@ -214,16 +217,17 @@ Background service for automatically downloading completed jobs.
 - **Tag-based source of truth**: The `autodownload:done` tag on the Rescale platform is authoritative (`autoDownloaded:true`, applied by earlier versions, counts too). Removing the tag via the Rescale web UI triggers a re-download on the next poll; a tag-apply failure after a successful download is retried without re-downloading the files.
 - **Multi-client coordination**: When several clients poll the same workspace folders, each puts an `autodownload:started:<client>:<time>` tag on a job before downloading it and reads the job's tags back a few seconds later; only the client whose tag is the earliest downloads the job, provided the computers' clocks agree to within a couple of seconds, as automatic time synchronization normally keeps them. The others skip it, logging which tag holds it and until when, and `daemon status` counts such jobs. A client removes its tag when the attempt fails or the daemon stops (so the job is retryable), retrying a removal that fails at the next poll, and replaces it with `autodownload:done` on success. A tag holds its job for 24 hours at most, so a client that crashed does not hold a job for ever.
 - **Shared transfer engine**: Daemon downloads route through the same `TransferService` the GUI uses. Multi-file jobs download in parallel with adaptive concurrency; there is no parallel transfer implementation inside the daemon.
-- **Unified Transfers tab**: Daemon transfers appear alongside GUI transfers with a `Daemon` badge. Per-row Cancel/Retry works on daemon rows, routed via IPC; `Cancel All` cancels both engines.
-- **Failures are reported, not just absent**: a scan that throws (expired key, dead network, proxy trouble) records the error, its code, and when it happened. `daemon status` and the Setup tab show it with its age and an actionable hint; the next successful scan clears it. Previously the only outward symptom was a last-scan timestamp that stopped advancing.
+- **Unified Transfers tab**: Daemon transfers appear alongside GUI transfers with a `Daemon` badge. Per-row Cancel/Retry works on daemon rows, routed via IPC. `Cancel All`, shown while one of the app's own transfers is active, cancels both engines' transfers.
+- **Failures are reported, not just absent**: a scan that throws (expired key, dead network, proxy trouble) records the error, its code, and when it happened. `daemon status` and the Setup tab show it with its age and an actionable hint; the next successful scan clears it.
 - **Actions that did not happen say so**: a scan trigger that could not start (stopped, paused, or a poll already running) reports why instead of returning success, and "Save all settings" asks the running daemon to reload and reports the result — writing `daemon.conf` alone leaves a running daemon on its old settings, and a daemon that is downloading keeps them until auto-download is restarted, which the message says. Switching **Enable Auto-Download** off stops a running daemon, as **Stop Auto-Download** does.
+- **Pause takes effect during a poll**: the job being checked or downloaded finishes, no other job is started, and the jobs left wait for the first poll after a resume. `daemon status` counts them as left unchecked.
 - **Pre-flight validates the download folder** with the same write probe the config save uses, so a read-only folder is caught before every download fails.
 - **Bounded growth**: the report directory keeps the newest 500 files; state entries are dropped once no scan could select them again (jobs still owed a tag call are exempt); and terminal transfer tasks beyond the 20 most recent batches are cleared, keeping recent auto-downloads visible without accumulating one task per file forever.
 - **The downloaded count is a trailing window, not a lifetime total**: `daemon status` and the Setup tab count the state entries still retained, and retention is `lookback_days` + 30 days — about 37 days at the default. Jobs downloaded before that fall out of the count.
 - **Rate limit and retry notices** reach a detached daemon's log file and IPC log buffer, not the closed stderr it was started with.
 
 ### Subcommands
-- `run` — Start the daemon (foreground or `--background`, optional `--ipc`). Only one runs at a time: every mode claims the PID file under an OS lock (`daemon.pid.lock`) first, and a second launch refuses
+- `run` — Start the daemon (foreground, or `--background` on macOS and Linux; optional `--ipc`). Only one runs at a time: every mode claims the PID file under an OS lock (`daemon.pid.lock`) first, and a second launch refuses, naming the PID file to delete if its process is not Interlink's
 - `stop` — Send a clean shutdown request to a running daemon, wait up to 10 seconds for it to exit, and exit 1 if it has not, or if it does not answer and `--force` is not given
 - `status` — Show daemon state and statistics
 - `list [--failed]` — List downloaded or failed jobs; `--failed` shows when each will be tried next
@@ -249,7 +253,8 @@ Batch job submission pipeline for parallel computational studies.
 - Multi-part directory support with pattern matching (`Run_*`, `Sim_*`, nested patterns)
 - Automatic file upload with streaming encryption
 - Job submission with parameterization
-- State management for resume capability
+- State management for resume capability. A state file belongs to one batch: a run stops before any work when a saved job name differs from the name in the same row of the jobs CSV, and says what to do. Jobs already created are left as they are
+- Rows that run the same folder each build and upload an archive of their own
 - Concurrent tar/upload/submit workers
 - Context-aware cancellation
 - Tar subpath and scan prefix support
@@ -264,6 +269,7 @@ Batch job submission pipeline for parallel computational studies.
 - Parameters and `{{token}}`s in the command are checked against each other in both directions; unknown tokens in the job-name and tag templates are errors too
 - Per-case job name and Rescale job tag templates, with `{{__base}}` and `{{__index}}` built in
 - A sweep never zips a working directory: the shared deck comes either from `--base-file-ids` (already-uploaded IDs referenced by every case) or from `--common-input-files` at run time
+- The command it prints for running the sweep names a state file of the sweep's own, and a note says so when that file already exists
 - `--preview` prints the design, the first case's rendered command and its tags without writing anything
 
 ### Additional Commands
@@ -274,7 +280,7 @@ Batch job submission pipeline for parallel computational studies.
 - `submit-existing` — Submit jobs using previously uploaded files
 
 ### GUI PUR Tab
-- Three-step workflow: configure → scan → execute
+- Guided workflow: choose a source, configure, scan, validate, run
 - Jobs come from a folder scan, a file scan, or a parameter sweep built in the tab with a live case preview
 - Load/Save settings (CSV, JSON, SGE formats)
 - Common input files from **Add Files**, **Add Folder** or **Browse Rescale Library**, listed as in Single Job
@@ -290,12 +296,12 @@ Batch job submission pipeline for parallel computational studies.
 
 ### Commands
 - `config init` — Interactive setup with a numbered platform menu (free-text URLs are not accepted). Refuses up front when stdin is not a terminal, rather than looping on the required API-key prompt. Writes to the `--config` file when one is given, does not echo the key, keeps an existing token file unless `--force`, and creates its directory `0700`
-- `config show` — Display the merged configuration (file, environment, flags) and its precedence
+- `config show` — Display the merged configuration (file, environment, flags)
 - `config test` — Test API connection
 - `config path` — Show the configuration file path
 
 ### Storage
-`config.csv` is the single source of truth for all persistent settings. API keys are stored in a separate token file — `~/.config/rescale/token` on macOS and Linux, `%LOCALAPPDATA%\Rescale\Interlink\token` on Windows — with `0600` permissions. Keys are never written to `config.csv`.
+`config.csv` holds the settings the CLI and the app share, and auto-download's are in `daemon.conf`. A save replaces `config.csv` whole or, if it fails, leaves the earlier file. API keys are stored in a separate token file — `~/.config/rescale/token` on macOS and Linux, `%LOCALAPPDATA%\Rescale\Interlink\token` on Windows — with `0600` permissions. Keys are never written to `config.csv`.
 
 ---
 
@@ -326,7 +332,7 @@ PUR run, download or `files upload` exits `1`.
 
 ### Visible, Bounded Retries
 Transient storage and API failures are retried automatically and reported from the second
-attempt onward, naming the operation, attempt number, cause class, and next backoff.
+retry onward, naming the operation, attempt number, cause class, and next backoff.
 Progress bars carry a matching `(retry N)` label. Each operation has a 90-second
 wall-clock retry budget, reported per layer: storage transfers fail with `retries
 exhausted after 1m28s (limit 1m30s, 6 attempt(s))` and the failing operation's own error;
@@ -338,7 +344,7 @@ values longer than the client's cap are clamped and the discrepancy is reported.
 
 ### Bar-Safe Diagnostic Output
 While `mpb` is drawing it owns the terminal, so anything written alongside it lands inside
-the frame. Everything with something to say during a transfer now goes through `mpb`'s own
+the frame. Everything with something to say during a transfer goes through `mpb`'s own
 writer, which interleaves whole lines above the bars: the standard logger's transfer
 diagnostics, retry and rate limit notices, resume-state hints from batch workers, and
 interactive prompts. `--verbose` / `--debug` / `RESCALE_DEBUG` decide whether the
@@ -347,9 +353,7 @@ always survive. Piped output is unchanged.
 
 ### Prompts That Cannot Lie
 Every interactive prompt refuses up front when stdin is not a terminal, naming the flag
-that answers the question instead of surfacing an `EOF` from a worker goroutine.
-Destructive confirmations that read `EOF` used to print "Cancelled" and exit `0`, which
-was indistinguishable from a completed delete.
+that answers the question.
 
 ### Rate Limit Degraded Mode
 When the cross-process coordinator is unreachable, each scope drops to an emergency cap
@@ -366,8 +370,8 @@ Seven tabs, in order:
 1. **Setup Tab**: API configuration, proxy settings, logging configuration, auto-download daemon management. Surfaces the daemon's most recent error with its age and an actionable hint.
 2. **Single Job Tab**: Job template builder with three input modes (directory, local files, remote files). Tar options for directory mode. A Back button between step one and step two returns to the first step without losing what was entered. The tag field accepts multiple comma-separated tags, and values typed without blurring are still captured on save and on template reload. Form state persists across tab navigation.
 3. **PUR Tab**: Batch job pipeline with view modes (choice screen, monitoring, configuration), pipeline settings, run queue. Jobs come from a folder scan, a file scan, or a parameter sweep built in the tab with a live case preview
-4. **Job Status Tab**: Paginated listing of your jobs with status badges, a name filter, and manual refresh. Pages forward with "Load next"; Refresh is disabled while a page load is in flight, and a tab-switch refresh that supersedes an in-flight page does not wedge the control.
-5. **File Browser Tab**: Two-pane local/remote browser with upload, download, and delete operations. The remote pane offers four browse modes — My Library, My Jobs, Legacy, and Trash. My Library and My Jobs support server-side search within a folder; Legacy adds an owner filter (any / mine / shared with me), server-side sorting by name, size, or created date, and Type / Owner / Created columns. Filters are scoped per mode and cleared on mode switch. A search or listing failure is reported rather than rendered as an empty library. Trash shows soft-deleted entries with restore/purge actions; Upload is disabled in Trash and My Jobs with an explicit "N/A in this view" reason. An optional setting, **Download jobs without Input/Output split** (`flatten_job_download`), puts a downloaded job folder's files directly under the job folder, as auto-download lays them out.
+4. **Job Status Tab**: Paginated listing of your jobs with status badges, an ID, name or status filter, and manual refresh. Pages forward with "Load next"; Refresh is disabled while a page load is in flight, and a tab-switch refresh that supersedes an in-flight page does not wedge the control.
+5. **File Browser Tab**: Two-pane local/remote browser with upload, download, and delete operations. The remote pane offers four browse modes — My Library, My Jobs, Legacy, and Trash. My Library and My Jobs support server-side search within a folder; Legacy adds an owner filter (any / mine / shared with me), server-side sorting by name, size, or created date, and Type / Owner / Created columns. Filters are scoped per mode and cleared on mode switch. A search or listing failure is reported rather than rendered as an empty library. Trash shows soft-deleted entries with restore/purge actions; Upload is disabled in Trash and My Jobs, and the button says why ("N/A in Trash view", "N/A in Jobs view"). An optional setting, **Download jobs without Input/Output split** (`flatten_job_download`), puts a downloaded job folder's files directly under the job folder, as auto-download lays them out.
 6. **Transfers Tab**: Transfer progress with batch grouping (folder ops, PUR, single-job collapse into single rows), cancel/retry, filter chips, disk space error banner. A cancelled batch reads as cancelled end to end rather than as a clean completion, and storage retries surface on the rows and in the Activity log. Daemon auto-download rows appear inline with a `Daemon` badge and support per-row Cancel/Retry via IPC.
 7. **Activity Logs Tab**: Logs with level filtering (DEBUG/INFO/WARN/ERROR), run history with expandable job tables
 
@@ -409,7 +413,9 @@ Default mode encrypts on-the-fly during upload with AES-256-CBC chained across p
 single key and IV are stored in cloud metadata, part N's IV is the last ciphertext block
 of part N-1, and PKCS7 padding is applied only to the final part. The combined ciphertext
 is identical to whole-file AES-256-CBC, which is what lets the Rescale platform decrypt
-it. No temporary encrypted file needed; constant ~16KB memory regardless of file size.
+it. No temporary encrypted file is needed. Parts are read and encrypted whole, so an upload
+holds several of them in memory at once, within a memory budget that concurrent uploads
+share.
 
 The v3.1.x per-part HKDF-SHA256 format is still readable for backward compatibility but is
 not used for new uploads.
@@ -429,7 +435,7 @@ the pipeline log, and the GUI onto the event bus for the Activity log and the ba
 
 ### Resume Support
 - **Upload**: `<file>.upload.resume` records the backend upload and its accepted parts; a rerun resumes while the source is unchanged and the record is under seven days old (see [Upload](#upload))
-- **Download**: `.download.resume` JSON files with byte-offset HTTP Range resume, for legacy-format objects only. The current v2 CBC format restarts from zero
+- **Download**: `.download.resume` JSON files record the finished 32MB chunks, and a rerun requests only the missing ones over HTTP Range, for legacy-format objects only (see [Download](#download)). The current v2 CBC format restarts from zero
 
 ### Conflict Handling
 Thread-safe `ConflictResolver[A comparable]` generic type with automatic escalation from "prompt each" to "apply all".
@@ -446,7 +452,7 @@ Thread-safe `ConflictResolver[A comparable]` generic type with automatic escalat
 - **Algorithm**: AES-256-CBC with PKCS7 padding
 - **Key**: 256-bit random per operation
 - **IV**: 128-bit random per operation
-- **Streaming**: 16KB chunks, constant memory footprint
+- **Streaming** (the default): encrypted and decrypted a part at a time. `--pre-encrypt` uploads and legacy downloads work on the whole file in 16KB chunks
 - **TLS**: 1.2+ with FIPS-approved cipher suites
 
 ### Proxy Support
@@ -456,13 +462,13 @@ Modes: `no-proxy`, `system`, `basic`, and `ntlm` where supported. FIPS-tagged bu
 ITAR platforms (`itar.rescale.com`, `itar.rescale-gov.com`) automatically route S3 traffic through AWS FIPS-validated endpoints. No user configuration required.
 
 ### Platform URL Allowlist
-API communication restricted to 6 known Rescale platform URLs. Prevents credential exfiltration via `--api-url`.
+API communication is restricted to the 6 known Rescale platform URLs. Any other address is refused, whether it comes from `config.csv`, the environment or `--api-url`.
 
 ### Error Report Privacy
 Reports redact storage signatures and keys, authorization values, hex tokens, URL params, emails and home paths, and timeline entries keep file names only; the same credential redaction applies to every error, log line and GUI message. Only server errors (5xx) and unclassified internal errors generate reports — auth, network, timeout, disk space, client-error, local filesystem, cancellation, and rate-limit failures are excluded, as are CLI usage errors and batch roll-ups whose individual failures were already reported. The report directory keeps the newest 500 files.
 
 ### API Key Security
-Token file with `0600` permissions. Keys never logged or written to config.csv. State files with sensitive data use `0600` permissions.
+Token file with `0600` permissions. Keys are redacted from logs and not written to `config.csv`. State files with sensitive data use `0600` permissions.
 
 ### Sleep Prevention
 OS sleep/suspend inhibited during transfers: IOPMAssertion (macOS), SetThreadExecutionState (Windows), systemd-inhibit (Linux).
@@ -501,7 +507,7 @@ In-memory cache for folder contents during directory uploads, reducing duplicate
 - **[README.md](README.md)** — Quick start guide
 - **[CLI_GUIDE.md](CLI_GUIDE.md)** — Complete command reference with examples
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** — System design and technical architecture
-- **[RELEASE_NOTES.md](RELEASE_NOTES.md)** — Detailed version history
+- **[RELEASE_NOTES.md](RELEASE_NOTES.md)** — What changed in recent releases
 - **[SECURITY.md](SECURITY.md)** — Security architecture and policies
 - **[TESTING.md](TESTING.md)** — Test guide and coverage
 - **[CONTRIBUTING.md](CONTRIBUTING.md)** — Contributing guidelines
