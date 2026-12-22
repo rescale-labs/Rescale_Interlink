@@ -37,6 +37,10 @@ than a bare `go test ./...` — a handful of files are behind the `fips` build t
 `internal/http/ntlm_transport_fips_test.go`), so an untagged run silently exercises the
 non-FIPS half only.
 
+The root package embeds `frontend/dist`, which is not in the repository, so run
+`npm ci && npm run build` in `frontend/` first; without it `./...` reports that package as
+failed.
+
 ```bash
 # Plain runs (skip the fips-tagged files)
 go test ./...
@@ -47,8 +51,8 @@ go test -cover ./...
 go test -coverprofile=coverage.out ./...
 go tool cover -html=coverage.out
 
-# Race detection
-GOFIPS140=certified go test -tags fips -race ./...
+# Race detection (./internal/..., with the FIPS module and tag)
+make test-race
 ```
 
 On Windows without administrator rights, `build\windows_local_build\check.ps1 -Test`
@@ -84,8 +88,8 @@ go test -v ./internal/watch/...
 
 ### Current Coverage by Area
 
-295 Go test files (292 under `internal/`, two under `installer/` and one under `cmd/rescale-int-tray/`) across 57 packages,
-plus 16 frontend vitest files. Grouped by functional area:
+Go tests sit beside the packages they test, under `internal/`, `installer/` and
+`cmd/rescale-int-tray/`; the frontend has a vitest suite. Grouped by functional area:
 
 #### CLI & Commands
 
@@ -101,10 +105,10 @@ plus 16 frontend vitest files. Grouped by functional area:
 | `internal/api` | Client, retry policy and budget, pagination |
 | `internal/core` | Engine pipeline orchestration, upload-progress reporting |
 | `internal/events` | EventBus pub/sub, ring buffer |
-| `internal/config` | CSV config, API config, jobs CSV, daemon config, platforms (incl. internal- and production-tagged variants), proxy features (FIPS / non-FIPS), token ACL on Windows |
+| `internal/config` | CSV config and how it is saved, API config, jobs CSV, daemon config, platforms (incl. internal- and production-tagged variants), proxy features (FIPS / non-FIPS), token ACL on Windows |
 | `internal/models` | Job serialization, including the SSH access fields |
 | `internal/pathutil` | Path resolution, `~` expansion, download-folder write checks |
-| `internal/validation` | Path validation |
+| `internal/validation` | File-name rules per operating system, ID and download-path checks |
 
 #### Cloud & Transfer
 
@@ -113,12 +117,12 @@ plus 16 frontend vitest files. Grouped by functional area:
 | `internal/cloud` | Timing utilities, retry notices |
 | `internal/cloud/credentials` | Credential management |
 | `internal/cloud/download` | Corrupt-file quarantine, downloaded-size verification |
-| `internal/cloud/providers/s3` | S3 upload progress reader, provider behavior, pre-encrypt part-count plan and short-upload refusal |
+| `internal/cloud/providers/s3` | S3 upload progress reader, provider behavior, pre-encrypt part-count plan and short-upload refusal, refused-signature diagnosis, the single request that replaces ranges whose header was changed |
 | `internal/cloud/providers/azure` | Azure client, SAS token lookup, pre-encrypt block-count plan and short-upload refusal |
 | `internal/cloud/state` | Resume state serialization |
 | `internal/cloud/storage` | Disk-full and quota error classification |
 | `internal/cloud/transfer` | Transfer orchestration, object-format parsing, concurrent chunked download and range-fetch retry |
-| `internal/cloud/upload` | Upload flow |
+| `internal/cloud/upload` | Upload flow, resume, uploads that run without the lock |
 | `internal/transfer` | Batch executor, queue (incl. paginated batch rows), speed window, manager |
 | `internal/transfer/folder` | Folder creation, orchestrator |
 | `internal/transfer/scan` | Remote folder scanning |
@@ -138,7 +142,7 @@ plus 16 frontend vitest files. Grouped by functional area:
 | `internal/pur/filescan` | File scanning |
 | `internal/pur/parser` | SGE script parsing, SSH directive round-trip |
 | `internal/pur/pattern` | Pattern detection |
-| `internal/pur/pipeline` | Pipeline orchestration, failed-job accounting, JobSpec → JobRequest mapping |
+| `internal/pur/pipeline` | Pipeline orchestration, failed-job accounting, JobSpec → JobRequest mapping, a state file checked against the jobs CSV |
 | `internal/pur/state` | State file persistence: concurrent saves and checkpoints, in-memory runs, unconfirmed creations, a private file without credentials |
 | `internal/pur/validation` | Job spec validation, including the license pair |
 
@@ -170,7 +174,7 @@ plus 16 frontend vitest files. Grouped by functional area:
 | Package | Key Coverage |
 |---------|--------------|
 | `internal/diskspace` | Cross-platform disk space checking, margin-vs-message accuracy |
-| `internal/localfs` | Directory browser, WalkStream |
+| `internal/localfs` | Directory browser, WalkStream, entries a walk leaves out |
 | `internal/mesainit` | The CLI-or-GUI choice from the command line |
 | `internal/logging` | TeeWriter (log → EventBus), colour only on a terminal |
 | `internal/platform` | Sleep prevention |
@@ -180,9 +184,9 @@ plus 16 frontend vitest files. Grouped by functional area:
 | `internal/util/analysis` | Analysis utilities |
 | `internal/util/buffers` | Buffer pooling |
 | `internal/util/filter` | Path patterns for `--path-filter` and PUR file scans, matched part by part |
-| `internal/util/glob` | Glob pattern matching |
+| `internal/util/glob` | Glob pattern matching, upload resume and lock files left out |
 | `internal/util/multipart` | Multipart scan: absolute and resolved run folders, skipped directories |
-| `internal/util/paths` | Path collision detection |
+| `internal/util/paths` | Path collision detection, private-file writes |
 | `internal/util/sanitize` | String sanitization |
 | `internal/util/tags` | File tag utilities |
 | `internal/util/tar` | Archive creation: explicit file sets, entry names and symlinks, partial-archive cleanup, finalization failures |
@@ -221,6 +225,9 @@ Also: `jobStore`, the PUR, Setup and Single Job tabs, and the `ErrorSummary`,
 export RESCALE_API_KEY=$(cat /path/to/rescale_token.txt)
 ```
 
+The native CLI also reads the key from a file: add `--token-file /path/to/rescale_token.txt`
+to a command, with `RESCALE_API_KEY` unset.
+
 **Basic Upload/Download Test**:
 ```bash
 # Create test file
@@ -230,10 +237,10 @@ echo "Test content" > /tmp/test.txt
 ./bin/v4.9.9/darwin-arm64/rescale-int files upload /tmp/test.txt
 
 # Note the file ID from output, then download
-./bin/v4.9.9/darwin-arm64/rescale-int files download <FILE_ID> --outdir /tmp
+./bin/v4.9.9/darwin-arm64/rescale-int files download <FILE_ID> --outdir /tmp/test_download
 
 # Verify
-cat /tmp/test.txt
+cat /tmp/test_download/test.txt
 ```
 
 **Folder Upload Test**:
@@ -244,7 +251,7 @@ echo "file1" > /tmp/test_upload/file1.txt
 echo "file2" > /tmp/test_upload/subdir/file2.txt
 
 # Create folder
-FOLDER_ID=$(./bin/v4.9.9/darwin-arm64/rescale-int folders create --name "Test_$(date +%s)" | grep -oE '[a-zA-Z0-9]{6}')
+FOLDER_ID=$(./bin/v4.9.9/darwin-arm64/rescale-int folders create --name "Test_$(date +%s)" | awk '$1 == "ID:" {print $2}')
 
 # Upload directory
 ./bin/v4.9.9/darwin-arm64/rescale-int folders upload-dir /tmp/test_upload --parent-id $FOLDER_ID
@@ -263,8 +270,9 @@ FOLDER_ID=$(./bin/v4.9.9/darwin-arm64/rescale-int folders create --name "Test_$(
 ln -s v4.9.9/darwin-arm64/rescale-int ./bin/rescale-cli
 ./bin/rescale-cli --version
 
-# Test credential chain
-./bin/rescale-cli -p $(cat /path/to/token) status -j JOB_ID
+# Test credential chain: RESCALE_API_KEY from the environment, then an apiconfig profile
+./bin/rescale-cli status -j JOB_ID
+env -u RESCALE_API_KEY ./bin/rescale-cli --profile PROFILE status -j JOB_ID
 
 # Test argument normalization
 ./bin/rescale-cli upload -f file1.txt file2.txt file3.txt  # multi-value -f
@@ -299,8 +307,9 @@ go install github.com/wailsapp/wails/v2/cmd/wails@v2.12.0
 # Install frontend dependencies (matches wails.json's frontend:install)
 cd frontend && npm ci && cd ..
 
-# Run in development mode with hot-reload
-wails dev
+# Run in development mode with hot-reload. This build does not use the FIPS module, so
+# the startup check needs the development override.
+RESCALE_ALLOW_NON_FIPS=true wails dev
 ```
 
 ### Production Build Testing
@@ -345,8 +354,9 @@ go build ./internal/wailsapp/...
 # Test event system
 go test -v ./internal/events/...
 
-# After changing Go bindings, regenerate TypeScript
-wails generate module
+# After changing Go bindings, regenerate TypeScript (this runs the app, whose startup
+# check needs the development override)
+RESCALE_ALLOW_NON_FIPS=true wails generate module
 ```
 
 ### GUI Functional Test Checklist
@@ -415,20 +425,19 @@ wails generate module
 ```bash
 # Clean and retry
 go clean -cache
-go mod tidy
-go test ./...
+make test
 ```
 
 ### API Tests Fail
 
 ```bash
-# Verify API key
-echo $RESCALE_API_KEY
+# Check that a key is set, without printing it
+[ -n "$RESCALE_API_KEY" ] && echo "key is set"
 
 # Test connection
 ./bin/v4.9.9/darwin-arm64/rescale-int config test
 
-# Check logs
+# Run a command with debug output
 ./bin/v4.9.9/darwin-arm64/rescale-int files list --verbose
 ```
 
@@ -523,7 +532,7 @@ repository, and without it the Go build cannot load package `main`.
 **Release builds in the workflow** (both gated on `verify`, then a `release` job that
 needs them both):
 - Windows build (portable zip + MSI, Azure Trusted Signing)
-- macOS build (Apple Silicon, Developer ID signed + notarized)
+- macOS build (Apple Silicon, built with Xcode 16.2, Developer ID signed + notarized)
 
 The Linux build runs in `.github/workflows/release-linux.yml`, in an `almalinux:8`
 container, through `build/linux/build-release.sh`; it runs no test suite. Go, Node.js,
@@ -545,9 +554,9 @@ Go suite (without the root package, which embeds `frontend/dist`) natively on
 its published SHA-256. One step in each job lists the platform-only tests by package
 and fails the job unless each ran and passed: on Linux the upload-lock tests; on Windows
 those and the Windows-only tests of the retired service, the per-user pipes, the tray,
-drive-relative scan roots, the app's Start and Stop, and `daemon stop --force`'s process
-checks. A skip or a
-missing test fails the job. A third job, on macos-15, runs the `verify` job's frontend
+drive-relative scan roots, the file names only Windows refuses, the app's Start and Stop,
+and `daemon stop --force`'s process checks. A skip or a missing test fails the job. A
+third job, on macos-15, runs the `verify` job's frontend
 install, tests, lint and build and then `go vet -tags fips ./...`, with Node.js 24.21.0.
 
 **Not automated**: a macOS Go test run on pull requests (the `verify` job runs it only
