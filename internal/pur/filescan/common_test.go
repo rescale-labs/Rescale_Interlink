@@ -14,10 +14,11 @@ import (
 // is not a folder, hidden ones too, a link listed rather than followed (here one
 // back to the folder above, which would otherwise loop). A folder given as a
 // link is the one link followed: it expands as the folder it names, under the
-// link's path, where it used to expand to the link alone.
+// link's path, where it used to expand to the link alone. The resume record and
+// the lock of an upload of a.dat are not listed.
 func TestFilesInFolder(t *testing.T) {
 	root := t.TempDir()
-	for _, f := range []string{"a.dat", ".hidden", filepath.Join("sub", "b.dat")} {
+	for _, f := range []string{"a.dat", "a.dat.upload.resume", "a.dat.upload.lock", ".hidden", filepath.Join("sub", "b.dat")} {
 		writeScanFile(t, root, f)
 	}
 	names, dirs := []string{".hidden", "a.dat", filepath.Join("sub", "b.dat")}, []string{root}

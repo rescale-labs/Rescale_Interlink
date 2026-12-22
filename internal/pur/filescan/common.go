@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rescale/rescale-int/internal/cloud/state"
 	"github.com/rescale/rescale-int/internal/localfs"
 	"github.com/rescale/rescale-int/internal/validation"
 )
@@ -16,7 +17,9 @@ import (
 // FilesInFolder lists every entry under dir that is not a folder: what a
 // folder stands for as job inputs, in Single Job's Add Folder and in PUR's
 // common files alike. Hidden files are included, links are listed rather than
-// followed, and a folder that cannot be read is passed over.
+// followed, and a folder that cannot be read is passed over. The resume record
+// and the lock an upload keeps beside a file are left out, as a folder upload
+// leaves them out: they are the upload's, not inputs of a job.
 //
 // dir itself may be a link to a folder. Walked as it is, it would be listed as
 // one entry, the link, which the upload then refuses as a directory; with a
@@ -26,7 +29,7 @@ func FilesInFolder(dir string) []string {
 	var files []string
 	// The callback passes over every error, so the walk itself returns none.
 	_ = filepath.WalkDir(dir+string(filepath.Separator), func(path string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
+		if err == nil && !d.IsDir() && !state.IsUploadSidecar(path) {
 			files = append(files, path)
 		}
 		return nil
