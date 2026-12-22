@@ -919,7 +919,9 @@ var scanSummaryReasonOrder = []SkipReasonCode{
 // means the workspace is missing the custom field: the user cannot figure that
 // out from the per-poll noise alone.
 func (d *Daemon) checkAllUnsetWarning(s *ScanSummary) {
-	if s.EligibilityChecked == 0 {
+	// A poll that left jobs unchecked, for a pause or a spent budget, has not
+	// seen enough of the workspace to say that no job has the field.
+	if s.EligibilityChecked == 0 || s.Unchecked > 0 {
 		return
 	}
 	unset := s.SkipBuckets[ReasonAutoDownloadUnset]

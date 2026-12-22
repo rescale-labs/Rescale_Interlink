@@ -326,6 +326,10 @@ func TestCheckAllUnsetWarning(t *testing.T) {
 			name:    "nothing checked",
 			summary: &ScanSummary{EligibilityChecked: 0, SkipBuckets: map[SkipReasonCode]int{ReasonAutoDownloadUnset: 0}},
 		},
+		{
+			name:    "a poll cut short after one job",
+			summary: &ScanSummary{EligibilityChecked: 1, Unchecked: 2, SkipBuckets: map[SkipReasonCode]int{ReasonAutoDownloadUnset: 1}},
+		},
 	}
 
 	for _, tt := range tests {
