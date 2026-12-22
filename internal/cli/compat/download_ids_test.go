@@ -71,8 +71,8 @@ func TestCompatJobDownloadChecksEveryPathComponent(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), `"run\t1"`) {
 		t.Errorf("err = %v, want the path refused", err)
 	}
-	if _, statErr := os.Stat(filepath.Join(out, "run\t1")); !os.IsNotExist(statErr) {
-		t.Errorf("a folder was made for the refused path: %v", statErr)
+	if entries, err := os.ReadDir(out); err != nil || len(entries) != 0 {
+		t.Errorf("the output folder holds %v (%v), want nothing made for the refused path", entries, err)
 	}
 }
 
