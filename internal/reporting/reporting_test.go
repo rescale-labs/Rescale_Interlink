@@ -111,6 +111,7 @@ func TestClassifyErrorClass(t *testing.T) {
 		{"open /Volumes/gone/f.dat: no such file or directory", ClassLocalFS},
 		{"write /mnt/ro/f.dat: read-only file system", ClassLocalFS},
 		{"failed to write config file: /mnt/ro/config.csv is read-only; make it writable, then save again", ClassLocalFS},
+		{"upload failed: run.log changed during the upload: it grew past its planned 4 parts; upload it again once nothing is writing to it", ClassLocalFS},
 		// fd exhaustion is usually our own leak — deliberately NOT LocalFS.
 		{"open /tmp/f.dat: too many open files", ClassInternal},
 		{"open /tmp/aaaa...: file name too long", ClassLocalFS},

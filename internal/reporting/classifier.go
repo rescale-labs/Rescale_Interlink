@@ -353,6 +353,7 @@ func classifyMessage(msg string, status int, response string) ErrorClass {
 		strings.Contains(lower, "no such file or directory") ||
 		strings.Contains(lower, "read-only file system") ||
 		strings.Contains(lower, "is read-only;") ||
+		strings.Contains(lower, " changed during the upload") ||
 		strings.Contains(lower, "file name too long") ||
 		strings.Contains(lower, "is a directory") ||
 		strings.Contains(lower, "not a directory") ||
