@@ -1881,7 +1881,9 @@ features, is refused before anything is uploaded, for example `invalid
 RESCALE_USER_DEFINED_LICENSE_SETTINGS at line N: license feature "ansys_hpc" needs a
 licenses-per-job count greater than zero`. The job template in the app holds one
 feature set with one feature, so loading a script with any other shape into it is
-refused.
+refused. So is loading a script with a `#RESCALE_ENV_<NAME>` line or a
+`#USE_RESCALE_LICENSE` line that turns the license on, which the app cannot carry out;
+`jobs submit --script` can.
 
 For `jobs submit --script`, six values are required, and a script that leaves one
 unset is rejected naming the directive that would have supplied it: `RESCALE_NAME`,
@@ -1923,17 +1925,24 @@ signs in first, says `failed to parse script: …`).
 are not sent to Rescale. They are named in a warning and the submit continues, so
 a typo'd or unsupported field is visible instead of vanishing silently.
 
-**Job tags:** Tags come from the `Tags` column of a jobs CSV or the
-`#RESCALE_TAGS` directive of an SGE script. In both cases tags are
-**comma-separated** (e.g. `simulation, cfd, v2`); surrounding whitespace is
+**Job tags:** Tags come from the `Tags` column of a jobs CSV, the `#RESCALE_TAGS`
+directive of an SGE script, or the `tags` list of a `--job-file`. In a CSV and a script
+tags are **comma-separated** (e.g. `simulation, cfd, v2`); surrounding whitespace is
 trimmed. A space alone is not a separator — `cfd run` is a single tag named
 `cfd run`.
 
-The two paths apply them differently, and the results are not guaranteed to
-match. PUR creates the job and then posts each tag on its own to the job's tags
-endpoint, logging a warning and carrying on if one fails. `jobs submit` puts the
-list in the create request and makes no per-tag calls. If tags matter to a
-downstream workflow, confirm them on the job's page after creating it.
+PUR, `jobs submit` and compat mode's `submit` put them on the job the same way: once the
+job is created, and before it is submitted, each tag is added with a request of its own.
+A tag that cannot be added does not stop the job. `jobs submit` then prints a warning
+with a line for each such tag:
+
+```
+⚠️  Job GgHhI was created, but these tags were not added; add them on the Rescale platform:
+tag "cfd": …
+```
+
+Compat `submit` prints its warning on standard error, so its standard output does not
+change; PUR logs one, which shows with `--verbose`.
 
 **A create request whose answer never arrived** is reported as
 `job may have been created: "<name>"`, with the instruction to look for a job of
@@ -2626,6 +2635,11 @@ rescale-int automations list
 rescale-int automations list --json
 ```
 
+An error answer from the platform, such as 401 or 403, fails the command with the status
+and the platform's text: `failed to list automations: list automations failed: status
+403: …`. An answer of 404 means there are none to list: the command prints `No
+automations found` and exits `0`.
+
 #### automations get
 Get details about a specific automation
 
@@ -2645,6 +2659,9 @@ rescale-int automations get --id JjKkL
 # Get JSON output
 rescale-int automations get --id JjKkL --json
 ```
+
+An ID that is not among your automations fails with `failed to get automation: automation
+not found: <id>`, and an error answer from the platform fails as for `automations list`.
 
 ### PUR (Parallel Upload and Run) Commands
 
@@ -3661,7 +3678,7 @@ message and exit `33`; there is no equivalent behavior:
 
 ### Credential Resolution
 
-`check-for-update`, `help`, `completion` and the deferred `spub` commands use no
+`check-for-update`, `help`, `completion` and the unsupported `spub` commands use no
 account: they need no API key and make no network call. Every other command needs a
 key, and credentials are resolved in this order, independently of the native CLI:
 1. `-p` flag (explicit)
@@ -3764,7 +3781,9 @@ unset, `submit` fills it instead of refusing the script: the name `Unnamed Job`,
 analysis `user_included`, the core type `emerald`, a walltime of 48 hours, and 1 core,
 or, when `#RESCALE_CORE_TYPE` names a core type and the script gives no core count, the
 first core count that core type offers. `--waive-sla` makes the job low priority;
-without it, the script's `#RESCALE_LOW_PRIORITY` or `#RESCALE_PRIORITY` decides.
+without it, the script's `#RESCALE_LOW_PRIORITY` or `#RESCALE_PRIORITY` decides. The
+script's tags are added to the job once it is created (see **Job tags** under
+[`jobs submit`](#jobs-submit)).
 
 Two files are uploaded: the script, staged as `run.sh`, and `input.zip`, which holds
 the additional input files. `input.zip` is **flat**: every additional input file goes
@@ -3816,13 +3835,13 @@ Compat mode reproduces rescale-cli's output format:
 - **Debug suppression**: `log.Printf` output is discarded in compat mode unless
   `RESCALE_DEBUG` is set.
 
-### Deferred Commands
+### Unsupported Commands
 
-Software publisher (`spub`) commands are not yet supported and return a clear error:
-- `spub register`, `spub upload`, `spub validate`, `spub list`, `spub status`
-
-`spub` and these five subcommands accept unknown flags rather than rejecting them, so
-an unknown-flag typo there is reported as the deferral, not as an unknown flag.
+Software publisher (`spub`) commands are not supported. `spub register`, `spub upload`,
+`spub validate`, `spub list` and `spub status` each fail with exit code `33` and, for
+example, `compat command 'spub list' is not supported in Interlink`; `spub` on its own
+does the same. They accept unknown flags rather than rejecting them, so an unknown-flag
+typo there is reported as not supported, not as an unknown flag.
 
 ### Migration from rescale-cli
 
@@ -3848,7 +3867,7 @@ demonstrate.
    `%USERPROFILE%\AppData\Roaming\Rescale\Interlink\apiconfig` when `APPDATA` is
    unset. `RESCALE_CONFIG_FILE` overrides the path on every platform.
 
-4. **Known differences**: `spub` commands are not yet supported, and the four flags
+4. **Known differences**: `spub` commands are not supported, and the four flags
    under [Not implemented](#flags-compat-mode-does-not-act-on) fail. In a job script,
    a core type set, an on-demand license seller, a start hour, a second analysis and a
    priority other than `ON_DEMAND` or `INSTANT` are refused, naming the line (see
@@ -3858,9 +3877,14 @@ demonstrate.
 
 - `submit` uploads the script as it is, line endings included, and reads a directive
   only from a line that begins with it, indentation aside.
-- Ctrl+C does not cancel a compat command. The signal handler prints
-  `Received signal interrupt, cancelling...` but leaves the command's context
-  alone, so the work in flight runs to completion.
+- Neither Ctrl+C nor SIGTERM cancels a compat command. The signal handler prints
+  `Received signal interrupt, cancelling...` (`terminated` for SIGTERM) on standard
+  error but leaves the command's context alone, so the work in flight runs to
+  completion: a `submit` interrupted during its upload still creates and submits the
+  job. To end a compat command early on macOS or Linux, use `kill -9`.
+- `download-file` and `sync` do not tell apart two files of a job that land on one local
+  path, which on macOS and Windows includes names that differ only in letter case. Use
+  [`jobs download`](#jobs-download) for such a job.
 - Proxy settings do not apply at all. Compat mode builds its own configuration
   from the API key and base URL only, and a configuration with no proxy mode
   gives a transport with proxying switched off — so its traffic goes direct
