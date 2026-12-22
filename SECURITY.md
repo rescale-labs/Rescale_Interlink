@@ -109,8 +109,8 @@ validation are on.
 | Mode | Description | FIPS Compliant |
 |------|-------------|----------------|
 | `no-proxy` | Direct connection | Yes |
-| `system` | Use system proxy settings | Depends on system |
-| `basic` | Basic authentication over TLS | Yes |
+| `system` | The proxy set in the `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` environment variables | Depends on system |
+| `basic` | Basic authentication. TLS covers the traffic between Interlink and Rescale, storage included, inside the proxy tunnel | Yes |
 | `ntlm` | NTLM authentication | **No** |
 
 ### NTLM and FIPS Compliance
@@ -119,6 +119,7 @@ NTLM proxy authentication (`proxy_mode=ntlm`) uses the Azure/go-ntlmssp library 
 
 #### For FIPS-Tagged Builds
 
+- Every release build is FIPS-tagged
 - **NTLM proxy mode is disabled by build policy** on all platforms
 - The NTLM transport implementation is excluded from FIPS-tagged builds
 - Backend config validation and HTTP client setup reject `proxy_mode=ntlm`
@@ -130,15 +131,9 @@ NTLM proxy authentication (`proxy_mode=ntlm`) uses the Azure/go-ntlmssp library 
 - If NTLM is configured when switching to a FedRAMP platform, it automatically switches to `basic`
 - A warning is displayed explaining the restriction
 
-#### For Non-FIPS Commercial Builds
-
-- NTLM proxy mode is available and supported
-- The FIPS boundary is the Rescale API communication, not the proxy
-- Use NTLM if your corporate proxy requires it
-
 ### Recommendations
 
-1. **Always prefer `basic` authentication over TLS** for maximum compatibility
+1. **Always prefer `basic` authentication** for maximum compatibility
 2. If your proxy requires NTLM and you're using a FIPS-tagged or FedRAMP build:
    - Contact your IT team for proxy alternatives
    - Consider using a FIPS-compliant proxy gateway
@@ -162,16 +157,13 @@ All log directories are created with `0700` permissions (Unix) to restrict acces
 Logs may contain:
 - Operation timestamps
 - Job and file identifiers
+- Job, file and folder names, and local paths
 - Error messages
 - Transfer progress
 
-Logs do **not** contain:
-- API keys (full or partial)
-- Storage access signatures, storage keys or `Authorization` values: every log line and
-  error passes through the redactor described under [Redaction](#redaction)
-- Proxy passwords
-- File contents
-- Encryption keys
+Interlink does not log the API key, the proxy password, encryption keys or file contents.
+Storage access signatures, storage keys and `Authorization` values quoted in log lines and
+error text are redacted, as described under [Redaction](#redaction).
 
 ### Best Practices
 
@@ -190,15 +182,15 @@ API keys should be stored securely:
 | Method | Recommended | Notes |
 |--------|-------------|-------|
 | Token file (Unix: `~/.config/rescale/token`; Windows: `%LOCALAPPDATA%\Rescale\Interlink\token`, with the legacy `%APPDATA%\Rescale\Interlink\token` still read) | Yes | 0600 on Unix; explicit DACL on Windows (owner + Administrators + SYSTEM, no inheritance) |
-| Environment variable (`RESCALE_API_KEY`) | Yes | Cleared after session |
+| Environment variable (`RESCALE_API_KEY`) | Yes | Read when Interlink starts. In the GUI, saving settings or starting auto-download writes the key in use to the token file |
 | Config file (`config.csv`) | **No** | Keys are ignored from config.csv |
 
 ### Transmission
 
 - API keys are transmitted only over HTTPS
-- Keys are never logged (not even partially)
+- `config show` prints the key's length, not the key
 - `config init` does not echo the key while you type it
-- The GUI allows viewing the key (toggle) but never exposes it externally
+- The GUI hides the key unless you turn on its show toggle
 - **Auth scheme selected by key shape**: a key with three dot-separated segments whose first segment starts with `ey` uses `Authorization: Bearer <key>`; other keys use `Authorization: Token <key>`. The scheme is chosen for each request, from the key the API client was created with
 
 ---
@@ -206,14 +198,14 @@ API keys should be stored securely:
 ## Platform URL Allowlist
 
 Rescale Interlink restricts API communication to a fixed set of known Rescale platform URLs.
-This prevents credential exfiltration to arbitrary endpoints via `config.csv api_base_url`, the compat-mode `-X/--api-base-url` flag, or `RESCALE_API_URL`.
+An address from `config.csv` (`api_base_url`), the `--api-url` flag, the compat-mode `-X/--api-base-url` flag or `RESCALE_API_URL` is refused unless it is one of them.
 
 - **Allowlist enforcement**: `ValidatePlatformURL()` in `internal/config/platforms.go` checks URLs against 6 known Rescale platform hostnames
 - **Strict origin validation**: HTTPS-only, no custom ports, no userinfo, no path/query/fragment components accepted
 - **Primary enforcement point**: `api.NewClient()` — all client creation paths pass through here, including engine startup, GUI test-connection, PUR, CLI, and daemon
 - **Defense-in-depth**: `config.Validate()` also checks the platform URL
 - **CLI protection**: `config init` uses a numbered menu instead of free-text URL input
-- **GUI**: Already restricted to dropdown selection since v4.3.0
+- **GUI**: The platform is chosen from a dropdown of these URLs
 
 **Allowed platforms:**
 - `https://platform.rescale.com` (North America)
@@ -230,7 +222,7 @@ This prevents credential exfiltration to arbitrary endpoints via `config.csv api
 Rescale Interlink can check GitHub for newer releases on GUI startup. This makes a single
 unauthenticated HTTPS request to `api.github.com`.
 
-- **Disabled by default on FedRAMP platforms** (`rescale-gov.com` domains)
+- **Disabled on FedRAMP platforms** (`rescale-gov.com` domains)
 - **Environment variable kill switch**: Set `RESCALE_DISABLE_UPDATE_CHECK=1` to disable
 - **No credentials sent**: Request is unauthenticated (GitHub public API)
 - **Rate limited**: Results cached for 24 hours (errors cached 1 hour)
@@ -288,9 +280,20 @@ Interlink uses mandatory AES-256 encryption for all file transfers:
 - Random 256-bit keys and 128-bit IVs for each encryption operation
 - Legacy uploads (v3.1.x) used per-part keys derived via HKDF-SHA256; current uploads use CBC chaining with a single key/IV pair
 
+Integrity is a separate step. An upload registers the source file's SHA-512 with Rescale,
+and a download compares the decrypted file's SHA-512 with it. A mismatch fails the download
+and moves the file aside to `<file>.corrupt`, or deletes it if it cannot be moved.
+`--skip-checksum` turns that failure into a warning and keeps the file; the file-size check
+still applies. A file registered without a SHA-512 is not compared, and a warning says so
+when it is registered with other checksums.
+
+Resume files and upload locks, which Interlink keeps beside a transfer's file, and the state
+files of the daemon and of PUR are created with `0600` permissions on macOS and Linux; see
+[File Permissions Security](ARCHITECTURE.md#file-permissions-security).
+
 ### TLS
 
-All API communication uses TLS 1.2+ with FIPS-approved cipher suites when FIPS mode is active.
+All API and storage communication uses TLS 1.2+ with FIPS-approved cipher suites when FIPS mode is active.
 
 ---
 
@@ -330,7 +333,7 @@ key as the native CLI does.
 
 1. `-X/--api-base-url` flag
 2. `RESCALE_API_URL` environment variable
-3. Profile URL from apiconfig
+3. Profile URL from apiconfig, when neither `-p` nor `RESCALE_API_KEY` gives the key
 4. Default: `https://platform.rescale.com`
 
 ---
@@ -351,8 +354,7 @@ The following are **not reportable** (users can fix these themselves, or nothing
 - Timeout errors
 - Disk space errors
 - Errors classified as client errors (bad input, such as a wrong ID or bad parameters)
-- Local filesystem refusals (permissions, missing path, read-only volume), including an
-  upload refused by another transfer's upload lock
+- Local filesystem refusals (permissions, missing path, read-only volume)
 - User cancellation, and daemon-stopped
 - Rate limit responses (429)
 
@@ -364,11 +366,12 @@ Two further filters run ahead of `IsReportable()` on the CLI and daemon path, in
 
 - **Usage errors** — a missing required flag, an unknown flag, conflicting flags, a
   refusal to prompt without a terminal, a user abort, an output file that already
-  exists, a refused `daemon run`, a `daemon stop` that timed out or could not reach
-  the daemon, or a pre-flight validation failure ("no valid files to upload"). These
-  are user mistakes or local conditions, not system failures. An error marked as a
-  usage error is also refused by `IsReportable()` itself, so the GUI does not offer a
-  report for one either (for example "No files found in the selected paths").
+  exists, a PUR state file that does not match the jobs CSV, a refused `daemon run`, a
+  `daemon stop` that timed out or could not reach the daemon, or a pre-flight validation
+  failure ("no valid files to upload"). These are user mistakes or local conditions, not
+  system failures. An error marked as a usage error is also refused by `IsReportable()`
+  itself, so the GUI does not offer a report for one either (for example "No files found
+  in the selected paths").
 - **Aggregate roll-ups** — the batch summary a command returns after it has already
   reported each failure item by item (`N file(s) failed to upload`,
   `N of M job(s) failed`, and similar). Reporting the roll-up as well would duplicate
@@ -380,8 +383,8 @@ failure is a debug-only note rather than a warning that competes with the real f
 
 ### Redaction
 
-Error text is redacted wherever it is shown or written — the terminal, the GUI, logs,
-the daemon's records and error reports. The first layer (`RedactSecrets`) removes
+Error text is redacted on its way to the terminal, the GUI, the logs, the daemon's
+records and error reports. The first layer (`RedactSecrets`) removes
 credentials and keeps the surrounding text:
 - Signed-URL parameters (Azure SAS `sig`, `se`, `sp`, `sv` and the like; S3 `X-Amz-*`),
   plain or HTML-, percent- or JSON-escaped → `name=REDACTED`
@@ -396,9 +399,9 @@ Reports then apply these rules as well:
 - URL query parameters → `?[REDACTED]`
 - Email addresses → `[EMAIL]`
 - A value assigned with `=` to `bearer`, `token`, `key` or `authorization`, or a credential-length run of non-space characters after them and `:` or a space → the keyword is preserved and the value becomes `[REDACTED]` (e.g., `token=<value>` → `token=[REDACTED]`)
-- Home directory paths → `[HOME]`
+- Home directory prefixes (`/Users/<name>`, `/home/<name>`, `C:\Users\<name>`) → `[HOME]`
 
-In addition, when the report includes the recent **timeline snapshot** (transfer events, job state changes), each timeline entry has its file paths reduced to basename only and job names replaced with `job-N` placeholders. These two transformations apply to timeline entries only, not to the generic redacted error message.
+A report made in the GUI also includes a **timeline snapshot** of the last 20 events. State-change and job-progress entries name the job as `job-N`, and a transfer entry keeps only the last component of a file path. Log and error messages in it are redacted as above. A batch-progress entry carries the batch's name as the Transfers tab shows it.
 
 **Source:** `internal/reporting/redactor.go`
 
@@ -408,12 +411,11 @@ In addition, when the report includes the recent **timeline snapshot** (transfer
 - **CLI/Daemon:** Auto-saved to the report directory with path printed to stderr.
 - **Retention:** The report directory keeps the newest 500 files and deletes the rest on
   each write. Pruning is best-effort, so it can never fail the report it just wrote. This
-  bounds a repeating failure — a daemon retrying the same broken scan every poll used to
-  write one file per occurrence, forever (`internal/reporting/transport.go`).
-- Reports include workspace name, workspace ID, and platform URL for support context.
-- Reports **do not** contain API keys, storage credentials, passwords or file contents.
-  Home-directory paths are shortened to `[HOME]`, and timeline entries keep only file
-  names.
+  bounds a failure that repeats, such as a job the daemon tries again
+  (`internal/reporting/transport.go`).
+- GUI reports include workspace name, workspace ID, and platform URL for support context.
+- The error message in a report is redacted as described above. A note you add in the GUI is
+  included as you typed it. Read a report before you share it.
 
 ---
 
