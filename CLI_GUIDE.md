@@ -2741,10 +2741,19 @@ only the required headers. Columns added in later releases are optional, so an
 older CSV still loads.
 
 **Row order is part of the state.** Resume state is keyed by the row's 1-based
-position in the CSV, not by `JobName`. Reordering rows, inserting one in the
-middle, or deleting one between a run and its resume therefore points existing
-state records at different jobs. Add new work at the end of the file, and keep
-the rows a state file was written against exactly where they were.
+position in the CSV. Before any work starts, `pur run`, `pur resume` (`--dry-run`
+included) and `pur submit-existing` compare the job name the state file holds for each
+row with the CSV's. Where they differ the command stops, with nothing archived,
+uploaded, created or saved:
+
+```
+state file state.csv does not match the jobs CSV: row 2 is "run_2" in the state file and "run_7" in the CSV (3 of 5 rows differ). If the CSV is another batch, start it with pur run or pur submit-existing and --state <a new file>. If it is this batch's CSV with rows renamed, moved, added or removed, put the rows back as they were and run again: a new state file would create the jobs this one records a second time
+```
+
+Only the names are compared, and only where both are set, so rows with the same name
+are not told apart. Add new work at the end of the file, and keep the rows a state file
+was written against exactly where they were. Give each batch a state file of its own,
+and run one command on it at a time.
 
 #### pur make-dirs-csv
 Generate jobs CSV from directory pattern
@@ -3029,8 +3038,20 @@ the whole sweep either way:
   `pur submit-existing`.
 - Leave it unset and supply the deck once at run time with
   `pur run --common-input-files`, which uploads it once and attaches it to every
-  job. A job that reaches `pur run` with no directory, no file IDs and no common
-  input files is rejected rather than submitted with no inputs at all.
+  job. A job not yet created that reaches `pur run` or `pur resume` with no directory,
+  no file IDs and no common input files is rejected rather than created with no inputs
+  at all.
+
+Either way, `pur doe` prints the command that runs the sweep, with a state file named
+after its CSV: `--output sweep.csv` gives `--state sweep.state`. When that file is
+already there, it adds:
+
+```
+Note: sweep.state already exists. If it is the state file of an earlier run of this sweep, a run with it skips every case it records as done; if it is anything else, a run can write over it. Give another --state unless you mean to continue that run.
+```
+
+A sweep generated again under the same name has the same case names, so a run with the
+earlier sweep's state file is not refused, and skips the cases that file records as done.
 
 **Examples:**
 ```bash
@@ -3047,7 +3068,7 @@ rescale-int pur doe --template base.csv --preview \
 rescale-int pur doe --template base.csv --output sweep.csv \
   --base-file-ids abcde,fghij --tag-template "alpha={{alpha}}" \
   --param "alpha=10:20:5"
-rescale-int pur submit-existing --jobs-csv sweep.csv
+rescale-int pur submit-existing --jobs-csv sweep.csv --state sweep.state
 
 # Cases from a hand-written CSV
 rescale-int pur doe --template base.csv --output sweep.csv --cases-csv cases.csv
@@ -3124,11 +3145,11 @@ printed when `--state` is given.
 
 **Flags:**
 - `-j, --jobs-csv string` - Jobs CSV file (required)
-- `-s, --state string` - State file. Optional; without it the run's state lives in memory for the life of the process (see above)
+- `-s, --state string` - State file, one per batch: a state file whose job names differ from the CSV's is refused (see [The jobs CSV](#the-jobs-csv)). Optional; without it the run's state lives in memory for the life of the process (see above)
 - `--multipart` - Archive a run directory by its absolute path (`tar -P`) instead of relative to its parent, so runs of the same name coming from different project trees stay distinct inside their archives. It applies to directory archives only, and only when `--flatten-tar` is off — flattening wins, and a row with `LocalInputFiles` is archived under bare filenames whatever this flag says. This is about tar layout only and has nothing to do with multi-part uploads to storage, which happen anyway
 - `--common-input-files string` - Comma-separated local files, folders and/or `id:<fileId>` references to share across all jobs. A folder adds every file under it, leaving out hidden files and folders; a hidden file listed by name is included. Here, hidden means a file or folder whose name starts with `.`; Windows hidden attributes do not affect this check. Each file is uploaded once, under its own name, and attached to every job. Because the separator is a comma, a path containing one cannot be expressed here. The entries are checked before anything else, `--dry-run` included (see **Common input files are checked first** below)
 - `--decompress-common` - Decompress common input files on cluster (default: false). This governs the common files only; a job's own inputs follow its `NoDecompress` column, and `ExtraInputFileIDs` are always decompressed. A common file ID that is *already* among a job's own inputs is not attached twice, and the setting that stands is the one the earlier entry carried — so for such a job this flag has no effect
-- `--folder string` - Remote folder path for this batch's uploads, created if missing (e.g. `"sweeps/alpha-beta"`)
+- `--folder string` - Remote folder path for this batch's uploads, created if missing (e.g. `"sweeps/alpha-beta"`). It is created before the state file is checked, so it is there even when that check refuses the run
 - `--folder-parent string` - Folder ID that `--folder` is resolved beneath (default: My Library). Given on its own, it is the upload target
 - `--file-tags string` - Comma-separated tags applied to every file this batch uploads
 - `--include-pattern stringArray` - Only tar files matching glob (repeatable; a comma in a value is part of the pattern, not a separator)
@@ -3154,7 +3175,9 @@ must be a regular file (a directory, a device or a socket fails the row), and no
 two entries may share a filename, since they would collide in the flat archive.
 
 A row with `Directory` and no `LocalInputFiles` is archived by walking that
-directory. Two things about that walk are easy to get wrong:
+directory. Rows may share a folder, for example to run it with different commands: each
+builds and uploads an archive of its own. Two things about that walk are easy to get
+wrong:
 
 - **`--include-pattern` and `--exclude-pattern` match the file's *basename*, not
   its path inside the directory.** `--exclude-pattern "*.log"` works;
@@ -3212,7 +3235,8 @@ before any row is processed, and their file IDs are not recorded in the state fi
 the run prints the IDs of all its common input files at its end, `Common input file
 IDs: <id>, …`.
 A resumed run therefore uploads them again, even when every job it would attach them
-to is already done. Entries given as `id:<fileId>` are referenced as they are: not
+to is already done, unless you give it those IDs instead: `--common-input-files
+"id:<id>,id:<id>"`. Entries given as `id:<fileId>` are referenced as they are: not
 uploaded, not moved into `--folder`, and not tagged by `--file-tags`.
 
 **Where the archives go.** A batch writes its tar archives to
@@ -3334,7 +3358,14 @@ rescale-int pur resume --jobs-csv FILE --state FILE [--multipart]
 - `--recreate-indeterminate` - Create again every job in the batch whose creation a previous run could not confirm. Use it only after checking the platform for each of them: the flag is batch-wide, and any job that already exists is created a second time
 - `--dry-run` - Show what would be resumed without executing
 
-`--dry-run` reads the state file and reports how many jobs are already complete
+**Common input files on a resume.** A resume attaches the common input files it is given
+to the jobs it creates, and knows nothing of the ones an earlier run was given. While any
+job is still to be created, pass the same `--common-input-files` again. A job already
+created keeps the inputs it was created with, so a resume without the flag leaves
+finished jobs as they are.
+
+`--dry-run` checks the state file against the CSV as the resume does (see
+[The jobs CSV](#the-jobs-csv)), then reports how many jobs are already complete
 and how many still need tarring, uploading, creating or submitting. Jobs whose
 creation could not be confirmed are listed by name under their own heading,
 `Could not be confirmed as created: N`, and are not counted as work unless
@@ -3389,7 +3420,7 @@ Skips tar and upload phases. Use when files are already uploaded to Rescale.
 
 **Flags:**
 - `--jobs-csv string` - Jobs CSV file with extrainputfileids column (default `"jobs.csv"`)
-- `--state string` - State file (default `"submit_existing_state.csv"`). Passing it explicitly empty (`--state ""`) keeps the run's state in memory, as a `pur run` without `--state` does; this command prints no notice when you do
+- `--state string` - State file (default `"submit_existing_state.csv"`). Passing it explicitly empty (`--state ""`) keeps the run's state in memory, as a `pur run` without `--state` does; this command prints no notice when you do. The default is the same file for every batch run from one folder, so name one for each batch
 - `--ids string` - Comma-separated IDs of jobs that already exist, to submit directly (mutually exclusive with `--jobs-csv`)
 - `--recreate-indeterminate` - Create again every job in the batch whose creation a previous run could not confirm. Use it only after checking the platform for each of them: the flag is batch-wide, and any job that already exists is created a second time
 
@@ -3399,7 +3430,8 @@ carry a non-empty `extrainputfileids` value, and one that does not fails the
 command up front, naming the row. It runs the same pipeline as `pur run` with the
 tar and upload stages skipped, so it honours the `Submit` column — a
 `create_only` row is created and not submitted — and it honours the state file,
-so a row a previous run already created or submitted is not done again. The same
+so a row a previous run already created or submitted is not done again, and a state
+file whose job names differ from the CSV's is refused. The same
 preflight checks as `pur run` apply: a worker count below 1 in the configuration,
 an unrecognized `Submit` value, half a license pair and an SSH public key of a type
 the platform does not accept are all refused before the API client is built. With
