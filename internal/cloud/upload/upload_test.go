@@ -2896,6 +2896,9 @@ func TestUploadPreEncryptIsStatelessWithoutALock(t *testing.T) {
 			if os.Geteuid() == 0 {
 				t.Skip("root writes into a read-only directory regardless")
 			}
+			// The encrypted copy goes to the temporary folder when it cannot be
+			// written beside the source; keep it in the test's own.
+			t.Setenv("TMPDIR", t.TempDir())
 
 			const partSize = 64
 			data := make([]byte, 4*partSize)
