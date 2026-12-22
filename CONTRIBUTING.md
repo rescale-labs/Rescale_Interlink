@@ -30,6 +30,9 @@ go mod download
 # Build CLI only (use Makefile for proper output location)
 make build-darwin-arm64  # or make build for current platform
 
+# Build the frontend once: the root package embeds frontend/dist
+cd frontend && npm ci && npm run build && cd ..
+
 # Run tests the way CI does (FIPS module + fips build tag)
 make test
 ```
@@ -45,8 +48,9 @@ go install github.com/wailsapp/wails/v2/cmd/wails@v2.12.0
 # Install frontend dependencies (this is what wails.json's frontend:install runs)
 cd frontend && npm ci && cd ..
 
-# Development mode (hot reload)
-wails dev
+# Development mode (hot reload). This build does not use the FIPS module, so the startup
+# check needs the development override.
+RESCALE_ALLOW_NON_FIPS=true wails dev
 
 # Production build (macOS). GOFIPS140=certified is what the startup FIPS check tests —
 # a GUI built without it exits 2. -tags fips selects the FIPS-only proxy/NTLM paths,
@@ -148,12 +152,12 @@ cd frontend && npm run test:run && npm run lint
 `make test` is `GOFIPS140=certified go test -tags fips -v ./...`. A bare `go test ./...`
 skips the files behind the `fips` build tag, so use the make target before opening a PR.
 
-Go tests must not read from a checked-in fixture directory: `testdata/` is gitignored
-and blocked by the pre-commit hook. Inline fixture content in the test file and write it
-to `t.TempDir()`, which is what the config tests do. Keep tests hermetic: an isolated
-home directory, cleared credential variables such as `RESCALE_API_KEY`, and local test
-servers instead of the live platform. Pull requests run the Go suite on Windows and Linux,
-and the frontend tests, lint and build and `go vet` on macOS (`.github/workflows/test.yml`).
+Go tests must not read from a checked-in fixture directory: `testdata/` is gitignored.
+Inline fixture content in the test file and write it to `t.TempDir()`, which is what the
+config tests do. Keep tests hermetic: an isolated home directory, cleared credential
+variables such as `RESCALE_API_KEY`, and local test servers instead of the live platform.
+Pull requests run the Go suite on Windows and Linux, and the frontend tests, lint and build
+and `go vet` on macOS (`.github/workflows/test.yml`).
 
 See [TESTING.md](TESTING.md) for the full test guide.
 
@@ -221,7 +225,7 @@ ch := eventBus.Subscribe(events.EventStateChange)
 - UI updates must be thread-safe
 - Use mutexes appropriately but avoid deadlocks
 - In Wails, use the event bridge to communicate with frontend
-- Release locks before calling widget refresh methods
+- Release a lock before calling into another component
 
 ### Wails GUI
 
@@ -229,13 +233,14 @@ ch := eventBus.Subscribe(events.EventStateChange)
 - Frontend React code in `frontend/src/`
 - State management via Zustand stores
 - Event bridge connects Go EventBus → Wails events → React stores
-- Build with: `wails build -platform <target>`
+- Build with: `GOFIPS140=certified wails build -tags fips -platform <target>` (on macOS with
+  the `CGO_LDFLAGS` shown under [GUI Development](#gui-development-wails))
 
 ### Frontend Development
 
 ```bash
 # Start development server with hot reload
-wails dev
+RESCALE_ALLOW_NON_FIPS=true wails dev
 
 # Lint frontend code (CI runs this with --max-warnings 0, so warnings fail)
 cd frontend && npm run lint
@@ -250,10 +255,12 @@ cd frontend && npm run build
 ## Debugging
 
 ```bash
-# Run any command with verbose logging
+# Run any command with debug output. The CLI prints its log lines to the terminal
+# (`daemon run --log-file` also writes them to a file).
 rescale-int --verbose files list
 
-# Logs are written to:
+# The GUI's log, interlink.log, and the log of a daemon started from the app or the
+# tray, daemon.log, are written to:
 #   macOS/Linux: ~/.config/rescale/logs/
 #   Windows:     %LOCALAPPDATA%\Rescale\Interlink\logs\
 
