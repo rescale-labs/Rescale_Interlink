@@ -28,9 +28,10 @@ func (c *Client) ListAutomations(ctx context.Context) ([]models.Automation, erro
 	defer resp.Body.Close()
 
 	// The platform answers some accounts with 404 here. To the user that is an
-	// account with no automations, so it lists none.
+	// account with no automations, so it lists none: an empty list, which
+	// --json prints as [].
 	if resp.StatusCode == nethttp.StatusNotFound {
-		return nil, nil
+		return []models.Automation{}, nil
 	}
 	if resp.StatusCode != nethttp.StatusOK {
 		body := readResponseBody(resp.Body)

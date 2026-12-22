@@ -37,8 +37,8 @@ func TestListAutomationsReportsHTTPStatus(t *testing.T) {
 			continue
 		}
 		if tc.status == http.StatusNotFound {
-			if err != nil || len(automations) != 0 {
-				t.Errorf("404: got %v, %v, want no automations and no error", automations, err)
+			if err != nil || automations == nil || len(automations) != 0 {
+				t.Errorf("404: got %#v, %v, want an empty list and no error", automations, err)
 			}
 			continue
 		}
