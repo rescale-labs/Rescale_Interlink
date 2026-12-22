@@ -26,6 +26,14 @@ func ExpandPatterns(patterns []string) ([]string, error) {
 
 	for _, pattern := range patterns {
 		hasGlob := strings.ContainsAny(pattern, "*?[]")
+		// A file of exactly this name is that file: a shell hands over such
+		// names for an unquoted pattern, and a folder's own name may hold a
+		// bracket.
+		if hasGlob {
+			if _, err := os.Lstat(pattern); err == nil {
+				hasGlob = false
+			}
+		}
 
 		if hasGlob {
 			matches, err := filepath.Glob(pattern)

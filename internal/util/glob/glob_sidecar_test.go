@@ -74,3 +74,24 @@ func TestExpandPatternsRefusesAPatternOfOnlyUploadSidecars(t *testing.T) {
 		t.Errorf("expanded to %v with error %v, want big.dat alone", got, err)
 	}
 }
+
+// A name that holds a bracket and names a file is that file, not a pattern: a
+// shell hands over such names for an unquoted pattern, and a folder's own name
+// may hold one. Read as a pattern, "proj [v2]/a.dat" is the file in "proj v".
+func TestExpandPatternsTakesAnExistingNameAsWritten(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "proj [v2]")
+	for _, f := range []string{filepath.Join(dir, "a.dat"), filepath.Join(dir, "run[1].dat"), filepath.Join(dir, "run1.dat"),
+		filepath.Join(root, "proj v", "a.dat")} {
+		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []string{filepath.Join(dir, "a.dat"), filepath.Join(dir, "run[1].dat")}
+	if got, err := ExpandPatterns(want); err != nil || !slices.Equal(got, want) {
+		t.Errorf("ExpandPatterns(%q) = %q, %v; want the two files named", want, got, err)
+	}
+}
