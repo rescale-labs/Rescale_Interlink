@@ -32,7 +32,6 @@ For a comprehensive list of all features with source code references, see [FEATU
   - [Internal Commands](#internal-commands)
 - [Shell Completion](#shell-completion)
 - [Compatibility Mode](#compatibility-mode)
-- [Compatibility Reference](#compatibility-reference)
 - [Examples](#examples)
 - [Performance Tips](#performance-tips)
 - [Troubleshooting](#troubleshooting)
@@ -3485,7 +3484,7 @@ added to the profile.
 
 ## Compatibility Mode
 
-Rescale Interlink includes a compatibility layer that stands in for `rescale-cli`, the legacy Java-based Rescale CLI. It aims to run a script that uses the supported commands and options unchanged. What is documented here is what this layer accepts and does; how closely that matches a particular `rescale-cli` version is not something this reference can settle, so test a script against the layer before relying on it. `spub`, the deferred flags, and the behavioural differences listed under [Compatibility Reference](#compatibility-reference) are the known exceptions to check for first.
+Rescale Interlink includes a compatibility layer that stands in for `rescale-cli`, the legacy Java-based Rescale CLI. It aims to run a script that uses the supported commands and options unchanged. What is documented here is what this layer accepts and does; how closely that matches a particular `rescale-cli` version is not something this reference can settle, so test a script against the layer before relying on it. `spub`, the [flags it does not act on](#flags-compat-mode-does-not-act-on) and the [known limitations](#known-limitations) are the exceptions to check for first.
 
 ### Activation
 
@@ -3509,8 +3508,6 @@ rescale-cli status -j JOB_ID
 | `--quiet` | `-q` | Suppress informational output |
 | `--no-prompt` | | Disable interactive prompts (default behavior) |
 | `--profile` | | CLI configuration profile name (apiconfig INI section) |
-| `--enableErrorTracking` | | Accepted and ignored (hidden) |
-| `--no-ssl-verify` | | Accepted and ignored (hidden) |
 
 `--version/-v` prints the version and exits. Like the native `--version`, it is a
 root-command flag rather than a global one, so it is used *without* a subcommand:
@@ -3518,11 +3515,41 @@ root-command flag rather than a global one, so it is used *without* a subcommand
 `unknown flag: --version` and exit `33`, because the subcommand parses its own
 flags and does not inherit this one.
 
+### Flags Compat Mode Does Not Act On
+
+These flags are registered, so a script that passes one does not fail on an unknown
+flag. All of them except `--no-prompt` are hidden from the help output by design.
+
+**Accepted and ignored** — the flag parses, the value has no effect:
+
+| Flag | Type and registered default | Where |
+|---|---|---|
+| `--enableErrorTracking` | bool, `false` | global |
+| `--no-ssl-verify` | bool, `false` | global |
+| `--no-prompt` | bool, `false` | global (compat mode is already non-interactive) |
+| `-t`, `--type` | string, `"script"` | `submit` |
+| `--verify` | **string**, `"true"` | `submit`, `sync` |
+| `--max-concurrent` | int, `5` | `submit`, `sync` |
+
+`--verify` takes a value even though it reads like a switch: pass
+`--verify true`, not a bare `--verify`, or the next argument is consumed as its
+value.
+
+**Not implemented** — the flag parses and then fails with a "not yet implemented"
+message and exit `33`; there is no equivalent behavior:
+
+| Flag | Type and registered default | Where |
+|---|---|---|
+| `-T`, `--Target` | string list, empty | `upload` |
+| `--copy-to-cfs` | bool, `false` | `upload` |
+| `-d`, `--desktops` | bool, `false` | `list-info` |
+| `-i`, `--install-available` | bool, `false` | `check-for-update` |
+
 ### Credential Resolution
 
 `check-for-update`, `help`, `completion` and the deferred `spub` commands use no
 account: they need no API key and make no network call. Every other command needs a
-key, and credentials are resolved in this order:
+key, and credentials are resolved in this order, independently of the native CLI:
 1. `-p` flag (explicit)
 2. `RESCALE_API_KEY` environment variable
 3. apiconfig INI file (`--profile` section or `[default]`)
@@ -3546,7 +3573,7 @@ whether its section exists or not.
 ### Exit Codes
 
 - `0` — Success
-- `33` — Error (matches rescale-cli convention)
+- `33` — Error, an unrecognized flag included (matches rescale-cli convention)
 
 ### Commands
 
@@ -3558,17 +3585,24 @@ Every short flag below has a long form; both are accepted. The mapping is
 `-o/--output`, `-s/--search`, `-i/--input-file`, `-n/--newer-than-job-id`,
 `-E/--end-to-end`, `-c/--core-types` and `-a/--analyses`.
 
-**`status`** — Check job status
+Help text uses an argparse4j-style renderer so the structure matches rescale-cli's,
+with minor formatting differences.
+
+**`status`** — Check job status, as text or, with `-e`, as JSON
 ```
 rescale-cli status -j JOB_ID [-e] [--load-hours N]
 ```
 `--load-hours` is read only in extended output: it takes effect with `-e` and a
-value above zero, and is ignored otherwise.
+value above zero, when it fetches
+`/api/v2/jobs/<id>/cluster-load-measurements/`, and nothing is fetched otherwise.
+Where that endpoint is not available the measurements come back as `[]` rather than
+as an error; an authentication, network or server failure is still surfaced.
 
 **`stop`** — Stop a running job
 ```
 rescale-cli stop -j JOB_ID
 ```
+It prints `Job <id> is stopping.` to stdout even under `-q`, matching rescale-cli.
 
 **`delete`** — Delete a job
 ```
@@ -3592,10 +3626,10 @@ rescale-cli upload -f file1.txt -f file2.txt [-d DIRECTORY_ID] [-e] [-r REPORT]
 ```
 `-r/--report` writes an upload report to a file; `-` writes it to stdout. The report holds the files' encryption keys, so the file is written `0600` through a temporary file, and a link or special file at that path is refused.
 
-**`download-file`** — Download job output files
+**`download-file`** — Download job output files, or with `--file-id` and `-e` print a file's metadata
 ```
 rescale-cli download-file -j JOB_ID -f FILENAME [-o OUTPUT]
-rescale-cli download-file --file-id FILE_ID [-o OUTPUT]
+rescale-cli download-file --file-id FILE_ID [-o OUTPUT] [-e]
 rescale-cli download-file -j JOB_ID -r RUN_ID [-f FILENAME] [-o OUTPUT]
 ```
 
@@ -3604,7 +3638,10 @@ rescale-cli download-file -j JOB_ID -r RUN_ID [-f FILENAME] [-o OUTPUT]
 rescale-cli submit -i SCRIPT [FILE...] [-E] [-e] [-f GLOB] [-s SEARCH]
                    [--exclude TERM] [--p-cluster ID] [--waive-sla]
 ```
-`-f`, `-s` and `--exclude` filter the download in `-E` (end-to-end) mode.
+`-f`, `-s` and `--exclude` filter the download in `-E` (end-to-end) mode. `-e` and
+`-E` do not combine: `-e` prints the transformed job JSON as soon as the job is
+submitted and returns there, so a run given both gets the JSON and no monitoring and
+no download.
 
 The script's directives are read as for [`jobs submit --script`](#jobs-submit), in
 Interlink's spelling and in rescale-cli's (`#RESCALE_NAME=job1`), and a directive
@@ -3614,6 +3651,14 @@ analysis `user_included`, the core type `emerald`, a walltime of 48 hours, and 1
 or, when `#RESCALE_CORE_TYPE` names a core type and the script gives no core count, the
 first core count that core type offers. `--waive-sla` makes the job low priority;
 without it, the script's `#RESCALE_LOW_PRIORITY` or `#RESCALE_PRIORITY` decides.
+
+Two files are uploaded: the script, staged as `run.sh`, and `input.zip`, which holds
+the additional input files. `input.zip` is **flat**: every additional input file goes
+in under its basename, with no directory structure and no duplicate check, so two
+inputs sharing a basename become two entries of the same name in the archive. The
+job's command is overridden to `./run.sh` whatever the script was called, and `run.sh`
+and `input.zip` are attached after the files the script's `#RESCALE_EXISTING_FILES`
+names.
 
 **`list-files`** — List files from a running job's cluster
 ```
@@ -3625,6 +3670,9 @@ rescale-cli list-files -j JOB_ID [-r RUN_ID]
 rescale-cli sync -j JOB_ID [-d INTERVAL] [-o DIR] [-f GLOB] [--exclude TERM] [-s SEARCH]
 rescale-cli sync -n NEWER_THAN_JOB_ID [-d INTERVAL] [-o DIR]
 ```
+`sync` decides what to re-download from what is already on disk, rather than from
+the `.rescale` metadata directory rescale-cli keeps, and writes no metadata
+directory of its own.
 
 ### Argument Normalization
 
@@ -3634,14 +3682,37 @@ Compat mode normalizes rescale-cli's argument conventions for Cobra compatibilit
 - Multi-value flags on `upload` and `submit`: `-f a b c` → `-f a -f b -f c`. The
   same expansion applies to `--files` and `--file-matcher`.
 
+### Output
+
+Compat mode reproduces rescale-cli's output format:
+
+- **Timestamps**: SLF4J-style format (`2006-01-02 15:04:05,000`).
+- **`submit -e` JSON**: the v3 API response is reshaped into rescale-cli's
+  client-side structure rather than passed through.
+- **`upload -e` and `download-file -e`**: each file is emitted as exactly nine
+  fields, in rescale-cli's order — `name`, `pathParts`, `storage`,
+  `encodedEncryptionKey`, `isUploaded`, `decryptedSize`, `typeId`,
+  `fileChecksums`, `id`.
+- **Quiet mode** (`-q`): suppresses informational output and, at the top level,
+  the error message itself, so a script that uses `-q` has to work from the exit
+  code. It is not silence, though: only quiet-gated output is suppressed. Data
+  output (job status lines, JSON, reports) is always printed, `stop` prints its
+  acknowledgement regardless, and a failing `upload -e` writes its failure JSON
+  envelope to stdout before returning the error that `-q` then hides.
+- **Debug suppression**: `log.Printf` output is discarded in compat mode unless
+  `RESCALE_DEBUG` is set.
+
 ### Deferred Commands
 
 Software publisher (`spub`) commands are not yet supported and return a clear error:
 - `spub register`, `spub upload`, `spub validate`, `spub list`, `spub status`
 
+`spub` and these five subcommands accept unknown flags rather than rejecting them, so
+an unknown-flag typo there is reported as the deferral, not as an unknown flag.
+
 ### Migration from rescale-cli
 
-Check a script against the known differences below before switching it over, and
+Check a script against the known differences before switching it over, and
 run it once against the layer: the supported commands and options are meant to
 need no changes, but that equivalence is not something this document can
 demonstrate.
@@ -3663,140 +3734,14 @@ demonstrate.
    `%USERPROFILE%\AppData\Roaming\Rescale\Interlink\apiconfig` when `APPDATA` is
    unset. `RESCALE_CONFIG_FILE` overrides the path on every platform.
 
-4. **Known differences**: `spub` commands are not yet supported. The
-   `list-info -d` (desktops), `check-for-update -i` (install available),
-   `upload -T` (target) and `upload --copy-to-cfs` flags return "not yet
-   implemented" errors. In a job script, a core type set, an on-demand license
-   seller, a start hour, a second analysis and a priority other than `ON_DEMAND` or
-   `INSTANT` are refused, naming the line (see [`jobs submit`](#jobs-submit)).
+4. **Known differences**: `spub` commands are not yet supported, and the four flags
+   under [Not implemented](#flags-compat-mode-does-not-act-on) fail. In a job script,
+   a core type set, an on-demand license seller, a start hour, a second analysis and a
+   priority other than `ON_DEMAND` or `INSTANT` are refused, naming the line (see
+   [`jobs submit`](#jobs-submit)). The rest are below.
 
-## Compatibility Reference
+### Known Limitations
 
-This section documents what compat mode accepts and how it behaves, so you can
-tell before running a script whether it will work unchanged.
-
-### Input Compatibility
-
-Every flag this layer knows about is registered rather than silently rejected,
-including the ones it does not act on. Most are fully implemented; the exceptions
-are these.
-
-**Accepted and ignored** — the flag parses, the value has no effect:
-
-| Flag | Type and registered default | Where |
-|---|---|---|
-| `--enableErrorTracking` | bool, `false` | global |
-| `--no-ssl-verify` | bool, `false` | global |
-| `--no-prompt` | bool, `false` | global (compat mode is already non-interactive) |
-| `-t`, `--type` | string, `"script"` | `submit` |
-| `--verify` | **string**, `"true"` | `submit`, `sync` |
-| `--max-concurrent` | int, `5` | `submit`, `sync` |
-
-`--verify` takes a value even though it reads like a switch: pass
-`--verify true`, not a bare `--verify`, or the next argument is consumed as its
-value.
-
-**Deferred** — the flag parses and then fails with a clear message and exit 33:
-
-| Flag | Type and registered default | Where |
-|---|---|---|
-| `-T`, `--Target` | string list, empty | `upload` |
-| `--copy-to-cfs` | bool, `false` | `upload` |
-| `-d`, `--desktops` | bool, `false` | `list-info` |
-| `-i`, `--install-available` | bool, `false` | `check-for-update` |
-
-Every flag in both tables except `--no-prompt` is hidden from help output by
-design. Hidden is not unregistered: each still parses, so a script that passes one
-does not fail on an unknown flag.
-
-**Argument normalization**: Compat mode automatically normalizes rescale-cli's non-standard argument patterns:
-- Multi-char short flags: `-fid VALUE` → `--file-id VALUE`, `-lh VALUE` → `--load-hours VALUE`
-- Multi-value `-f`, `--files`, and `--file-matcher` on `upload` and `submit`:
-  `-f a b c` → `-f a -f b -f c`
-
-**Credential resolution chain** (independent from native CLI):
-1. `-p/--api-token` flag (highest priority)
-2. `RESCALE_API_KEY` environment variable
-3. `apiconfig` INI profile (`--profile` section or `[default]`)
-
-**Base URL resolution**: `-X` flag > `RESCALE_API_URL` env > profile > `https://platform.rescale.com`
-
-An unrecognized flag produces a standard Cobra error with exit code 33. The
-`spub` tree is the exception: `spub` and its five subcommands accept unknown
-flags rather than rejecting them, so such a call goes straight to the deferral
-message — an unknown-flag typo there is reported as the deferral, not as an
-unknown flag.
-
-### Behavioral Compatibility
-
-Every user-facing command but `spub` is implemented.
-
-| Command | Status | Notes |
-|---------|--------|-------|
-| `status` | Implemented | Text and JSON (`-e`) modes, `--load-hours` |
-| `stop` | Implemented | Prints `Job <id> is stopping.` to stdout even under `-q`, matching rescale-cli |
-| `delete` | Implemented | |
-| `submit` | Implemented | SGE parsing, in Interlink's directive spelling and rescale-cli's; the script is staged as `run.sh` and any additional input files are zipped into `input.zip`, and those two files are what is uploaded. `-E` end-to-end, `-e` JSON transformation |
-| `upload` | Implemented | Multi-file, `-e` JSON, `-r` report |
-| `download-file` | Implemented | By job+filename, by file-id, by run-id, `-e` metadata |
-| `list-info` | Implemented | Core types (`-c`) and analyses (`-a`) as JSON |
-| `list-files` | Implemented | Run-specific listing supported |
-| `sync` | Implemented | Single-job, polling (`-d`), newer-than (`-n`), file filtering |
-| `check-for-update` | Implemented | Prints the Interlink version and its releases URL |
-| `spub` | Deferred | `spub` and its five subcommands (`register`, `upload`, `validate`, `list`, `status`) fail with `compat command 'spub ...' is deferred to v5.0.0`. That message is the error text this release prints, not a commitment about a future release |
-
-Two details of `submit` are worth knowing before scripting against it.
-`input.zip` is **flat**: every additional input file goes in under its basename,
-with no directory structure and no duplicate check, so two inputs sharing a
-basename become two entries of the same name in the archive. The job's command is
-overridden to `./run.sh` whatever the script was called, and `run.sh` and
-`input.zip` are attached after the files the script's `#RESCALE_EXISTING_FILES`
-names. And `-e` and `-E` do not
-combine:
-`-e` prints the transformed job JSON as soon as the job is submitted and returns
-there, so a run given both gets the JSON and no monitoring and no download.
-
-`status -e --load-hours N` fetches
-`/api/v2/jobs/<id>/cluster-load-measurements/`; without `-e`, or with `N` of zero
-or less, nothing is fetched. Where that endpoint is not available the
-measurements come back as `[]` rather than as an error; an authentication,
-network or server failure is still surfaced.
-
-`sync` decides what to re-download from what is already on disk, rather than from
-the `.rescale` metadata directory rescale-cli keeps, and writes no metadata
-directory of its own.
-
-Help text uses an argparse4j-style renderer so the structure matches rescale-cli's,
-with minor formatting differences.
-
-### Output Compatibility
-
-Compat mode reproduces rescale-cli's output format:
-
-- **Exit codes**: 0 on success, 33 on error (matches rescale-cli convention).
-- **Timestamps**: SLF4J-style format (`2006-01-02 15:04:05,000`).
-- **`submit -e` JSON**: the v3 API response is reshaped into rescale-cli's
-  client-side structure rather than passed through.
-- **`upload -e` and `download-file -e`**: each file is emitted as exactly nine
-  fields, in rescale-cli's order — `name`, `pathParts`, `storage`,
-  `encodedEncryptionKey`, `isUploaded`, `decryptedSize`, `typeId`,
-  `fileChecksums`, `id`.
-- **Quiet mode** (`-q`): suppresses informational output and, at the top level,
-  the error message itself, so a script that uses `-q` has to work from the exit
-  code. It is not silence, though: only quiet-gated output is suppressed. Data
-  output (job status lines, JSON, reports) is always printed, `stop` prints its
-  acknowledgement regardless, and a failing `upload -e` writes its failure JSON
-  envelope to stdout before returning the error that `-q` then hides.
-- **Debug suppression**: `log.Printf` output is discarded in compat mode unless
-  `RESCALE_DEBUG` is set.
-
-### Known limitations
-
-- The four deferred flags above are accepted and then fail; there is no
-  equivalent behavior.
-- The `spub` tree is flat: `spub` plus five placeholder subcommands, all of which
-  report the deferral rather than doing the work.
-- `sync` writes no `.rescale` metadata directory (see above).
 - `submit` uploads the script as it is, line endings included, and reads a directive
   only from a line that begins with it, indentation aside.
 - Ctrl+C does not cancel a compat command. The signal handler prints

@@ -1,7 +1,6 @@
 # Architecture - Rescale Interlink
 
 **Version**: 4.9.9
-**Last Updated**: September 26, 2026
 
 For feature details and source code references, see [FEATURE_SUMMARY.md](FEATURE_SUMMARY.md).
 
@@ -231,7 +230,7 @@ rescale-int/
 ├── installer/                     # Windows MSI: WiX source, licence, icon, build
 │                                  # script, plus Go tests that check the WiX source
 │                                  # and that the toolchain pins agree
-├── packaging/                     # macOS install helper, Linux .desktop entry and icon
+├── packaging/                     # Linux .desktop entry and icon
 └── .github/                       # Workflows: release.yml, release-linux.yml, test.yml
 ```
 
@@ -710,6 +709,15 @@ with `--background` on macOS and Linux. The daemon reads its settings from
 `daemon.conf` itself. There is
 **no Windows service** and **no multi-user/SYSTEM daemon**.
 
+The daemon uses the logged-in user's drive mappings and credentials, so a mapped
+network drive such as `Z:\` works as the download folder, and saving the settings
+checks the folder as that user (`pathutil.ValidateWritablePath`). A Windows service
+that v4.9.8 or earlier installed removes itself the next time Windows starts it
+(`service.RunDisabled`), and blocks a per-user daemon only while it still runs, which
+the app, the tray and the CLI report. The hidden command `service uninstall`, which
+the MSI runs best-effort when it is removed and an administrator can run by hand,
+removes such a service directly.
+
 ### Job enumeration scope
 
 Each poll, the daemon (`internal/daemon/monitor.go`) builds its candidate set
@@ -778,65 +786,6 @@ resolved, to lie within the download directory, and the job fails if it does not
 the location. Jobs in archived folders are skipped; a folder-API failure is
 non-fatal: that poll scans personal jobs only and records the failure as its
 scan error.
-
-### Decision: why we removed the Windows service (2026-06)
-
-Earlier versions (≤ v4.9.8) shipped an optional Windows **service** that ran as
-`LocalSystem` and orchestrated one auto-download daemon per user profile
-(`MultiUserDaemon`). We removed it because running as SYSTEM is fundamentally
-incompatible with how customers store output: **on networked/mapped drives that
-require the logged-in user's credentials.**
-
-Concrete problems with the service model:
-
-- **Mapped drive letters are per-logon, not global.** A drive like `Z:\` is
-  established in the *user's* logon session. A service running as SYSTEM has its
-  own session and simply does not see `Z:\`, so downloads to it failed with
-  "path not found" / "access denied."
-- **UNC paths were effectively mandatory.** The only way to make the service
-  reach network storage was to configure a UNC path (`\\server\share\...`) whose
-  share/NTFS ACLs granted the *machine account* (or an explicitly configured
-  service account) access. Most users configure a drive letter, so this was a
-  constant support burden. The save-time path validator even rejected
-  mapped-drive paths up front.
-- **Credentials.** SYSTEM cannot present the user's credentials to a file
-  server, so any share requiring user auth was unreachable regardless of path
-  form.
-- **Operational weight.** SCM registration needed admin/UAC, multi-user profile
-  enumeration walked the registry, and per-user state/log/IPC routing added
-  significant complexity (`internal/service/multi_daemon.go`,
-  `multiuser_windows.go`, `ipc_handler.go`, `windows_service.go`).
-
-Running as the logged-in user solves all of the above for free: the daemon
-inherits the user's drive mappings and credentials, so a plain `Z:\Downloads`
-path "just works," no admin is required, and the per-user-profile machinery
-disappears. The save-time validator now probes the folder as the user
-(`pathutil.ValidateWritablePath`).
-
-What we kept for cleanup:
-- A service installed by an earlier version removes itself the next time
-  Windows starts it (`service.RunDisabled`), and blocks a per-user daemon only
-  while it still runs, which every surface reports.
-- `service uninstall` (hidden CLI command), invoked by the installer's
-  best-effort `UninstallService` action and runnable as administrator.
-- The `internal/service` package still owns the shared `State` / `Presentation`
-  / `Computer` vocabulary that the GUI, tray, and CLI render from.
-
-### If we need the service back
-
-The trade-off it buys is **headless, no-one-logged-in** operation (e.g. a shared
-VM that downloads for users who never open a session). If that requirement
-returns, a service must be designed anew rather than restored from the old
-code, and paired with one of:
-- a documented requirement to use UNC paths with machine-account/service-account
-  ACLs (drive letters will never work under SYSTEM), or
-- running the service under a dedicated **user** account (not `LocalSystem`)
-  whose profile has the needed drive mappings/credentials, or
-- a hybrid: keep the per-user subprocess for interactive logons and use the
-  service only as a fallback when no user is logged in.
-
-The cleanest path is likely the hybrid, since it preserves the
-"network-drives-just-work" property for the common (logged-in) case.
 
 ---
 

@@ -1,7 +1,6 @@
 # Contributing to Rescale Interlink
 
 **Version**: 4.9.9
-**Last Updated**: September 26, 2026
 
 Thank you for your interest in contributing to Rescale Interlink!
 
@@ -200,101 +199,8 @@ Types:
 
 ## Architecture Overview
 
-```
-rescale-int/
-├── main.go                    # GUI+CLI binary entry point (rescale-int-gui)
-├── cmd/
-│   ├── rescale-int/           # CLI-only binary entry point
-│   │   └── main.go
-│   └── rescale-int-tray/      # Windows system tray companion
-│       └── main.go
-│
-├── frontend/                  # Wails GUI (React/TypeScript)
-│   ├── src/
-│   │   ├── components/        # React components
-│   │   │   ├── tabs/          # Tab components (Setup, SingleJob, PUR, JobStatus,
-│   │   │   │                  #   FileBrowser, Transfers, Activity)
-│   │   │   ├── widgets/       # Shared reusable widgets (JobsTable, StatsBar, etc.)
-│   │   │   └── common/        # Common components (ErrorBoundary, etc.)
-│   │   ├── stores/            # Zustand state stores (jobStore, runStore, etc.)
-│   │   ├── lib/               # Shared frontend helpers
-│   │   ├── test/              # Vitest setup
-│   │   ├── types/             # TypeScript type definitions (jobs, run, events)
-│   │   └── utils/             # Shared utilities (stageStats, formatDuration)
-│   ├── package.json           # Node.js dependencies
-│   └── wailsjs/               # Generated Wails bindings
-│
-├── internal/
-│   ├── api/                   # Rescale API client (v3 + v2)
-│   ├── cli/                   # CLI commands (Cobra)
-│   │   └── compat/            # rescale-cli compatibility mode
-│   ├── cloud/                 # Cloud storage operations
-│   │   ├── credentials/       # Credential management + warming
-│   │   ├── download/          # Download entry point
-│   │   ├── providers/         # Provider implementations
-│   │   │   ├── s3/            # S3 provider
-│   │   │   └── azure/         # Azure provider
-│   │   ├── state/             # Resume state management
-│   │   ├── storage/           # Common interfaces and errors
-│   │   ├── transfer/          # Unified transfer orchestration
-│   │   └── upload/            # Upload entry point
-│   ├── config/                # Configuration, CSV parsing, API key resolution
-│   ├── constants/             # Application-wide constants
-│   ├── core/                  # Core engine (job pipeline orchestration)
-│   ├── crypto/                # Encryption (AES-256-CBC, HKDF, streaming)
-│   ├── daemon/                # Auto-download daemon (background service)
-│   ├── diskspace/             # Cross-platform disk space checking
-│   ├── events/                # Event bus system (pub/sub + ring buffer)
-│   ├── fips/                  # FIPS 140-3 init
-│   ├── http/                  # HTTP client, proxy, and retry logic
-│   ├── ipc/                   # Cross-process IPC (daemon ↔ GUI)
-│   ├── localfs/               # Local filesystem browser (WalkStream)
-│   ├── logging/               # Logger and TeeWriter (log → EventBus)
-│   ├── mesa/                  # Mesa software OpenGL for Windows
-│   ├── mesainit/              # Mesa early initialization
-│   ├── models/                # Data models (jobs, files, credentials)
-│   ├── pathutil/              # Path resolution utilities
-│   ├── platform/              # Cross-platform sleep prevention
-│   ├── progress/              # Progress bar UI (mpb wrapper)
-│   ├── pur/                   # PUR (Parallel Upload and Run)
-│   │   ├── filescan/          # File scanning
-│   │   ├── parser/            # SGE script parsing
-│   │   ├── pattern/           # Pattern detection for batch jobs
-│   │   ├── pipeline/          # Pipeline orchestration
-│   │   ├── state/             # PUR state management
-│   │   └── validation/        # Core type validation
-│   ├── ratelimit/             # Token bucket rate limiting
-│   │   └── coordinator/       # Cross-process rate limit coordinator
-│   ├── reporting/             # Error reporting (classify → redact → report)
-│   ├── resources/             # Resource management (threads, memory)
-│   ├── service/               # Daemon status; removal of an old Windows service
-│   ├── services/              # GUI-agnostic services (TransferService, FileService)
-│   ├── transfer/              # Transfer coordination and batch abstraction
-│   │   ├── folder/            # Folder creation and orchestration
-│   │   └── scan/              # Remote folder scanning
-│   ├── util/                  # General utilities
-│   │   ├── analysis/          # Analysis utilities
-│   │   ├── buffers/           # Buffer pooling
-│   │   ├── filter/            # File filtering
-│   │   ├── glob/              # Glob pattern matching
-│   │   ├── multipart/         # Multipart upload and scan utilities
-│   │   ├── paths/             # Path collision detection
-│   │   ├── sanitize/          # String sanitization
-│   │   ├── tags/              # File tag utilities
-│   │   └── tar/               # TAR archive creation
-│   ├── validation/            # Path validation
-│   ├── version/               # Version constant
-│   ├── wailsapp/              # Wails v2 Go bindings
-│   └── watch/                 # Job watch engine (polling + download)
-│
-├── build/                     # Wails build assets (icons, manifests), plus
-│                              # build/linux/ release build, WebKit bundling + verify
-├── installer/                 # Windows MSI installer sources
-├── packaging/                 # Desktop entry, icon, macOS install helper
-└── .github/workflows/         # release.yml and release-linux.yml (releases; see TESTING.md),
-                               # test.yml (PRs: Go tests on Windows and Linux;
-                               # frontend checks and go vet on macOS)
-```
+The package tree, with what each package is for, is in
+[ARCHITECTURE.md](ARCHITECTURE.md#package-structure).
 
 ## Key Patterns
 

@@ -1,6 +1,5 @@
 # Testing Guide - Rescale Interlink
 
-**Last Updated**: September 26, 2026
 **Version**: 4.9.9
 
 For comprehensive feature details, see [FEATURE_SUMMARY.md](FEATURE_SUMMARY.md).
@@ -16,7 +15,6 @@ For comprehensive feature details, see [FEATURE_SUMMARY.md](FEATURE_SUMMARY.md).
 - [Troubleshooting Tests](#troubleshooting-tests)
 - [Adding New Tests](#adding-new-tests)
 - [Continuous Integration](#continuous-integration)
-- [Historical Testing Summary](#historical-testing-summary)
 
 ---
 
@@ -211,12 +209,6 @@ plus 16 frontend vitest files. Grouped by functional area:
 
 Also: `jobStore`, the PUR, Setup and Single Job tabs, and the `ErrorSummary`,
 `RemoteBrowser` and `StatsBar` widgets.
-
-### Coverage Goals
-
-- Core packages: >80%
-- API client: >70%
-- Overall: >75%
 
 ---
 
@@ -414,13 +406,6 @@ wails generate module
    - Log display with level filtering
    - Run history with expandable job tables
 
-**Deadlock Stress Test**:
-```bash
-# Launch GUI, load CSV with 50+ jobs, click Run
-# Table should update smoothly without freezing
-# Expected: 60+ events/second processed without deadlocks
-```
-
 ---
 
 ## Troubleshooting Tests
@@ -567,62 +552,3 @@ install, tests, lint and build and then `go vet -tags fips ./...`, with Node.js 
 
 **Not automated**: a macOS Go test run on pull requests (the `verify` job runs it only
 for releases), and performance regression detection.
-
----
-
-## Historical Testing Summary
-
-### Early Development (2025)
-
-- **Round 1** (January 2025): 10 major bugs found and fixed (API endpoints, folder API separation, connection reuse)
-- **Round 2** (January 2025): 0 new bugs, all Round 1 fixes validated, 60+ unit tests passing
-- **v2.3.0** (November 2025): 3 critical bug fixes validated (resume/PKCS7 padding, decryption progress, progress bar corruption across 17 files)
-- **v2.0.1** (November 2025): Folder caching (99.8% API call reduction), rate limiting, multi-progress bars, disk space checking all validated
-
-### v4.x Series (2026)
-
-- **v4.7.3**: 15/15 E2E tests passed across S3 and Azure backends (file operations, job operations, hardware/software listing)
-- **v4.6.8**: 8 automation serialization unit tests; E2E validation for single/multiple/no automations
-- **v4.8.x**: Transfer system convergence validated — `RunBatch`/`RunBatchFromChannel` abstraction, conflict resolver, adaptive concurrency, FileInfo enrichment
-
-### Current State (v4.9.9)
-
-- **Go suite**: 295 test files across 57 packages — roughly 1,520 top-level test
-  functions, plus subtests. Don't treat any of the reported case totals as a
-  checksum: some tests branch on `runtime.GOOS`, so what `make test` counts, and what it
-  skips, depends on the platform you measure on. 9 of the project's own packages have no test files.
-- **Frontend suite**: 16 vitest files.
-- **CI**: the `verify` job in `.github/workflows/release.yml` runs both suites, plus
-  `go vet -tags fips` and the frontend lint and build, on every release run. The
-  platform builds are gated on it. `.github/workflows/test.yml` runs the Go suite
-  natively on Windows and Linux for pull requests and pushes to `release/**`, where a
-  macOS job also runs the frontend tests, lint and build and `go vet`.
-- v4.9.8 adds:
-  - `TestShouldProbeResolvedDirectory` — predicate gating the walker's defensive Stat to non-regular entries (covers regular file, directory, irregular file, named pipe).
-  - `TestWalkStream_SkippedChannelDrainsCleanly` — regression guard for the new `skippedChan` ensuring it closes cleanly when no entries are emitted.
-- v4.9.9 adds coverage for the behavior changes in this release, including: CLI exit
-  codes on partial batch failure and on an aborted prompt; the retry elapsed-time
-  budget and the notice threshold; the bar-safe log sink; disk-space margin-versus-
-  message accuracy and the EDQUOT spellings; `--job-file` decode with the SSH access
-  fields and unknown-key reporting; daemon state pruning and status-snapshot errors;
-  paginated batch rows; and the frontend Job Status tab and File Browser filters.
-  The upload-integrity work adds:
-  - `internal/cloud/providers/s3/pre_encrypt_test.go` and
-    `internal/cloud/providers/azure/pre_encrypt_test.go` — every part or block is
-    uploaded, an upload short of the full byte count is refused rather than committed,
-    resume state belonging to another object is discarded, oversized files are rejected
-    before any request, and the plan's worker cap is respected.
-  - `internal/resources/upload_plan_test.go` — part-size and part-count geometry against
-    the S3 and Azure limits, the memory floor, and the shared budget across concurrent
-    and batched uploads.
-  - `internal/crypto/encryption_test.go` — short reads, mid-stream short reads, and read
-    errors during file encryption, with a differential check that the ciphertext still
-    matches the previous implementation byte for byte.
-  - `frontend/src/components/tabs/FileBrowserTab.test.tsx` — upload gating and
-    destination resolution in the File Browser.
-- **Known Bugs**: 0
-- **Quality Gates**:
-  - `make test` and `npm run test:run` must pass
-  - No race conditions detected
-  - Coverage >75% for new code
-  - Manual GUI smoke test passes

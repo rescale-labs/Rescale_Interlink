@@ -1,7 +1,6 @@
 # Security Documentation - Rescale Interlink
 
 **Version:** 4.9.9
-**Last Updated:** 2026-09-26
 
 ## Overview
 
@@ -448,24 +447,3 @@ If you discover a security vulnerability, please report it to:
 - Provide steps to reproduce if possible
 
 Do not disclose security issues publicly until a fix is available.
-
----
-
-## Version History
-
-| Version | Date | Security-Relevant Changes |
-|---------|------|---------------------------|
-| 4.9.9 | Unreleased | Security hardening in credential handling, file handling, Windows auto-download and the release process |
-| 4.9.8 | 2026-05-31 | FIPS 140-3 build path tightening; security dependency refresh to clear advisories; cleaner credential source DTO across GUI and CLI |
-| 4.9.4 | 2026-04-19 | Explicit Windows DACL on token file (owner + Administrators + SYSTEM, no inheritance); IPC caller-SID scoping consolidated behind one helper with catalog-wide fail-closed enforcement |
-| 4.9.3 | 2026-04-15 | AWS SDK security bump (eventstream DoS fix); CodeQL quality cleanup |
-| 4.9.2 | 2026-04-13 | S3 FIPS endpoints for ITAR platforms; Windows service credential isolation |
-| 4.9.1 | 2026-04-12 | CLI compat mode with independent credential chain; `jobs watch` command |
-| 4.9.0 | 2026-04-03 | Error reporting privacy model (redaction, reportability filtering); sleep prevention |
-| 4.8.7 | 2026-03-11 | Platform URL allowlist — strict origin enforcement, credential exfiltration prevention |
-| 4.8.2 | 2026-03-02 | Automatic update check with policy gate (FedRAMP, env var), trusted URL enforcement |
-| 4.7.5 | 2026-02-25 | Empty file upload fix |
-| 4.7.3 | 2026-02-22 | Path traversal sanitization in GetHistoricalJobRows, event listener isolation |
-| 4.5.1 | 2026-01-28 | Log permissions hardened (0700), NTLM/FIPS safeguards, fail-closed IPC auth |
-| 4.4.2 | 2026-01-19 | Centralized log directory, file permissions security (0600 for sensitive state) |
-| 4.0.0 | 2025-12-27 | Initial FIPS 140-3 compliance |
