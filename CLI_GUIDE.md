@@ -118,8 +118,8 @@ a `token` file beside it, not into `config.csv`.
 
 `config.csv` is saved whole or not at all, by `config init` and by the app: the settings
 are written to a file beside it, which takes its place once it is complete, so a save
-that fails reports its error and leaves the earlier settings as they were. An existing
-file keeps its permissions, and one that is a link stays a link. A read-only file is not
+that fails reports its error and leaves the earlier settings as they were. On macOS and
+Linux an existing file keeps its permissions; one that is a link stays a link. A read-only file is not
 replaced: the save fails with `failed to write config file: <path> is read-only; make it
 writable, then save again`.
 
@@ -793,7 +793,8 @@ A pattern whose only matches are such files fails with `no files match pattern: 
 (its only matches are resume and lock files Interlink keeps for the files beside them;
 give a pattern that matches the files themselves)`. One of these files is uploaded when
 you name it yourself, and that includes each name your shell puts in place of an unquoted
-pattern. A name that holds `*`, `?`, `[` or `]` is always read as a pattern.
+pattern. A name that holds `*`, `?`, `[` or `]` is read as a pattern unless a file of exactly that
+name is there.
 `jobs submit --files` and compat mode's `upload` and `submit` treat patterns the same way.
 
 **Duplicate Detection Modes:**
@@ -887,10 +888,13 @@ are retried automatically when the network hiccups, and an upload that dies
 outright — Interlink killed, machine rebooted, transfer cancelled — continues
 from where it stopped when you rerun the same command, provided it got far
 enough to leave a usable checkpoint and the parts it had already sent are still
-on the backend. Three cases fall outside that: a transfer interrupted before its
+on the backend. Four cases fall outside that: a transfer interrupted before its
 first part completed, a small `--pre-encrypt` upload that went in a single
-request, and an interruption after the backend upload finished but before the
-file was registered with Rescale — each of those starts over.
+request, an interruption after the backend upload finished but before the
+file was registered with Rescale, and, on macOS, an upload cut off by a restart
+or crash of the computer. Each of those starts over. In the last case the lock
+file left behind is what prevents the resume: delete it before you rerun the
+command, and the upload continues (see **Upload locks** below).
 
 Both encryption modes keep a record beside the source file, named
 `<file>.upload.resume`, and the parts already accepted stay on the backend:
@@ -2334,7 +2338,7 @@ download directory. The per-job subdirectory (job name, or job ID with
 
 On **Windows with the MSI installer**, the installer registers the system tray app (`rescale-int-tray.exe`) under `HKCU\...\Run`, and when you sign in the tray starts auto-download if it is enabled in `daemon.conf`, waiting up to a minute for a download folder on a mapped drive to appear. The daemon runs as you, so it can reach your mapped network drives. You can also start, stop, pause and resume it and trigger a scan from the Setup tab; the tray can start, pause and resume it and trigger a scan.
 
-Pausing takes effect inside a poll as well as between polls. The job being checked or downloaded finishes, a listing of jobs under way runs to its end, and no other job is started. No poll starts while auto-download is paused. The jobs left wait for the first poll after a resume, which checks them first.
+Pausing takes effect inside a poll as well as between polls. The job being checked or downloaded finishes, a listing of jobs under way runs to its end, and no other job is started. No poll starts while auto-download is paused. The jobs left wait for the first poll after a resume. Restarting auto-download ends a pause; in the app, saving a change to the auto-download settings restarts it when nothing is downloading.
 
 On **Mac and Linux**, configure auto-start using the system's init system. Interlink does not ship a built-in provisioning flow for launchd or systemd-user; the instructions below are for users who want to wire this up themselves:
 
@@ -2660,7 +2664,7 @@ rescale-int automations list --json
 An error answer from the platform, such as 401 or 403, fails the command with the status
 and the platform's text: `failed to list automations: list automations failed: status
 403: …`. An answer of 404 means there are none to list: the command prints `No
-automations found` and exits `0`.
+automations found`, or `[]` with `--json`, and exits `0`.
 
 #### automations get
 Get details about a specific automation
@@ -3313,6 +3317,8 @@ default verbosity. What a default run shows is the progress display, a line
 `✓ <job name>: created job <ID>` as each job is created, the end-of-run failure count
 and, on stderr, one line per failed job with its reason (`✗ <job name>: <reason>`,
 credentials removed): at most ten, then `... and N more (--verbose lists them all)`.
+The notice that an upload runs without resume is printed on stderr too (see
+[files upload](#files-upload)).
 The final error names unconfirmed jobs without reproducing the detailed text.
 
 **A run you cancel says how far it got.** Ctrl-C stops `pur run`, `pur resume` and

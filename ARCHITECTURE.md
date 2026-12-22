@@ -376,7 +376,7 @@ The `EventBus` struct manages per-type subscriber channels, an "all events" subs
 - `EventBatchProgress` — aggregate progress for batched transfers (1/sec per active batch)
 - Individual `EventTransferProgress` suppressed at source for batched tasks
 - Terminal events (completed, failed, cancelled) always published individually for accuracy
-- `BatchProgressEvent` carries `Cancelled` and `CancelRequested` alongside `Completed`/`Failed`, so a batch cancelled while the Transfers tab is in the background is still reported as cancelled rather than frozen at zero. It also carries `DiscoveredTotal`/`DiscoveredBytes` — the scan's running count, which leads `Total` (registered tasks) during a streaming folder transfer, so completion is measured against `max(discoveredTotal, total)` — plus `Skipped` (entries the walker could not follow), `FilesPerSec` from a 10-second sliding window, and `ETASeconds`, which is `-1` while `TotalKnown` is false rather than a guess made from an unfinished scan.
+- `BatchProgressEvent` carries `Cancelled` and `CancelRequested` alongside `Completed`/`Failed`, so a batch cancelled while the Transfers tab is in the background is still reported as cancelled rather than frozen at zero. It also carries `DiscoveredTotal`/`DiscoveredBytes` — the scan's running count, which leads `Total` (registered tasks) during a streaming folder transfer, so completion is measured against `max(discoveredTotal, total)` — plus `Skipped` (entries the walker left out), `FilesPerSec` from a 10-second sliding window, and `ETASeconds`, which is `-1` while `TotalKnown` is false rather than a guess made from an unfinished scan.
 
 ### 4. Folder Cache (`internal/transfer/folder/`)
 

@@ -417,7 +417,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed development setup and guidel
 
 **Build Failures:** Clean and rebuild: `make clean && cd frontend && rm -rf node_modules && npm ci && cd .. && make build`
 
-**A CLI transfer looks like it is doing nothing:** transfer diagnostics are hidden at default verbosity so they cannot corrupt the progress bars. Re-run with `--verbose` (or `--debug`, or set `RESCALE_DEBUG`) to see them; they are then interleaved above the bars. Rate-limit and retry notices are always shown.
+**A CLI transfer looks like it is doing nothing:** transfer diagnostics are hidden at default verbosity so they cannot corrupt the progress bars. Re-run with `--verbose` (or `--debug`, or set `RESCALE_DEBUG`) to see them; they are then interleaved above the bars. Rate-limit and retry notices are always shown, except storage retries in a PUR batch.
 
 ---
 

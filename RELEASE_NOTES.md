@@ -92,14 +92,22 @@ Most of this release is fixes, but some of them change what a script or a routin
   "Unnamed Job" on the default core type with one core for 48 hours; in that spelling
   `#RESCALE_CORES=8` asks for 8 cores, while Interlink's `#RESCALE_CORES emerald` still
   names the core type. `jobs submit --files` adds its uploads to the input files a
-  `--job-file` or a script names, instead of replacing them. A job script's
+  `--job-file` or a script names, instead of replacing them. The tags a script
+  (`#RESCALE_TAGS`) or a job file (`tags`) gives now reach the job, so tag-based
+  auto-download can pick it up. A job script's
   `#RESCALE_PUBLIC_KEY` and a job file's `publicKey` now reach the platform, which does
   not take Ed25519 keys: such a script or file is refused before anything is uploaded. Use
   an ECDSA or RSA key. See [Compat mode](#compat-mode-reads-rescale-clis-job-scripts).
+- **Some file names change.** The archive PUR uploads for a run folder has a name that
+  starts with its row's number, `1_<parent>_<folder>_<hash>.tar.gz` where it was
+  `<parent>_<folder>_<hash>.tar.gz`; a command that unpacks the archive itself
+  (`NoDecompress`) should match it by pattern, such as `*.tar.gz`. On macOS and Windows,
+  `files download`, `jobs download` and `jobs watch` add the file ID to the names of
+  files that differ only in upper and lower case.
 - **Transfer diagnostics are hidden by default.** They could corrupt the progress bars.
   Add `--verbose` (or `--debug`, or set `RESCALE_DEBUG`) to see them; rate-limit and
-  retry notices are always shown. Please include `--verbose` output when you report a
-  problem.
+  retry notices are always shown, except storage retries in a PUR batch. Please include
+  `--verbose` output when you report a problem.
 - **File-scan mode uploads only each job's own files.** Data every job needs now belongs in
   `--common-input-files`, which uploads it once for the batch.
 - **The auto-download daemon is stricter.** A failed job is retried after 5, 10, 20 and
@@ -126,8 +134,9 @@ Most of this release is fixes, but some of them change what a script or a routin
   controls in the app and the tray, and the `service install`, `start`, `stop`, `status`
   and `install-and-start` commands, which now exit 1 with a message saying that
   auto-download runs from the Interlink app or with `rescale-int daemon run`.
-- **Commands printed for you to run are quoted for macOS and Linux shells.** In Windows
-  `cmd.exe`, replace the single quotes around a path with double quotes.
+- **The next steps `config init` prints are quoted for macOS and Linux shells.** In Windows
+  `cmd.exe`, replace the single quotes around a path with double quotes. The command
+  `pur doe` prints is not quoted: put quotes around a file name that holds a space.
 - **From a version older than v4.9.4**, these apply too:
   - an `api_key` or `proxy_password` row in `config.csv` is ignored, with a warning: give
     the key in `RESCALE_API_KEY` or a token file, and the proxy password when asked;
@@ -267,8 +276,9 @@ paths and `id:<fileId>` references. `pur run` and `pur resume` take a folder in
 - Two rows of a jobs CSV that run the same folder, for example with different commands,
   each build and upload an archive of their own, so both jobs run.
 - Iterating a command's numbered names (`--iterate-command-patterns`, and the app's
-  folder scan) gives each of them the run's number and keeps the rest of the command as
-  written, accented and other non-ASCII characters included.
+  folder scan) gives each name it detects the run's number (`--command-pattern-test`
+  shows which) and keeps the rest of the command as written, accented and other
+  non-ASCII characters included.
 - The jobs CSV gains columns for automations, input file IDs and the SSH fields, and a
   scan that builds no jobs no longer writes an empty file over a good one. In the GUI, the
   **Export CSV** refusal is shown beside the button instead of disappearing into the
@@ -447,7 +457,7 @@ removed.
   `files download` asks you to verify access to the file rather than to a job.
 - When S3 refuses the ranges of a legacy-format file over 100 MB and the Range header is
   the only thing that changed on the way, the file is downloaded as one request without
-  that header, in the CLI, the app and auto-download, and a notice says so: `S3 refused
+  that header, in the CLI, the app and auto-download. The CLI and the app show a notice: `S3 refused
   the ranged request because the range header was changed on the way; downloading <name>
   in one request instead (ask your network team to let the Range header through
   unchanged)`. The single request cannot be resumed, and it is given up after 10 minutes
@@ -897,6 +907,9 @@ disk-full.
   skip. A pattern whose only matches are such files is refused. One named explicitly is
   uploaded. A folder given to `--common-input-files`, or added to a Single Job in the app,
   leaves them out too.
+- `files upload` takes a name that is a file's own as that file, whatever characters it or
+  its folder holds. In a folder such as `proj [v2]` the name was read as a pattern, so the
+  upload found no file, or took the file of that name from a folder `proj v`.
 - Pre-encrypted uploads resume from their encrypted copy when the source file is
   unchanged, whatever order the parts completed in, and a resume uses the part size it
   was interrupted with.
@@ -1061,10 +1074,11 @@ The **Cores** control now steps through the core counts the selected coretype ac
 - After a download that S3 refused, the CLI can print `Resume state saved for <name>. To
   resume this download, run the same command again.` The rerun is refused too until the
   cause the error names is gone.
-- In the app, in auto-download, in `folders download-dir` and in compat mode, on macOS and
-  Windows, two files of one download whose names differ only in upper and lower case are
-  written to the same local file. Use `jobs download` or `files download`, which keep them
-  apart.
+- In the app, in auto-download, in `folders download-dir` and in compat mode, two files of
+  one download that land on the same local path are written to one local file, which can
+  end up holding parts of both: two files with the same name in one folder and, on macOS
+  and Windows, two files whose names differ only in upper and lower case. Use
+  `jobs download` or `files download`, which keep them apart.
 - A file with a name only Windows refuses downloads on macOS and Linux, so with
   auto-download on several computers, such a job completes on one of those and fails on a
   Windows computer.

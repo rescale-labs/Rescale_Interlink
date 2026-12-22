@@ -224,7 +224,7 @@ Background service for automatically downloading completed jobs.
 - **Pre-flight validates the download folder** with the same write probe the config save uses, so a read-only folder is caught before every download fails.
 - **Bounded growth**: the report directory keeps the newest 500 files; state entries are dropped once no scan could select them again (jobs still owed a tag call are exempt); and terminal transfer tasks beyond the 20 most recent batches are cleared, keeping recent auto-downloads visible without accumulating one task per file forever.
 - **The downloaded count is a trailing window, not a lifetime total**: `daemon status` and the Setup tab count the state entries still retained, and retention is `lookback_days` + 30 days — about 37 days at the default. Jobs downloaded before that fall out of the count.
-- **Rate limit and retry notices** reach a detached daemon's log file and IPC log buffer, not the closed stderr it was started with.
+- **Rate limit and API retry notices** reach a detached daemon's log file and IPC log buffer, not the closed stderr it was started with.
 
 ### Subcommands
 - `run` — Start the daemon (foreground, or `--background` on macOS and Linux; optional `--ipc`). Only one runs at a time: every mode claims the PID file under an OS lock (`daemon.pid.lock`) first, and a second launch refuses, naming the PID file to delete if its process is not Interlink's
