@@ -20,22 +20,21 @@ Most of this release is fixes, but some of them change what a script or a routin
   instead of `autoDownloaded:true`, and the default tag for `Conditional` jobs is
   `autodownload` instead of `autoDownload` where `daemon.conf` records none. See
   [Auto-download](#auto-download-workspace-folders-several-computers-job-named-folders).
-- **Leftover upload locks from v4.9.8.** An upload that v4.9.8 did not finish (crash, kill,
-  power loss) can leave `<file>.upload.lock` beside the source file. v4.9.8 did not record
-  which machine wrote a lock, so v4.9.9 cannot tell whether its owner is still running,
-  perhaps on another machine that shares the folder. It refuses to upload that file and
-  names the lock:
+- **Leftover upload locks from v4.9.8.** A pre-encrypted upload (`--pre-encrypt`) that
+  v4.9.8 did not finish (crash, kill, power loss) can leave `<file>.upload.lock` beside
+  the source file. v4.9.8 did not record which machine wrote a lock, so v4.9.9 cannot tell
+  whether its owner is still running, perhaps on another machine that shares the folder.
+  It uploads that file without resume, as a separate upload, and names the lock:
 
-  `upload of <file> is locked by PID <n> on host unknown as user unknown since <time>; if that upload is not running, delete <file>.upload.lock to release it`
+  `Uploading <name> without resume, because its upload lock could not be taken: upload of <file> is locked by PID <n> on host unknown as user unknown since <time>; if that upload is not running, delete <file>.upload.lock to release it. If no other upload of <name> is running, delete <file>.upload.lock so that later uploads of it can resume.`
 
   When no transfer of that file is running on any machine that can reach the folder,
-  delete the lock file the message names and upload again. Delete only the
-  `.upload.lock` file. To find such locks in advance, run
-  `find <folder> -name '*.upload.lock'` on macOS or Linux, or
+  delete the lock file the message names. Delete only the `.upload.lock` file. To find
+  such locks in advance, run `find <folder> -name '*.upload.lock'` on macOS or Linux, or
   `Get-ChildItem -Path <folder> -Recurse -Filter *.upload.lock` in PowerShell on Windows.
-  On the next upload attempt, Interlink can reclaim a lock when it can prove the owner
-  has exited in the same PID domain. On macOS, locks left across a reboot require the
-  manual check and deletion described above.
+  A lock that an interrupted v4.9.9 upload leaves is cleared by the next upload of that
+  file on the same machine once Interlink can tell that its owner has exited; on macOS, one
+  left across a reboot needs the same check and deletion.
 - **Exit codes.** These now exit 1 (most used to exit 0):
   - `folders upload-dir` and `pur run` when any item failed, and choosing Abort at a
     prompt, which now stops the batch;
@@ -45,6 +44,8 @@ Most of this release is fixes, but some of them change what a script or a routin
   - `folders download-dir` when a file conflict could not be resolved, and any download
     that refused a file name (see [Downloads](#download-integrity-and-safe-file-names));
   - `jobs watch` when a job's last download pass failed or was cancelled;
+  - `automations list` when the platform answers with an HTTP error, such as 401 or 403; a
+    404 still lists no automations;
   - `daemon run --once` when its scan failed: the jobs, or the workspace folders, could
     not be listed;
   - `daemon stop` when the daemon is still running 10 seconds after the request, and when
@@ -72,18 +73,26 @@ Most of this release is fixes, but some of them change what a script or a routin
   - `jobs submit --script`, compat mode's `submit` and loading an SGE script in the app
     refuse, naming its line, a directive Interlink cannot carry out and a value that does
     not fit, such as `#RESCALE_WALLTIME twelve`, a count of 0 or
-    `#USE_RESCALE_LICENSE yes`; such a line used to be ignored or overridden by a
-    default.
-- **Job scripts run as written.** A bare `#USE_RESCALE_LICENSE` line now turns the
-  Rescale license on; it used to be ignored. Compat mode's `submit` reads a script written
-  for rescale-cli, `#RESCALE_NAME=job1` and the rest, as rescale-cli does, where it used
-  to run it as "Unnamed Job" on the default core type with one core for 48 hours; in that
-  spelling `#RESCALE_CORES=8` asks for 8 cores, while Interlink's `#RESCALE_CORES emerald`
-  still names the core type. `jobs submit --files` adds its uploads to the input files a
+    `#USE_RESCALE_LICENSE yes`; such a line used to be ignored or overridden by a default;
+  - loading an SGE script in the app refuses a `#RESCALE_ENV_<NAME>` line, and a
+    `#USE_RESCALE_LICENSE` line that turns the Rescale license on, where it used to drop
+    them; `jobs submit --script` takes both;
+  - `pur run`, `pur resume` and `pur submit-existing` refuse a state file whose saved job
+    names differ from the jobs CSV's, as after rows were renamed or moved, or with another
+    batch's state file (see [PUR pipeline fixes](#pur-pipeline-fixes));
+  - a download refuses a file or folder name that holds a control character and, on
+    Windows, one Windows cannot hold, such as a name with a colon.
+- **Job scripts run as written.** In `jobs submit --script` and compat mode's `submit`, a
+  bare `#USE_RESCALE_LICENSE` line now turns the Rescale license on; it used to be
+  ignored. Compat mode's `submit` reads a script written for rescale-cli,
+  `#RESCALE_NAME=job1` and the rest, as rescale-cli does, where it used to run it as
+  "Unnamed Job" on the default core type with one core for 48 hours; in that spelling
+  `#RESCALE_CORES=8` asks for 8 cores, while Interlink's `#RESCALE_CORES emerald` still
+  names the core type. `jobs submit --files` adds its uploads to the input files a
   `--job-file` or a script names, instead of replacing them. A job script's
   `#RESCALE_PUBLIC_KEY` and a job file's `publicKey` now reach the platform, which does
-  not take Ed25519 keys: such a script or file is refused before anything is uploaded.
-  Use an ECDSA or RSA key. See [Compat mode](#compat-mode-reads-rescale-clis-job-scripts).
+  not take Ed25519 keys: such a script or file is refused before anything is uploaded. Use
+  an ECDSA or RSA key. See [Compat mode](#compat-mode-reads-rescale-clis-job-scripts).
 - **Transfer diagnostics are hidden by default.** They could corrupt the progress bars.
   Add `--verbose` (or `--debug`, or set `RESCALE_DEBUG`) to see them; rate-limit and
   retry notices are always shown. Please include `--verbose` output when you report a
@@ -92,15 +101,19 @@ Most of this release is fixes, but some of them change what a script or a routin
   `--common-input-files`, which uploads it once for the batch.
 - **The auto-download daemon is stricter.** A failed job is retried after 5, 10, 20 and
   then 30 minutes, and after five failures it is held until `daemon retry` releases it. A
-  job whose output list contains a file name that is not safe on this computer counts as
-  a failed attempt; `jobs download` refuses only that file.
+  job whose output list contains a file name Interlink refuses (see
+  [Downloads](#download-integrity-and-safe-file-names)) counts as a failed attempt;
+  `jobs download` refuses only that file.
 - **New files Interlink may leave beside yours:** `<file>.upload.lock` and
-  `<file>.upload.resume` beside an upload's source (the resume record is kept up to
-  seven days after a failure or cancel), `<file>.partial` while a download is in
-  progress, `<file>.corrupt` for a download that failed its size or checksum check,
+  `<file>.upload.resume` beside an upload's source (the resume record is kept up to seven
+  days after a failure or cancel), `<file>.encrypted` and
+  `<file>.encrypted.download.resume` beside a download that is running, failed or was
+  cancelled, when the file is in the legacy format (one that Interlink's default upload
+  did not write), `<file>.partial` while a file uploaded by Interlink v3.0 or v3.1
+  downloads, `<file>.corrupt` for a download that failed its size or checksum check,
   `.rescale-int-<hash>/` for PUR archives next to the input folders (that folder needs
-  write access), `daemon.pid.lock` and `daemon-state.json.lock` beside the daemon's
-  PID and state files, and a `.jobid` file in each job folder auto-download creates.
+  write access), `daemon.pid.lock` and `daemon-state.json.lock` beside the daemon's PID
+  and state files, and a `.jobid` file in each job folder auto-download creates.
 - **S3 transfers ignore your AWS environment.** They use only the settings the Rescale
   platform supplies. `AWS_CA_BUNDLE` (which made S3 transfers fail), `AWS_ENDPOINT_URL`,
   AWS profiles and shared config files no longer affect them.
@@ -168,7 +181,10 @@ already-uploaded deck; leave it unset and the deck is supplied once at run time 
 `pur run --common-input-files`. Either way it transfers once for the whole sweep instead
 of once per case. A generated sweep is an ordinary jobs CSV, so it runs through the
 existing `pur run` / `pur submit-existing` pipeline with resume, state and monitoring
-unchanged.
+unchanged. The command `pur doe` prints for running the sweep names a state file of the
+sweep's own, the output's name with `.state` in place of `.csv`, and a note says so when
+that file already exists: a run with an earlier run's state file skips every case it
+records as done.
 
 In the GUI, **PUR → Create Parameter Sweep** builds the sweep with a live case preview,
 showing the case table, the first case's rendered command and tags, and any validation
@@ -237,14 +253,25 @@ paths and `id:<fileId>` references. `pur run` and `pur resume` take a folder in
   root, and a pattern that is absolute or escapes the root is an error.
 - A job that would run with no inputs at all — no directory, no per-job files and no
   common files — is refused with an error naming it. `submit-existing` keeps its bypass,
-  since its inputs are already on Rescale.
+  since its inputs are already on Rescale. A job already created is not checked again, so
+  a `pur resume` without `--common-input-files` leaves finished jobs finished.
+- `pur run`, `pur resume` and `pur submit-existing` match a state file to the jobs CSV by
+  row number, and stop before any work when a saved job name differs from the name in its
+  row; `pur resume --dry-run` does the same. The message names the state file, the first
+  such row and both names, and says what to do: give another batch its own
+  `--state <a new file>`, or put the rows of this batch's CSV back as they were. Batches
+  whose jobs have the same names cannot be told apart, so use one state file per batch.
+- Two rows of a jobs CSV that run the same folder, for example with different commands,
+  each build and upload an archive of their own, so both jobs run.
+- Iterating a command's numbered pattern (`--iterate-command-patterns`, and the app's
+  folder scan) keeps the rest of the command as written, accented and other non-ASCII
+  characters included.
 - The jobs CSV gains columns for automations, input file IDs and the SSH fields, and a
   scan that builds no jobs no longer writes an empty file over a good one. In the GUI, the
   **Export CSV** refusal is shown beside the button instead of disappearing into the
   console.
 - A run in which every job failed is reported as failed from every GUI entry point, and
-  the GUI offers an error report when every job failed on the server (none when the jobs
-  were refused by an upload lock).
+  the GUI offers an error report when every job failed on the server.
 - `pur run`, `pur resume` and `pur submit-existing` print each failed job and its reason
   at the end of the run, on stderr, without `--verbose`: up to ten, or all of them with
   `--verbose`.
@@ -333,13 +360,14 @@ removed.
 
 ### Transfers: cancellation and status accuracy (#24, #27, #28)
 
-- Cancel and Cancel All now stop queued and in-flight work promptly on every path.
+- Cancel and Cancel All now stop queued and in-flight work promptly. **Cancel All** is
+  shown while one of the app's own transfers is active, and cancels auto-download's
+  transfers too; when only auto-download is transferring, use **Cancel** on its rows.
 - Cancelled batches show **Cancelled** end to end — including batches cancelled before
   their folder scan registered any files, which previously showed Completed.
-- Local filesystem errors, user cancellations and uploads refused by another transfer's
-  lock no longer raise the error-report modal. Neither does a Single Job whose selected
-  paths hold no files, nor a file a folder download refuses, for its name or because two
-  files would land on the same local file.
+- Local filesystem errors and user cancellations no longer raise the error-report modal.
+  Neither does a Single Job whose selected paths hold no files, nor a file a folder
+  download refuses, for its name or because two files would land on the same local file.
 - A newly queued transfer appears in the Transfers tab promptly. The tab's poll no longer
   stacks requests when one runs long, and paging a large batch's rows no longer copies
   the whole batch while holding up progress updates.
@@ -372,6 +400,14 @@ removed.
   the state, the jobs downloaded and the daemon's details, with **Pause Auto-Download**
   or **Resume Auto-Download**, **Scan Now**, **Stop Auto-Download** and **Show Logs**,
   and shows an error once.
+- A region chosen in the Setup tab is still the region after a restart, and auto-download
+  and the CLI use it too; a restart could bring back the earlier one.
+- Saving settings replaces `config.csv` whole or not at all: a save that cannot finish, on
+  a full disk for example, reports its error and leaves the earlier settings. A read-only
+  `config.csv` is refused with a message that says to make it writable.
+- **Overwrite** on a folder download replaces a local folder of that name. When a file has
+  the name, the file stays, and the download fails with a message that says to move or
+  rename it.
 - **Save logs to file** also records transfer and engine messages, the same entries the
   Activity tab shows, each once.
 - An empty folder in the File Browser's remote pane says "This folder is empty".
@@ -406,6 +442,14 @@ removed.
   `Changed on the way: S3 received the range header empty (sent: bytes=0-33554431)`, and
   the advice points to a proxy or security software that inspects HTTPS traffic.
   `files download` asks you to verify access to the file rather than to a job.
+- When S3 refuses the ranges of a legacy-format file over 100 MB and the Range header is
+  the only thing that changed on the way, the file is downloaded as one request without
+  that header, in the CLI, the app and auto-download, and a notice says so: `S3 refused
+  the ranged request because the range header was changed on the way; downloading <name>
+  in one request instead (ask your network team to let the Range header through
+  unchanged)`. The single request cannot be resumed, and it is given up after 10 minutes
+  without an answer or any data. If it fails too, the error gives S3's refusal and what
+  went wrong with the single request.
 - A command that fails at run time ends with its error and the report summary, without
   the command's usage text, which now follows only a mistake in the flags or arguments
   typed. A mistyped `pur doe --param` or `--param-format` value shows the usage text and
@@ -423,14 +467,13 @@ removed.
 - Exit codes reflect what actually happened; see [Before you upgrade](#before-you-upgrade).
 - Mistakes on the command line, such as conflicting flags or an output file that already
   exists, print the error only: no "share this report with Rescale support" block and no
-  error report. The same goes for an upload refused by another transfer's lock, which is
-  a local condition; a refused `daemon run`, `daemon retry` with neither `--all` nor
-  `--job-id`, `daemon config edit` with no editor, and a `daemon stop` that timed out or
-  found a daemon it could not reach; `jobs submit` given both `--job-file` and
-  `--script`, or a job specification and `--job-id`; a PUR template that cannot be
-  loaded; a worker count below 1 in the configuration; a jobs CSV row refused as it
-  loads, for half a license pair, an SSH public key of a type the platform does not
-  accept or a `Submit` value Interlink cannot read (`pur run`, `pur resume` and
+  error report. The same goes for a refused `daemon run`, `daemon retry` with neither
+  `--all` nor `--job-id`, `daemon config edit` with no editor, and a `daemon stop` that
+  timed out or found a daemon it could not reach; `jobs submit` given both `--job-file`
+  and `--script`, or a job specification and `--job-id`; a PUR template that cannot be
+  loaded; a worker count below 1 in the configuration; a jobs CSV row refused as it loads,
+  for half a license pair, an SSH public key of a type the platform does not accept or a
+  `Submit` value Interlink cannot read (`pur run`, `pur resume` and
   `pur submit-existing`); a job script that `jobs submit --script` refuses, for a
   directive Interlink cannot carry out, a value that does not fit, a missing required
   directive, a project you do not have or such a public key, and a job file with such a
@@ -507,9 +550,13 @@ removed.
   count.
 - The warning about several API keys appears only when they differ.
 - Compat mode: `submit -E` applies its download filters (`-f`, `--exclude`, `-s`), and the
-  help shows `JOB_ID` as the job ID's placeholder. `completion`, `help` and the deferred
-  `spub` commands run without an API key and make no network call; they used to need a
-  key and to sign in first.
+  help shows `JOB_ID` as the job ID's placeholder. `completion`, `help` and the `spub`
+  commands run without an API key and make no network call; they used to need a key and to
+  sign in first. The `spub` commands stop with exit code 33 and
+  `compat command 'spub <name>' is not supported in Interlink`.
+- `automations list`, `automations get` and the app's **Load Automations** button report
+  an HTTP error from the platform, such as 401 or 403, with its status, instead of an
+  empty list. A 404, which the platform gives some accounts, still means no automations.
 
 ### Auto-download: workspace folders, several computers, job-named folders
 
@@ -520,16 +567,16 @@ Contributed by @bdobrzelecki-rescale ([PR #64](https://github.com/rescale-labs/R
   downloads eligible jobs in the workspace's shared folders, including jobs other users
   own. Each job still needs its "Auto Download" field. The folder tree is mirrored under
   your download folder (a job in `Shared/ExampleFolder/Subfolder` lands in
-  `<download folder>/ExampleFolder/Subfolder/<job>`), or, with **Flatten folder
-  structure** (`flatten_folder_structure`), every job lands in the download folder itself.
-  Archived folders are skipped. A job whose folder name cannot be used on this computer
-  (one containing `:`, for example) fails with the reason, shown by
-  `daemon list --failed`, unless the structure is flattened or the job has its own
-  "Auto Download Path". If the workspace folders cannot be listed, your own jobs are
-  still downloaded and the failure is shown as the last scan error. `daemon status`
-  counts the folders the last poll skipped and the jobs it left out as older than the
-  lookback window. A workspace with more jobs than one poll can check is checked over
-  several polls.
+  `<download folder>/ExampleFolder/Subfolder/<job>`), or, with
+  **Flatten folder structure** (`flatten_folder_structure`), every job lands in the
+  download folder itself. Archived folders are skipped. A job in a folder whose name
+  cannot be used on this computer (on Windows one containing `:`, for example) fails with
+  the reason, shown by `daemon list --failed`, unless the structure is flattened or the
+  job has its own "Auto Download Path". If the workspace folders cannot be listed, your
+  own jobs are still downloaded and the failure is shown as the last scan error.
+  `daemon status` counts the folders the last poll skipped and the jobs it left out as
+  older than the lookback window. A workspace with more jobs than one poll can check is
+  checked over several polls.
 - **Several computers on one account share the work.** Each job is downloaded by one of
   them. A computer claims a job with a tag, `autodownload:started:<client>:<time>`, reads
   the job's tags again a few seconds later, and downloads the job only if its claim is
@@ -548,14 +595,15 @@ Contributed by @bdobrzelecki-rescale ([PR #64](https://github.com/rescale-labs/R
   default applies where none is recorded. The tag must match exactly, so where new and
   existing installations work on the same jobs, set the same `auto_download_tag` on all
   of them.
-- **Job folders are named after the job.** Only characters a folder name cannot hold are
-  replaced, and the job ID is written to a `.jobid` file inside the folder instead of
-  being added to its name. When another job already has a folder of that name, the
-  folder is named `<name>_<jobID>`. A job's existing folder, including the
-  `<name>_<shortID>` folder an earlier version made, is reused, so upgrading does not
-  download a job a second time. A job output file named `.jobid` at the top of the job is
-  refused, and the job fails with that reason. `use_job_name_dir = false` (or
-  `--use-job-id`) keeps `job_<id>` folders.
+- **Job folders are named after the job.** Characters a Windows folder name cannot hold
+  are replaced, on every system, so a job's folder has the same name wherever it is
+  downloaded, and the job ID is written to a `.jobid` file inside the folder instead of
+  being added to its name. When another job already has a folder of that name, the folder
+  is named `<name>_<jobID>`. A job's existing folder, including the `<name>_<shortID>`
+  folder an earlier version made, is reused, so upgrading does not download a job a second
+  time. A job output file named `.jobid` at the top of the job is refused, and the job
+  fails with that reason. `use_job_name_dir = false` (or `--use-job-id`) keeps `job_<id>`
+  folders.
 - **`daemon stop --force`** ends a daemon that does not answer or does not stop in time,
   once it has checked that the process is your own Interlink daemon.
 
@@ -580,21 +628,25 @@ row. Contributed by @bdobrzelecki-rescale ([PR #64](https://github.com/rescale-l
   shows when each job will be tried next. A download cut short because the daemon was
   stopping does not count as a failure.
 - A job is recorded and tagged downloaded only when every file it lists is verified on
-  disk or downloaded. A file with an unsafe name or a folder that cannot be created
-  fails the attempt, and the record starts with the reason, for example
-  "1 of 2 files could not be downloaded: ...".
+  disk or downloaded. A file whose name is refused or a folder that cannot be created
+  fails the attempt, and the record starts with the reason, for example "1 of 2 files
+  could not be downloaded: ...".
 - Files already present locally are verified against the platform's checksum before the
   daemon skips downloading them. After each restart the daemon checks present files
   again once, so the first poll after a restart can take longer.
 - Only one daemon per user runs at a time. Every `daemon run` mode, foreground and
   `--once` included, claims the PID file under an operating-system lock before it does
-  anything else, so a second launch refuses without changing anything. `daemon status` sees a
-  foreground daemon, and the PID file is removed when the daemon exits on its own. A PID
-  file left by a forced stop or a crash no longer blocks a start once its process ID
+  anything else, so a second launch refuses without changing anything. `daemon status`
+  sees a foreground daemon, and the PID file is removed when the daemon exits on its own.
+  A PID file left by a forced stop or a crash no longer blocks a start once its process ID
   names another program, as Windows often reuses it: the file counts only while its
-  process is a running `daemon run`, or while that cannot be told, as for another
-  user's process. `daemon status`, `daemon stop`, the app and the tray judge it the same
-  way.
+  process is a running `daemon run`, or while that cannot be told, as for another user's
+  process. `daemon status`, `daemon stop`, the app and the tray judge it the same way.
+  When the file stands in the way, their messages add how to clear one left behind:
+  `If PID <n> is not a rescale-int process, delete <path>`, with the file's path.
+- **Pause Auto-Download** takes effect during a poll too: the job being checked or
+  downloaded finishes, no other job is started, and the jobs left wait for the first poll
+  after **Resume Auto-Download**. `daemon status` counts them as left unchecked.
 - `daemon stop` waits up to 10 seconds for the daemon to exit and exits 1 with a clear
   message if it does not. A daemon that does not answer is not stopped without
   `--force`: the command exits 1 and says how to end it.
@@ -630,15 +682,16 @@ row. Contributed by @bdobrzelecki-rescale ([PR #64](https://github.com/rescale-l
   once can be recorded as downloaded later, stale failures no longer raise an error report
   on every poll, and a completed job with no output files is tagged like any other
   finished job.
-- **Scan now** reports why a scan did not start (stopped, paused, or one already
-  running). **Save all settings**, turning auto-download on and **Retry** ask the running
-  daemon to reload and report what happened, or say that auto-download needs starting.
-  While downloads run, auto-download keeps its old settings and the message says to
-  restart it to apply them; it used to promise they would apply when the downloads
-  finished. Switching **Enable Auto-Download** off stops auto-download that is running,
-  as **Stop Auto-Download** does, and says so. The Setup tab's status check and its
-  **Test Connection** write-probe the download folder, creating it if need be, as saving
-  already did, so a read-only folder is reported before the first download fails.
+- **Scan now** reports why a scan did not start (stopped, paused, or one already running).
+  **Save all settings**, turning auto-download on and **Retry** ask the running daemon to
+  reload and report what happened, or say that auto-download needs starting. While
+  downloads run, auto-download keeps its old settings and the message says to restart it
+  to apply them; it used to promise they would apply when the downloads finished.
+  Switching **Enable Auto-Download** off stops auto-download that is running, as
+  **Stop Auto-Download** does, and says so. The Setup tab's status check and its
+  **Test Connection** write-probe the download folder with a uniquely named file they then
+  remove, creating the folder if need be, as saving already did, so a read-only folder is
+  reported before the first download fails.
 - The daemon's persistent state is now bounded. As part of this, the lifetime
   `JobsDownloaded` counter becomes a trailing count covering `lookback_days` plus 30 days
   (37 days at the default); jobs still waiting for their tag are kept at any age. Error
@@ -666,6 +719,11 @@ row. Contributed by @bdobrzelecki-rescale ([PR #64](https://github.com/rescale-l
   with the CLI's text and no error report; `pur plan` reports it. The platform takes
   `ecdsa-sha2-nistp256`, `ecdsa-sha2-nistp384`, `ecdsa-sha2-nistp521`, `ssh-dss` and
   `ssh-rsa` keys.
+- Tags given to `jobs submit`, by a script's `#RESCALE_TAGS` or a job file's `tags`, and
+  to compat mode's `submit` reach the job: each is added with its own request once the job
+  is created, as PUR does, so tag-based auto-download picks the job up. A tag that cannot
+  be added is named in a warning, on standard error in compat mode, and the job is still
+  submitted.
 - `jobs submit --script` states in its summary the slot count the job is sent with:
   `1 slot` when the script sets none, where it said `0 slots`.
 - Template fields no longer die silently on the GUI's load paths: the tar subpath and the
@@ -706,7 +764,11 @@ spelling, `#RESCALE_NAME job1`, keeps its meanings.
 - Loading an SGE script in the app reads rescale-cli's spelling too. Low priority loads
   into the template, and the script's existing files are attached to every job run from
   it. A script that gives its project by name is refused, naming the line, since the
-  template takes a project's ID.
+  template takes a project's ID. So is a script with a `#RESCALE_ENV_<NAME>` line or a
+  `#USE_RESCALE_LICENSE` line that turns the license on: the template holds one variable,
+  in **License Settings**, and has no setting for the Rescale license. The message says
+  how to change the script, or to submit it as it is with
+  `rescale-int jobs submit --script`.
 
 ### Disk-space errors report real numbers (#34)
 
@@ -735,8 +797,13 @@ disk-full.
   network filesystems can no longer produce undersized parts or failed completion checks.
 - A source file that changes while it is being uploaded is refused instead of registered
   with a size taken before the transfer and a checksum computed after it. A file that
-  shrinks or empties after the upload was planned fails with "changed during the upload"
-  instead of stopping the program; a file that is empty to begin with still uploads.
+  shrinks, empties or grows after the upload was planned fails with "changed during the
+  upload" instead of stopping the program; a file that is empty to begin with still
+  uploads. A file removed while it waits its turn in an upload fails that file only.
+- Each upload part has at least 10 minutes, retries included, and a part too large to
+  cross the link at 32 KiB/s in that time has proportionally longer, about 34 minutes for
+  a 64 MiB part, so a large upload over a slow connection keeps going while its parts
+  move.
 - Special files (named pipes, devices, sockets) are refused as upload sources.
 - `folders upload-dir` and the GUI's folder upload skip a symbolic link that leads back
   into the folder being uploaded, or into a folder that contains it, instead of uploading
@@ -766,11 +833,22 @@ disk-full.
   so on). When the platform lists checksums for a file but none is SHA-512, the download
   (or the daemon keeping a file already on disk) warns that the file was not verified.
 - Every file and folder name the platform supplies is checked before it becomes a local
-  path. A name that is empty or only dots, a reserved Windows device name, or a name with a
-  colon, a character Windows forbids, a control character, or a trailing dot or space is
-  refused, quoting the name and the reason: a file's name for that file, and a folder's
-  name for that folder and everything in it. The rest of the download continues and the
-  command exits 1; auto-download fails that job with the reason.
+  path. A name that is empty or only dots, or holds a path separator or a control
+  character, is refused on every system. Windows also refuses a reserved device name and a
+  name with a colon, another character Windows forbids, or a trailing dot or space; on
+  macOS and Linux such a file, WRF's `wrfout_d01_2025-06-01_00:00:00` for example,
+  downloads under its own name. A refusal quotes the name and the reason: a file's name
+  for that file, and a folder's name for that folder and everything in it. The rest of the
+  download continues and the command exits 1; auto-download fails that job with the
+  reason.
+- `files download`, `jobs download` and `jobs watch` keep apart files whose local names
+  differ only in upper and lower case, such as `Result.dat` and `result.dat`, on macOS and
+  Windows: each is saved with its file ID added before the extension, as files with the
+  same name are.
+- A legacy-format file of 100 MB or less whose download breaks part-way is fetched again
+  from its first byte, under the same retry policy as other storage requests, so its
+  progress can step back. The error of a download that breaks off says so, and after how
+  many bytes.
 - A download refuses a destination that is a symbolic link or special file, and leaves
   that entry alone. GUI folder downloads show each refused entry as a failed transfer.
   In merge mode, an existing local file is downloaded again when its size differs from
@@ -779,8 +857,7 @@ disk-full.
   the S3 and Azure download paths now share one implementation. Legacy-format S3
   downloads no longer hold the whole file in memory.
 - A failed concurrent download no longer leaves a full-size file with holes at the
-  destination; it writes to a `.partial` name and renames on completion. A successful
-  download no longer deletes an unrelated `<name>.encrypted` file beside it.
+  destination.
 - Folder downloads and compat-mode downloads skip an existing local file only when its
   size matches the remote file, and `folders download-dir --overwrite` into an existing
   folder replaces files of the same size too.
@@ -808,30 +885,37 @@ disk-full.
   dropped when the source file changes, when the record is older than seven days, or when
   the retry completes. Abandoning a resume deletes only the encrypted copy Interlink made
   for that source file.
+- Rerunning an interrupted folder upload resumes it. Folder uploads, in the CLI and the
+  app, and file patterns given to an upload or submit command leave out
+  `<file>.upload.resume`, `<file>.upload.resume.tmp` (the record while it is being
+  written) and `<file>.upload.lock` when `<file>` is beside them, and name each one they
+  skip. A pattern whose only matches are such files is refused. One named explicitly is
+  uploaded.
 - Pre-encrypted uploads resume from their encrypted copy when the source file is
   unchanged, whatever order the parts completed in, and a resume uses the part size it
   was interrupted with.
 - An upload from a directory that cannot hold the lock and resume files (read-only or
-  full) runs without them instead of failing; such an upload cannot be resumed.
-  Cancelling a transfer waits up to a minute for the abort to reach the backend.
-- Two transfers of one file can no longer run against the same upload: the upload lock
-  is exclusive across processes, a live owner is never displaced (Windows previously
-  treated every other process as gone), and a second transfer of the file within one
-  process is refused. A lock left by a crashed transfer on this same machine is reclaimed
+  full) runs without them instead of failing; such an upload cannot be resumed, which only
+  the diagnostic output (`--verbose`) says. Cancelling a transfer waits up to a minute for
+  the abort to reach the backend.
+- Two uploads of one file can no longer write to the same stored object: the upload lock
+  is exclusive across processes, and a live owner is never displaced (Windows previously
+  treated every other process as gone). The upload that holds the lock keeps the resume
+  record. A second upload of the file, from this process or another, runs as a separate
+  upload without resume, leaves the first one's files alone, and prints a notice that
+  names the lock file. A lock left by a crashed transfer on this same machine is reclaimed
   on the next upload attempt once Interlink can prove its owner has exited. A lock it
-  cannot judge — written on another machine or by an earlier release, or whose owner this
-  user is not allowed to inspect (another login on Windows) — is never cleared
-  automatically. A refusal names the source file and, when another process holds the
-  lock, the lock file; for a lock Interlink cannot judge it also names the process, host,
-  user and time it records, and says to delete the lock file if that upload is not
-  running. Locks left by v4.9.8, and on macOS
-  locks left across a reboot, need the manual step in
-  [Before you upgrade](#before-you-upgrade). Two Windows machines or Linux virtual machines cloned from one image
-  with the same machine ID count as one machine for this purpose and do not protect a
-  shared source file against each other, as before.
+  cannot judge — written on another machine or by an earlier release, one it cannot read,
+  or one whose owner this user is not allowed to inspect (another login on Windows) — is
+  never cleared automatically: that file uploads without resume until you delete the lock
+  the notice names. Compat mode and PUR batches print the notice on standard error, and
+  the app records it in the Activity tab, at the DEBUG level. Locks left by v4.9.8, and on
+  macOS locks left across a reboot, need the manual step in
+  [Before you upgrade](#before-you-upgrade). Two Windows machines or Linux virtual
+  machines cloned from one image with the same machine ID count as one machine for this
+  purpose and do not protect a shared source file against each other, as before.
 - A file replaced in storage while it is being downloaded aborts the download on every
-  download path, instead of splicing parts of two objects into one file. A proxy that
-  removes the storage service's ETag headers therefore makes downloads fail.
+  download path, instead of splicing parts of two objects into one file.
 - Cancelling a download is reported as a cancellation, never as a completed file. A
   download that did not receive every part fails and keeps its resume state, and a
   resume record that claims more bytes than the partial file holds is discarded.
@@ -844,6 +928,8 @@ disk-full.
   the advice to check access to the job. When a file had already failed or been
   refused, the line is `upload cancelled after an earlier failure:` or
   `download cancelled after an earlier failure:`, followed by that failure.
+- When one file of a CLI download fails, the threads it was using go back to the rest of
+  the batch.
 - Concurrent downloads bound how far they fetch ahead of a slow part, so a stalled part
   no longer holds the rest of the file in memory.
 - Rejected storage credentials are refreshed once for the whole transfer instead of
@@ -892,8 +978,9 @@ macOS and Linux, so it can reach your mapped network drives and needs no adminis
 rights. Contributed by @bdobrzelecki-rescale ([PR #64](https://github.com/rescale-labs/Rescale_Interlink/pull/64)).
 
 - **It starts with the tray.** The MSI sets the tray to start when you sign in, and the
-  tray starts auto-download if it is enabled, waiting up to a minute for a download
-  folder on a mapped drive. The app starts the tray when you open it. You can also use
+  tray starts auto-download if it is enabled, waiting up to a minute for a download folder
+  on a mapped drive. The app starts the tray when you open it, unless a tray is already
+  running on the computer, in another user's session for example. You can also use
   **Start Auto-Download** and **Stop Auto-Download** in the Setup tab, under
   **Auto-Download Control**. The tray can start, pause and resume auto-download and
   trigger a scan; stopping it is done in the Setup tab.
@@ -957,11 +1044,45 @@ The **Cores** control now steps through the core counts the selected coretype ac
   the run then refuses it with a message.
 - In a folder download, a file-conflict prompt that is waiting for your answer stays open
   after another file's failure has stopped the download; answer it to finish.
+- The single-request download for a network that changes the Range header covers only
+  legacy-format files. A file uploaded with the default (streaming) upload is always
+  fetched from S3 in ranges and cannot be downloaded over such a network: ask your network
+  team to let the Range header through unchanged, or use another network.
+- That single request is not made while a resume record from an earlier attempt,
+  `<file>.encrypted.download.resume`, lists finished parts or cannot be read. If the
+  download still ends with S3's refusal of the range header, delete that file and run the
+  download again.
+- After a download that S3 refused, the CLI can print `Resume state saved for <name>. To
+  resume this download, run the same command again.` The rerun is refused too until the
+  cause the error names is gone.
+- In the app, in auto-download, in `folders download-dir` and in compat mode, on macOS and
+  Windows, two files of one download whose names differ only in upper and lower case are
+  written to the same local file. Use `jobs download` or `files download`, which keep them
+  apart.
+- A file with a name only Windows refuses downloads on macOS and Linux, so with
+  auto-download on several computers, such a job completes on one of those and fails on a
+  Windows computer.
+- A `config.csv` that v4.9.8 or earlier saved after a region change can hold two platform
+  addresses, and it loads the earlier region once more. Choose the region again and save.
+- On Windows, saving settings can fail while another program, such as Excel, has
+  `config.csv` open. The earlier settings stay; close the other program and save again.
+- Auto-download that the app, the tray or `daemon run --background` starts cannot ask for
+  a proxy password, and none is saved, so it does not start behind a `basic` proxy with a
+  user name. Run `rescale-int daemon run` in a terminal, which asks for the password, or
+  use a proxy that needs none.
+- Saving a job template as an SGE script leaves out the variable in its
+  **License Settings**. Save it as JSON or CSV to keep it.
+- `pur run` and `pur resume` create the `--folder` folder before they check the state
+  file, so a run that is then refused can leave an empty folder.
+- On a Linux computer several people use, if the app does not start, its message names a
+  link that has to be removed.
 
 ### Documentation (#33)
 
-README, ARCHITECTURE, the CLI guide, TESTING, FEATURE_SUMMARY and SECURITY were audited
-claim by claim against the code and corrected where they had drifted.
+README covers installing and starting Interlink, the CLI guide the commands, their flags and
+the configuration keys, FEATURE_SUMMARY the features with their source files, and
+ARCHITECTURE the design. SECURITY covers FIPS, credentials, proxies and logs, and TESTING
+and CONTRIBUTING cover testing and building.
 
 ---
 
