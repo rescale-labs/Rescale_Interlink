@@ -452,8 +452,8 @@ transfers some files and fails others exits non-zero, so scripts and CI see the
 failure:
 
 - `files upload`, `files download`, and `jobs download` fail when any file in the batch
-  failed, including a file whose name the platform supplied was refused as unsafe,
-  and when you cancel them. Files you chose to skip are reported separately and are
+  failed, including a file whose name was refused (see
+  [jobs download](#jobs-download)), and when you cancel them. Files you chose to skip are reported separately and are
   not failures. A cancel ends with `Error: upload cancelled: N file(s) not started:
   context canceled` (or `download cancelled`), without the count when every file had
   started; when a file had already failed or been refused, the error is `upload
@@ -1025,7 +1025,8 @@ rescale-int files download <file-id> [file-id...] [flags]
   time, at whatever part size the upload recorded in the object's metadata —
   usually one of the 16MiB–64MiB bands below, but larger for a file big enough
   that the backend's part ceiling forced bigger parts. A legacy object over 100MB
-  is fetched in 32MB chunks over HTTP Range instead
+  is fetched in 32MB chunks over HTTP Range instead, and a smaller one with a single
+  request
 - Progress bars during the download itself. In the current format decryption is
   inline, so the same bar covers it; the legacy path's separate decryption step
   has no progress indication of its own (see the note below)
@@ -1081,13 +1082,15 @@ such metadata at all.
   Granularity is the 32MB chunk, not the exact byte: a chunk interrupted halfway
   is fetched again in full. A stored record is discarded, along with the partial
   file, when it no longer describes this download: a different chunk size or
-  total size, or an object whose ETag has changed.
+  total size, or an object whose ETag has changed. A legacy file of 100MB or less
+  comes in one request: when the connection drops while it is arriving, the request
+  is sent again and the file is written again from its first byte, so the progress
+  shown for it can step back.
 - **Files in the current CBC-streaming format** — anything a default streaming
   upload produced; `--pre-encrypt` writes the legacy format instead — restart
-  from zero. This path keeps no resume state, and a failed attempt deletes its
-  partial output rather than leaving it to be mistaken for a finished file:
-  AES-CBC decryption is chained from the start of the stream, so a partial
-  plaintext cannot be extended safely.
+  from zero. This path keeps no resume state, so there is nothing to continue from,
+  and a failed attempt deletes its partial output rather than leaving it to be
+  mistaken for a finished file.
 
 Either way decryption starts from the beginning. In the current format it happens
 inline as parts arrive. The legacy path is the one with a visible pause: it writes
@@ -1113,6 +1116,29 @@ directory, downloading as '<name>.file'`. Redirection is not an exemption from
 conflict handling, though — the alternate destination is then checked like any
 other, so an existing `<name>.file` prompts, or is skipped or overwritten
 according to the flags.
+
+**When something on the network changes the Range header.** A request for part of a file
+carries a `Range` header, which the request's signature covers, so S3 refuses a request
+whose `Range` header a proxy or security software removed or rewrote on the way. When
+S3's answer shows that this header is the only thing that changed, a legacy file over
+100MB is fetched once more as a single request without a range, with a notice:
+
+```
+S3 refused the ranged request because the range header was changed on the way; downloading results.dat in one request instead (ask your network team to let the Range header through unchanged)
+```
+
+That download keeps no resume record. It is given up after ten minutes in which no data
+arrives (`no data arrived for 10m0s`), and in any case after ten minutes for each 32MB of
+the file. If it fails too, the partial file is removed and the error is S3's refusal of
+the ranges, to which `files download` and `jobs download` add a line starting `Changed on
+the way:` that says what S3 received.
+
+The single request is not used, and the download ends with that refusal, for:
+
+- a file in the current CBC-streaming format, which is always fetched in ranges;
+- a file whose resume record holds finished chunks or, in a download with one thread,
+  cannot be read;
+- a request in which anything else changed as well.
 
 `--overwrite`, `--skip` and `--resume` are mutually exclusive here too: passing
 more than one fails with `only one of --overwrite, --skip, or --resume can be
@@ -1405,7 +1431,7 @@ rescale-int folders download-dir <folder-id> [flags]
 
 `--overwrite` replaces an existing file even when its size already matches. A
 file conflict that cannot be resolved counts as a failed file and prints its
-cause, and a name from the platform that is not safe on this computer is refused
+cause, and a name from the platform that this computer cannot use is refused
 for that file, or for that folder and everything in it (see
 [jobs download](#jobs-download)). Without `--continue-on-error`
 the first failure stops the download, and Abort at a prompt always does. Once the
@@ -1651,14 +1677,20 @@ which does prompt in the same situation.
 
 **Names from the platform are checked.** A job's outputs are laid out under
 `--outdir` by each file's path within the job. A file whose name or path component
-is empty or only dots, is a reserved Windows device name, or contains a colon, a
-character Windows forbids or a control character, or ends in a dot or space, is
-refused with its quoted name and the reason; the rest of the batch downloads and
-the command exits `1`. A download also refuses to write through a symbolic link
-or special file at its destination. Two files that land on one destination are
-told apart by inserting the file ID before the extension — `results.dat` becomes
-`results_AbCdEf.dat` — and the command reports `⚠️  Found N files with duplicate
-names. File IDs will be appended to ensure unique downloads.`
+is empty or only dots, or contains a control character or a backslash, is refused with
+its quoted name and the reason; the rest of the batch downloads and the command exits
+`1`. On Windows the same goes for a name Windows cannot hold: one with a colon or any of
+`< > " | ? *`, one that ends in a dot or a space, and a reserved device name such as
+`CON` or `aux.dat`. On macOS and Linux those files download under their own names, as
+WRF's `wrfout_d01_2026-12-12_00:00:00` does. A download also refuses to write through a
+symbolic link or special file at its destination.
+
+Two files that land on one destination are told apart by inserting the file ID before
+the extension — `results.dat` becomes `results_AbCdEf.dat` — and the command reports
+`⚠️  Found N files with duplicate names. File IDs will be appended to ensure unique
+downloads.` On macOS and Windows, names that differ only in letter case, such as
+`Results.dat` and `results.dat`, count as one destination, and each file keeps its own
+spelling. `files download` checks names and tells files apart the same way.
 
 **Examples:**
 ```bash
@@ -2251,8 +2283,8 @@ seventh another client's claim:
    failed attempts it stops and holds the job until `daemon retry` releases it.
    `daemon list --failed` shows each job's next attempt. A download cut short
    because the daemon was stopping does not count as an attempt. An attempt fails
-   when any file the job lists cannot be downloaded, including a file whose name is
-   not safe on this computer (`1 of 2 files could not be downloaded: …`).
+   when any file the job lists cannot be downloaded, including a file whose name this
+   computer cannot use (`1 of 2 files could not be downloaded: …`).
 7. Another client is downloading it: the job carries another client's
    `autodownload:started:<client>:<time>` tag that still holds it. The daemon logs
    which tag holds the job and until when, and `daemon status` counts such jobs.
@@ -4042,9 +4074,15 @@ multiplied by 1.5x in the 1–5GB band, 1.75x in 5–10GB and 2x above 10GB. The
 result is then capped three ways — by this file's share of the pool, by a hard
 ceiling of 16 threads per file, and by the machine's CPU core count — which is
 what brings the last two rows down to 16 on a machine with enough cores, and
-lower on one without them. So a file under 500MB transfers on one thread whatever
+lower on one without them. So a file under 500MB is given one thread whatever
 you pass — *per file*. The pool still matters for a batch of them, because it
 also caps how many run at once: see the note under adaptive concurrency below.
+
+One thread is not one connection. In the current CBC-streaming format a file given one
+thread moves up to four parts at a time, in an upload and in a download; a file given
+more moves as many as it has threads. `--max-threads 1` therefore does not hold such a
+file to one connection. A legacy download or a `--pre-encrypt` upload with one thread
+moves one part at a time.
 
 The pool share is the thread pool (`--max-threads`, or the auto-detected size when
 it is unset) divided by the number of transfers running **concurrently** — which
