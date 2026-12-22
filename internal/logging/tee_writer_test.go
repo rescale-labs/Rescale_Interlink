@@ -78,6 +78,7 @@ func TestClassifyLine(t *testing.T) {
 	}{
 		{name: "BATCH", line: "[BATCH] scaling workers 5 -> 8", wantLevel: events.DebugLevel, wantStage: "BATCH"},
 		{name: "CRED", line: "[CRED] credential refresh failed", wantLevel: events.WarnLevel, wantStage: "CRED"},
+		{name: "UPLOAD", line: "[UPLOAD] Uploading deck.dat without resume, because its upload lock could not be taken", wantLevel: events.WarnLevel, wantStage: "UPLOAD"},
 		{name: "SLOT", line: "[SLOT] DOWNLOAD file.txt: waiting", wantLevel: events.DebugLevel, wantStage: "SLOT"},
 		{name: "TIMING", line: "[TIMING] credential pre-warm complete", wantLevel: events.DebugLevel, wantStage: "TIMING"},
 		{name: "RATELIMIT", line: "[RATELIMIT] token bucket refill", wantLevel: events.DebugLevel, wantStage: "RATELIMIT"},

@@ -470,13 +470,14 @@ func acquireSourceLock(params UploadParams) *state.UploadLock {
 		name, err, name, lockPath)
 	// A caller that discards the upload's output, as a PUR batch does, still
 	// gets the notice in its log, or, where the log is discarded too, as a
-	// command does unless asked for it, on standard error.
+	// command does unless asked for it, on standard error. The tag is what
+	// makes the app show the line as a warning.
 	if w := params.OutputWriter; w != nil && w != io.Discard {
 		fmt.Fprint(w, notice)
 	} else if log.Writer() == io.Discard {
 		fmt.Fprint(progress.SinkWriter(os.Stderr), notice)
 	} else {
-		log.Print(notice)
+		log.Print("[UPLOAD] " + notice)
 	}
 	return nil
 }

@@ -26,9 +26,10 @@ var knownPrefixes = map[string]prefixInfo{
 	"SLOT":      {events.DebugLevel, "SLOT", true},
 	"DEBUG":     {events.DebugLevel, "DEBUG", true},
 	"CRED":      {events.WarnLevel, "CRED", false},
-	"RATELIMIT": {events.DebugLevel, "RATELIMIT", true},  // DEBUG + throttled (floods during transfers)
+	"UPLOAD":    {events.WarnLevel, "UPLOAD", false},    // an upload that runs without resume
+	"RATELIMIT": {events.DebugLevel, "RATELIMIT", true}, // DEBUG + throttled (floods during transfers)
 	"FIPS":      {events.InfoLevel, "FIPS", false},
-	"TIMING":    {events.DebugLevel, "TIMING", true},    // DEBUG + throttled (floods during transfers)
+	"TIMING":    {events.DebugLevel, "TIMING", true}, // DEBUG + throttled (floods during transfers)
 }
 
 // TeeWriter intercepts log.Printf output and routes it to both

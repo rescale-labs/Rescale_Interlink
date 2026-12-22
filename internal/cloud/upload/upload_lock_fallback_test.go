@@ -134,6 +134,9 @@ func TestLockNoticeReachesTheLogWhenOutputIsDiscarded(t *testing.T) {
 				t.Fatalf("the upload failed: %v", err)
 			}
 			shown, _ := os.ReadFile(stderr.Name())
+			if tt.keepLog && !strings.Contains(logged.String(), "[UPLOAD] Uploading") {
+				t.Errorf("the log holds %q, want the line tagged [UPLOAD]", logged.String())
+			}
 			where, got, other := "log", logged.String(), string(shown)
 			if !tt.keepLog {
 				where, got, other = "standard error", string(shown), logged.String()
