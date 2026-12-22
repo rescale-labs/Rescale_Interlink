@@ -308,6 +308,19 @@ Example:
 	return cmd
 }
 
+// noArguments refuses a command line that carries an argument the command
+// does not read, with advice on how to give what it was meant for. A flag
+// takes one value, so a second name after a space is such an argument: the
+// shell makes several of an unquoted pattern.
+func noArguments(advice string) cobra.PositionalArgs {
+	return func(_ *cobra.Command, args []string) error {
+		if len(args) == 0 {
+			return nil
+		}
+		return reporting.UsageError(fmt.Errorf("unexpected argument %q: the command reads only flags; %s", args[0], advice))
+	}
+}
+
 // newJobsSubmitCmd creates the 'jobs submit' command.
 func newJobsSubmitCmd() *cobra.Command {
 	var jobFile string
@@ -365,19 +378,20 @@ Examples:
   rescale-int jobs submit --script run.sh  # same as above
 
   # Upload files and submit
-  rescale-int jobs submit --script run.sh --files input.dat config.txt
+  rescale-int jobs submit --script run.sh --files input.dat,config.txt
 
   # Create job with files (don't submit yet)
-  rescale-int jobs submit --script run.sh --files *.dat --create
+  rescale-int jobs submit --script run.sh --files "*.dat" --create
 
   # Submit existing job by ID
   rescale-int jobs submit --job-id XxYyZz --submit
 
   # End-to-end with monitoring
-  rescale-int jobs submit --script run.sh --files *.dat --end-to-end
+  rescale-int jobs submit --script run.sh --files "*.dat" --end-to-end
 
   # End-to-end with auto-download
-  rescale-int jobs submit --script run.sh --files *.dat --end-to-end --download`,
+  rescale-int jobs submit --script run.sh --files "*.dat" --end-to-end --download`,
+		Args: noArguments("to give several files, use --files a.dat,b.dat or repeat --files, and quote a pattern (--files \"*.dat\")"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			logger := GetLogger()
 

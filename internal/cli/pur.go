@@ -71,7 +71,7 @@ This command scans for directories matching the pattern and creates a jobs CSV
 file with one job per directory, using the template CSV as a base.
 
 Use --part-dirs for multi-part mode to scan multiple project directories
-(e.g., DOE_1 DOE_2 DOE_3). Job names will include a project suffix for uniqueness.
+(e.g., DOE_1,DOE_2,DOE_3). Job names will include a project suffix for uniqueness.
 
 Use --iterate-command-patterns to automatically vary numeric patterns in the
 template command across jobs (e.g., data_1.txt becomes data_2.txt for Run_2).
@@ -83,7 +83,8 @@ Examples:
   rescale-int pur make-dirs-csv --template template.csv --output jobs.csv --pattern "Run_*" --iterate-command-patterns
   rescale-int pur make-dirs-csv --template template.csv --pattern "Run_*" --command-pattern-test
   rescale-int pur make-dirs-csv --template template.csv --output jobs.csv --pattern "Run_*" \
-    --part-dirs /data/DOE_1 /data/DOE_2 /data/DOE_3 --validation-pattern "*.avg.fnc"`,
+    --part-dirs /data/DOE_1,/data/DOE_2,/data/DOE_3 --validation-pattern "*.avg.fnc"`,
+		Args: noArguments("to give several directories, use --part-dirs a,b or repeat --part-dirs, and quote a pattern (--pattern \"Run_*\")"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			logger := GetLogger()
 
@@ -238,7 +239,7 @@ Examples:
 	cmd.Flags().StringVar(&runSubpath, "run-subpath", "", "Subdirectory path to navigate before finding runs")
 	cmd.Flags().StringVar(&validationPattern, "validation-pattern", "", "File pattern to validate directories")
 	cmd.Flags().IntVar(&startIndex, "start-index", 1, "Starting index for job numbering")
-	cmd.Flags().StringSliceVar(&partDirs, "part-dirs", nil, "Project directories for multi-part mode (e.g., DOE_1 DOE_2 DOE_3)")
+	cmd.Flags().StringSliceVar(&partDirs, "part-dirs", nil, "Project directories for multi-part mode (e.g., DOE_1,DOE_2,DOE_3)")
 
 	cmd.MarkFlagRequired("template")
 	cmd.MarkFlagRequired("pattern")
