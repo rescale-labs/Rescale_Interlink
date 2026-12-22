@@ -281,11 +281,11 @@ Additional configuration options for specialized use cases:
 | `exclude_pattern` | Patterns to exclude from tarballs (semicolon-separated, e.g., `*.log;*.tmp`) | (none) |
 | `include_pattern` | Include-only patterns. Setting both this and `exclude_pattern` makes the file fail to load, rather than one silently taking precedence | (none) |
 | `flatten_tar` | Remove subdirectory structure in tarballs (`true`/`false`) | false |
-| `run_subpath` | Scan prefix: subpath to navigate into before scanning for run directories (e.g., `Simcodes/Powerflow`) | (none) |
-| `validation_pattern` | Pattern to validate runs (e.g., `*.avg.fnc`), opt-in | (none) |
+| `run_subpath` | Scan prefix of the GUI's PUR tab: subpath to navigate into before scanning for run directories (e.g., `Simcodes/Powerflow`). `pur make-dirs-csv` does not read it; give it `--run-subpath` | (none) |
+| `validation_pattern` | The PUR tab's pattern to validate runs (e.g., `*.avg.fnc`), opt-in. `pur make-dirs-csv` takes `--validation-pattern` instead | (none) |
 | `tar_compression` | Compression type: `none` or `gzip`. Only the exact value `none` disables compression; anything else (including the legacy `gz`) produces a gzip archive. The GUI displays legacy `gz` as `gzip`, and saving from the GUI writes that normalized `gzip` back to `config.csv`; editing the file by hand leaves whatever you typed. `--tar-compression` is not validated, so a typo silently means gzip | none |
 | `max_retries` | How many *attempts* a PUR upload worker makes at a whole archive, not how many retries it adds: the default of `1` means one attempt and no retry, and a value below 1 is treated as 1. A second attempt is made only when the first failure looks like a proxy or connection timeout — its text contains `timeout`, `SocketTimeoutException`, `connection reset` or `EOF`. Separate from the storage and API retry layers described under [Output, Retries, and Rate Limits](#output-retries-and-rate-limits), which run inside each attempt | 1 |
-| `proxy_warmup` | Send a warm-up request through the proxy when a client is created, and fail if it does not succeed (`true`/`false`). In `basic` mode a warm-up before credential calls runs whatever this says, and a failure there is only logged | false |
+| `proxy_warmup` | Send a warm-up request through the proxy when a client is created, and fail if it does not succeed (`true`/`false`). In `basic` and `ntlm` mode only when a proxy user and password are set. In `basic` mode a warm-up before credential calls runs whatever this says, and a failure there is only logged | false |
 | `tenant_url` | Legacy alias for `api_base_url`. A save writes the same address to both. When a file gives the two different addresses, the one on the later line is used; in a saved file that is `tenant_url`, so when you change the platform by hand, change both lines | (none) |
 | `org_code` | Organization code used for org-scoped project assignment | (none) |
 | `detailed_logging` | GUI toggle for timing and metrics diagnostics. The CLI reads the key but does not act on it — pass `--timing` (or set `RESCALE_TIMING=1`) for the same output from a CLI run | false |
@@ -465,10 +465,10 @@ failure:
 
 - `files upload`, `files download`, and `jobs download` fail when any file in the batch
   failed, including a file whose name was refused (see
-  [jobs download](#jobs-download)), and when you cancel them. Files you chose to skip are reported separately and are
-  not failures. A cancel ends with `Error: upload cancelled: N file(s) not started:
-  context canceled` (or `download cancelled`), without the count when every file had
-  started; when a file had already failed or been refused, the error is `upload
+  [jobs download](#jobs-download)), and when you cancel them. Files you chose to skip
+  are reported separately and are not failures. A cancel ends with `Error: upload
+  cancelled: N file(s) not started: context canceled` (or `download cancelled`), without
+  the count when every file had started; when a file had already failed or been refused, the error is `upload
   cancelled after an earlier failure:` (or `download cancelled …`) followed by that
   failure.
 - `folders upload-dir` fails when any file, directory walk, or folder creation failed.
@@ -490,9 +490,10 @@ failure:
   either command with Ctrl+C ends it as a cancellation and exits `1`, with no
   diagnostic report written.
 - `jobs submit --end-to-end` exits `0` once the job is created and submitted. A
-  job that then ends as `Failed`, or monitoring that stops early, is reported on
-  stderr but does not change the exit code — the job is still on the platform.
-  Check the outcome with `jobs get` or `jobs watch -j`.
+  job that then ends as `Failed`, or monitoring that stops early, is printed
+  but does not change the exit code — the job is still on the platform.
+  Check the outcome with `jobs get` or `jobs watch -j`. With `--download`, a completed
+  job whose results do not download exits `1`.
 - `daemon run --once` exits `1` with the scan's error when its scan failed: the jobs
   or the workspace folders could not be listed, including a listing that the scan's
   time budget cut short. It also exits `1` when it cannot write its state file. It
@@ -750,8 +751,8 @@ rescale-int files upload <file> [file...] [flags]
   size. (`--pre-encrypt` is the exception: an encrypted file under 100MiB goes up
   in a single request.) Part size starts from the file size — 16MiB below
   100MiB, 32MiB from 100MiB to 1GiB, 48MiB from 1GiB to 5GiB, and 64MiB above
-  that — and is then adjusted in both directions: a machine short of memory gets
-  smaller parts, down to a floor of 16MiB, and a file large enough that 64MiB
+  that — and is then adjusted in both directions: a Windows machine short of free
+  memory gets smaller parts, down to a floor of 16MiB, and a file large enough that 64MiB
   parts would exceed the backend's part ceiling — 10,000 parts on S3, 50,000
   blocks on Azure — gets proportionally larger ones. The part-count floor wins
   over the memory limit, because a part size that fits memory but not the part
@@ -1094,7 +1095,8 @@ such metadata at all.
   Granularity is the 32MB chunk, not the exact byte: a chunk interrupted halfway
   is fetched again in full. A stored record is discarded, along with the partial
   file, when it no longer describes this download: a different chunk size or
-  total size, or an object whose ETag has changed. A legacy file of 100MB or less
+  total size, an object whose ETag has changed, or a record more than seven days
+  old. A legacy file of 100MB or less
   comes in one request: when the connection drops while it is arriving, the request
   is sent again and the file is written again from its first byte, so the progress
   shown for it can step back.
@@ -1312,11 +1314,11 @@ rescale-int folders list [--folder-id ID]
 ```
 
 **Flags:**
-- `--folder-id string` - Folder ID (omit for root folders)
+- `--folder-id string` - Folder ID (default: My Library)
 
 **Examples:**
 ```bash
-# List root folders
+# List My Library
 rescale-int folders list
 
 # List folder contents
@@ -1337,17 +1339,17 @@ rescale-int folders upload-dir <directory> [flags]
 - `--include-hidden` - Include hidden files (starting with .)
 - `--tags string` - Comma-separated tags to apply to each uploaded file (e.g. `"simulation,cfd,v2"`)
 - `--sequential` - Use sequential mode (create all folders, then upload all files)
-- `--continue-on-error` - Continue uploading on errors without prompting
+- `--continue-on-error` - Continue uploading on errors without prompting. Only `--sequential` asks: the default mode records each file that fails and goes on
 - `-S, --skip-folder-conflicts` - Skip folders that already exist on Rescale
 - `-m, --merge-folder-conflicts` - Merge into existing folders (skip existing files)
-- `--check-conflicts` - Check for existing files before upload (slower but shows conflicts upfront)
+- `--check-conflicts` - Check for existing files before upload (slower but shows conflicts upfront). It matters with `--sequential`, which otherwise finds a conflict only when the platform refuses the uploaded file; the default mode always checks first
 - `--skip-existing` - Hidden, deprecated alias for `--merge-folder-conflicts`. Still parses, and prints no deprecation warning of its own; it participates in the exclusivity check below, whose error names all three
 
 **Conflict Handling Modes:**
 - **Skip** (`-S`): Skip subfolders that already exist on Rescale. The root folder cannot be skipped — if it already exists, the upload is cancelled with an error
 - **Merge** (`-m`): Use existing folders and skip files that already exist
 - **Interactive mode (no flags)**: Prompts for conflict handling mode when a folder exists
-- **Non-interactive**: With no terminal to prompt on, the command fails and names `--skip-folder-conflicts` / `--merge-folder-conflicts`
+- **Non-interactive**: With no terminal to prompt on, an upload into a folder that already exists fails and names `--skip-folder-conflicts` / `--merge-folder-conflicts`; one that creates its folder needs neither
 
 Only one of `--skip-folder-conflicts`, `--merge-folder-conflicts` and
 `--skip-existing` may be given; passing two fails with an error naming all three.
@@ -1411,6 +1413,9 @@ Download entire folder recursively from Rescale
 ```bash
 rescale-int folders download-dir <folder-id> [flags]
 ```
+
+The folder's contents go into a folder named after its ID under `--outdir`:
+`folders download-dir abc123 -o ./downloads` fills `./downloads/abc123`.
 
 **Features:**
 - Recursive folder structure download
@@ -1809,12 +1814,12 @@ rescale-int jobs submit --job-id <id>
 - `-f, --job-file string` - Path to job specification JSON file
 - `-s, --script string` - Path to SGE-style script with `#RESCALE_*` metadata
 - `-j, --job-id string` - Existing job ID to submit (use with `--submit` only)
-- `--files strings` - Input files to upload (comma-separated, supports glob patterns as [`files upload`](#files-upload) does). They are attached after the input files the job file (`inputFiles`) or the script (`#RESCALE_EXISTING_FILES`) already names
+- `--files strings` - Input files to upload (comma-separated, supports glob patterns as [`files upload`](#files-upload) does). Quote a pattern, `--files "*.dat"`: a second name after a space, as the shell makes of an unquoted one, is not part of the flag and is dropped without an error. They are attached after the input files the job file (`inputFiles`) or the script (`#RESCALE_EXISTING_FILES`) already names
 - `--create` - Create job only (don't submit)
 - `--submit` - Create and submit job (default behavior)
 - `-E, --end-to-end` - Full workflow: upload, create, submit, then monitor until the job finishes. Results are downloaded only if `--download` is also given
-- `--download` - Auto-download results after job completes (requires `--end-to-end`)
-- `--no-tar` - Registered, but has no effect on this command at this release: `--files` are uploaded individually and no archive is created either way
+- `--download` - Auto-download results after job completes, into `job_<id>_results/` in the current directory (requires `--end-to-end`)
+- `--no-tar` - Accepted, and has no effect: `--files` are uploaded individually and no archive is created either way
 - `-m, --max-concurrent int` - Maximum concurrent file uploads, 1-20 (default 5)
 - `--automation strings` - Automation ID(s) to attach (comma-separated or repeated)
 
@@ -2017,9 +2022,9 @@ work. A second launch refuses with `daemon is already running (PID N). If PID N 
 rescale-int process, delete <PID file>` (on Windows, `cannot start daemon: Auto-download
 is already running (PID N).`, followed by how to end a daemon an earlier version started
 and the same advice about the PID file), changes nothing and writes no error report.
-Because every mode writes the PID file, `daemon status` sees a foreground daemon too. The file is removed when the daemon
-exits on its own, and a PID file whose process is not a running `daemon run` is
-ignored, so a file left by a forced stop no longer blocks a start once its process ID
+Because every mode writes the PID file, `daemon status` sees a foreground daemon too.
+The file is removed when the daemon exits on its own, and a PID file whose process is not a running `daemon run` is
+ignored, so a file left by a forced stop does not block a start once its process ID
 names another program: `daemon status` and `daemon stop` then print `No running daemon
 detected.` A daemon started from a renamed copy of `rescale-int`, through a link, or
 with options between `daemon` and `run` holds the file like any other. Where how the
@@ -2076,8 +2081,8 @@ it is not answering.`, and exits `1` with `daemon (PID N) was not stopped. Use
 rescale-int process, delete <PID file>`, and writes no error report. On Windows the error
 names `daemon stop --force` and ending the `rescale-int` process in Task Manager, which
 also ends a daemon an earlier version of Interlink started, and gives the same advice
-about the PID file. While a service from an earlier version is running, `daemon stop` and `daemon
-status` print `A Windows service from an earlier version is running; restart Windows, or
+about the PID file. While a service from an earlier version is running, `daemon stop`
+and `daemon status` print `A Windows service from an earlier version is running; restart Windows, or
 run 'rescale-int service uninstall' as administrator.`, and `daemon stop` still stops
 your own daemon.
 
@@ -2189,7 +2194,7 @@ rescale-int daemon config set <key> <value>
 - `flatten_folder_structure` - Download workspace-folder jobs into the download folder instead of mirroring the folder tree (true/false, default false)
 - `name_prefix` - Job name prefix filter
 - `name_contains` - Job name contains filter
-- `exclude` - Comma-separated exclude patterns
+- `exclude` - Comma-separated prefixes: a job whose name starts with one of them is left out. All three name filters ignore letter case
 - `auto_download_tag` - Job tag that opts a job into auto-download
 - `notifications_enabled` - Enable notifications (true/false)
 - `show_download_complete` - Notify on successful download (true/false)
@@ -2505,10 +2510,11 @@ regardless of age. With the default `lookback_days` of 7, `daemon list` therefor
 reaches back 37 days, not forever.
 
 **A state file that will not parse is set aside, not reported.** If the JSON is
-malformed, it is renamed to `<state-file>.corrupt.<unix-timestamp>` on a
-best-effort basis and the daemon carries on with empty state — no error, no
-warning at the command line. So an unexplained empty `daemon list` is worth
-checking against the state directory for a `.corrupt.*` file.
+malformed, `daemon run` renames it to `<state-file>.corrupt.<unix-timestamp>` on a
+best-effort basis and carries on with empty state, and `daemon list` and `daemon
+status` read it as empty — no error, no warning at the command line. So an
+unexplained empty `daemon list` is worth checking against the state directory for a
+`.corrupt.*` file.
 
 #### daemon retry
 
@@ -2556,8 +2562,8 @@ by the tray app or the Interlink app (see [Auto-Start on Login](#auto-start-on-l
 so it can reach your mapped network drives. A service installed by an earlier version
 removes itself the next time Windows starts it, and uninstalling Interlink also tries to
 remove it. To remove it at once, run this hidden command from an elevated
-(Administrator) prompt; it does nothing when there is no service. The other `service`
-commands have been removed: `service install`, `start`, `stop`, `status` and
+(Administrator) prompt; it does nothing when there is no service. It is the only
+`service` command: `service install`, `start`, `stop`, `status` and
 `install-and-start` exit `1` on every system with `Error: service mode was removed:
 auto-download now runs from the Interlink app or with 'rescale-int daemon run'; only
 'rescale-int service uninstall' remains, which removes a Windows service from an
@@ -2616,7 +2622,7 @@ rescale-int software list [flags]
 **Flags:**
 - `-s, --search string` - Search for software by code, name, or description
 - `-J, --json` - Output as JSON
-- `-V, --versions` - Show available versions for each software
+- `-V, --versions` - Show available versions for each software: the first five, and how many more there are. `--json` lists every version, with or without this flag
 
 **Examples:**
 ```bash
@@ -2626,8 +2632,8 @@ rescale-int software list
 # Search for specific software
 rescale-int software list --search openfoam
 
-# Get JSON output with versions
-rescale-int software list --json --versions
+# Get JSON output, every version included
+rescale-int software list --json
 ```
 
 ### Automations Commands
@@ -2700,7 +2706,7 @@ case-insensitively. (`pur submit-existing --ids` reads no CSV, and
 | `Directory` | Local directory this job's archive is made from. Empty for a job that supplies `LocalInputFiles`, `InputFiles` or `ExtraInputFileIDs` instead. `pur make-dirs-csv` and `pur scan-files` write it as an absolute path, so the CSV works from any folder |
 | `JobName` | Name of the job on Rescale. Keep it unique in the batch: it is the label progress lines and skip messages are reported under, and `pur scan-files` refuses to generate two rows with the same rendered name |
 | `AnalysisCode` | Rescale analysis code, e.g. `openfoam` |
-| `Command` | Command the job runs |
+| `Command` | Command the job runs. Loading the CSV turns each run of spaces or tabs in it into one space |
 | `CoreType` | Rescale core type code, e.g. `emerald` |
 | `CoresPerSlot` | Cores per slot (integer) |
 | `WalltimeHours` | Walltime in hours |
@@ -2772,8 +2778,11 @@ Here the JSON becomes two environment variables on the job, while
 `ansys_hpc`/`8` becomes the job's user-defined license feature.
 
 A CSV written by Interlink carries every column above; one you write by hand needs
-only the required headers. Columns added in later releases are optional, so an
-older CSV still loads.
+only the required headers. The optional columns may be missing, so a CSV an earlier
+version wrote still loads.
+
+A message about loading the CSV that says `row N` counts the header line as row 1. `job
+N`, and the row the state-file check below names, count jobs from 1.
 
 **Row order is part of the state.** Resume state is keyed by the row's 1-based
 position in the CSV. Before any work starts, `pur run`, `pur resume` (`--dry-run`
@@ -2802,12 +2811,12 @@ rescale-int pur make-dirs-csv --template TEMPLATE --output OUTPUT --pattern PATT
 - `-o, --output string` - Output jobs CSV file (required unless `--command-pattern-test`)
 - `-p, --pattern string` - Directory pattern, e.g., 'Run_*' (required)
 - `--overwrite` - Overwrite existing output file
-- `--iterate-command-patterns` - Vary command across runs by iterating numeric patterns
+- `--iterate-command-patterns` - Vary command across runs by iterating numeric patterns: `solve run_1.sh` becomes `solve run_7.sh` for `Run_7`, and the rest of the command stays as written
 - `--command-pattern-test` - Preview pattern detection without generating CSV
-- `--cwd string` - Working directory (default: current directory)
+- `--cwd string` - Directory to look for run directories in (default: the folder part of `--pattern`, or the current directory)
 - `--run-subpath string` - Subdirectory path to navigate before finding runs. Without `--part-dirs`, a missing subpath fails the command; with it, a project that lacks the subpath is skipped
 - `--validation-pattern string` - File pattern to validate directories: a run directory holding no matching file is skipped
-- `--start-index int` - Starting index for job numbering (default: 1)
+- `--start-index int` - Starting index for job numbering (default: 1), for run directories whose name holds no number. `Run_7` is numbered 7 whatever this flag says
 - `--part-dirs strings` - Project directories for multi-part mode. This takes **one** argument: give the directories comma-separated, or repeat the flag. Space-separating them — which the command's own usage example does — supplies only the first; the rest are consumed as positional arguments and dropped without an error, so the run reports `partDirs=1` and generates jobs from that one directory alone
 
 Every `Directory` it writes is absolute, and a run folder that is a symbolic link is
@@ -2859,7 +2868,7 @@ rescale-int pur scan-files --primary <pattern> [flags]
 - `-r, --root string` - Root directory to scan (default: current directory)
 - `--primary string` - Primary file pattern, e.g., `*.inp`, or `**/*.inp` to search subfolders too (required)
 - `--recursive` - Search subfolders too, as `**/` in front of `--primary` does; a pattern holding `**` is unchanged
-- `--secondary stringArray` - Secondary file pattern; repeat for multiple. Each entry may end with `:required` (default) or `:optional`. Wildcard `*` is replaced with the primary file's basename. Unlike `--part-dirs`, this is a repeat-only flag: a comma inside one value is part of the pattern, not a separator
+- `--secondary stringArray` - Secondary file pattern; repeat for multiple. Each entry may end with `:required` (default) or `:optional`. Wildcard `*` is replaced with the primary file's name without its extension. Unlike `--part-dirs`, this is a repeat-only flag: a comma inside one value is part of the pattern, not a separator
 - `-t, --template string` - Template CSV used as the row prototype when generating jobs CSV
 - `-o, --output string` - Output jobs CSV path. A CSV is written only when both `--template` and `--output` are given; `--output` on its own prints the summary and writes nothing
 - `--overwrite` - Overwrite an existing output file
@@ -2916,8 +2925,8 @@ what it cannot resolve in place: a typo like `{{bse}}` would otherwise submit
 every job with a literal `{{bse}}` on its command line. A command with no tokens
 is accepted with a warning — every job then runs the same command, which is
 occasionally intended. A value that would restructure the command (a space, or a
-shell metacharacter such as `$`) skips that file and reports why; the rest of the
-batch is unaffected. The check covers only the tokens the command and job-name
+shell metacharacter such as `$`, `*` or `(`) skips that file and reports why; the rest
+of the batch is unaffected. The check covers only the tokens the command and job-name
 templates actually use, so a space in a folder name matters when `{{dir}}` is
 being substituted and not otherwise.
 
@@ -3129,7 +3138,8 @@ rescale-int pur plan --jobs-csv FILE [--validate-coretype]
 ranges, the `Submit` values, the license-feature pairing, the SSH public key's
 type — and, with
 `--validate-coretype`, each row's core type against the platform. A `Directory`
-that does not exist is a warning, not a failure. It does not build the job
+that does not exist is a warning, not a failure, and so is an empty one, as every case
+of a sweep has. It does not build the job
 requests, resolve `--common-input-files`, resolve a `--folder` target or look at
 the contents of any run directory, so a plan that passes is not a promise that
 every job will create.
@@ -3773,7 +3783,7 @@ rescale-cli list-info -a    # analyses
 ```
 rescale-cli upload -f file1.txt -f file2.txt [-d DIRECTORY_ID] [-e] [-r REPORT]
 ```
-`-r/--report` writes an upload report to a file; `-` writes it to stdout. The report holds the files' encryption keys, so the file is written `0600` through a temporary file, and a link or special file at that path is refused.
+A successful upload prints one line of JSON, with `success`, `startTime` and `endTime`; `-e` adds the files. `-r/--report` writes an upload report to a file; `-` writes it to stdout. The report holds the files' encryption keys, so the file is written `0600` through a temporary file, and a link or special file at that path is refused.
 
 **`download-file`** — Download job output files, or with `--file-id` and `-e` print a file's metadata
 ```
@@ -3781,16 +3791,21 @@ rescale-cli download-file -j JOB_ID -f FILENAME [-o OUTPUT]
 rescale-cli download-file --file-id FILE_ID [-o OUTPUT] [-e]
 rescale-cli download-file -j JOB_ID -r RUN_ID [-f FILENAME] [-o OUTPUT]
 ```
+`-e` takes `--file-id`, not `-j`. With `-j` and neither `-f` nor `-r` the command asks for
+a file name and exits `0` without downloading. A job's file already on disk at its
+expected size is skipped; one of another size is downloaded again.
 
 **`submit`** — Parse SGE script, upload inputs, create and submit job
 ```
 rescale-cli submit -i SCRIPT [FILE...] [-E] [-e] [-f GLOB] [-s SEARCH]
                    [--exclude TERM] [--p-cluster ID] [--waive-sla]
 ```
-`-f`, `-s` and `--exclude` filter the download in `-E` (end-to-end) mode. `-e` and
-`-E` do not combine: `-e` prints the transformed job JSON as soon as the job is
-submitted and returns there, so a run given both gets the JSON and no monitoring and
-no download.
+Without `-i`, the first argument is the script. `-E` (end-to-end) follows the job until
+it ends and downloads its files into the current directory; a job that ends as anything
+but `Completed` downloads nothing and exits `33`. `-f`, `-s` and `--exclude` filter that
+download. `-e` and `-E` do not combine: `-e` prints the transformed job JSON as soon as
+the job is submitted and returns there, so a run given both gets the JSON and no
+monitoring and no download.
 
 The script's directives are read as for [`jobs submit --script`](#jobs-submit), in
 Interlink's spelling and in rescale-cli's (`#RESCALE_NAME=job1`), and a directive
@@ -3815,6 +3830,8 @@ names.
 ```
 rescale-cli list-files -j JOB_ID [-r RUN_ID]
 ```
+Without `-r` it lists the files of the run under way, and fails when the job has none;
+use `sync` for a job that has ended.
 
 **`sync`** — Download job output files with optional polling
 ```
@@ -3823,7 +3840,10 @@ rescale-cli sync -n NEWER_THAN_JOB_ID [-d INTERVAL] [-o DIR]
 ```
 `sync` decides what to re-download from what is already on disk, rather than from
 the `.rescale` metadata directory rescale-cli keeps, and writes no metadata
-directory of its own.
+directory of its own. With `-d`, it polls until the job ends, and exits `33` when the job
+ends as anything but `Completed`. With `-n`, each job's files go into
+`rescale_job_<id>` under the output directory, and the command goes on until every job
+it found has ended.
 
 ### Argument Normalization
 
@@ -3863,7 +3883,7 @@ typo there is reported as not supported, not as an unknown flag.
 
 ### Migration from rescale-cli
 
-Check a script against the known differences before switching it over, and
+Check a script against the known differences below before switching it over, and
 run it once against the layer: the supported commands and options are meant to
 need no changes, but that equivalence is not something this document can
 demonstrate.
@@ -4193,8 +4213,9 @@ takes the flag defaults to a cap of 5 — `files upload`, `files download`,
 `download` shortcuts. Raise it explicitly (up to 20) for a directory full of
 small files.
 
-The adaptive count is then validated against available system memory and thread
-pool capacity, and this is the second thing `--max-threads` controls. The batch
+The adaptive count is then validated against a memory budget (the free memory on
+Windows, a fixed estimate of about 3GB on macOS and Linux) and thread pool capacity,
+and this is the second thing `--max-threads` controls. The batch
 asks for its tier's worth of concurrent transfers, each at that tier's threads per
 file; if the total exceeds the pool, the concurrency is scaled down to fit. Small
 files ask for one thread each, so a pool of 4 holds a batch of them to 4
@@ -4328,4 +4349,4 @@ For issues and feature requests:
 rescale-int --version
 ```
 
-See [RELEASE_NOTES.md](RELEASE_NOTES.md) for complete version history and [FEATURE_SUMMARY.md](FEATURE_SUMMARY.md) for comprehensive feature details.
+See [RELEASE_NOTES.md](RELEASE_NOTES.md) for what each release changed and [FEATURE_SUMMARY.md](FEATURE_SUMMARY.md) for comprehensive feature details.
