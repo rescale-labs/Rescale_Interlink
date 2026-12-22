@@ -573,6 +573,13 @@ The budget is checked between attempts, so it cannot cut short an attempt alread
 in flight: one slow attempt can push the elapsed time it reports well past 90
 seconds. This bounds a single stalled call, not a whole multi-part transfer.
 
+Each part of an upload in the default streaming mode also has a deadline of its own,
+retries included: 10 minutes, or longer for a part too large to cross the link at
+32 KiB/s in that time, which is about 17 minutes for a 32MiB part and 34 for a 64MiB
+one. A part that runs out of time fails that file's upload, which a rerun can resume.
+Parts sent at the same time share the uplink, so on a slow one upload fewer files at
+once (`--max-concurrent 1`). Each attempt at a download range has 10 minutes.
+
 A create request that reaches the platform but never answers is a case neither
 layer can retry safely. It is reported as `job may have been created: "<name>"`
 with the instruction to check the platform for a job of that name before creating
@@ -742,7 +749,9 @@ rescale-int files upload <file> [file...] [flags]
 - Progress bars with transfer speed and ETA
 - Support for both S3 and Azure storage backends
 - Duplicate detection with configurable handling modes
-- An exclusive per-file upload lock, so two transfers cannot race on one source
+- An exclusive per-file upload lock: one transfer of a file at a time keeps its
+  resume record, and another runs as a separate upload without resume (see **Upload
+  locks** below)
 - Symbolic links are followed; a named pipe, device or socket is refused with
   `cannot upload <path>: not a regular file`
 
@@ -755,7 +764,24 @@ rescale-int files upload <file> [file...] [flags]
 - `--skip-duplicates` - Check and automatically skip files that already exist
 - `--allow-duplicates` - Check but upload anyway (explicitly allows duplicates)
 - `--dry-run` - Preview what would be uploaded and exit without uploading anything, in every duplicate mode — see the note below
-- `--pre-encrypt` - Use legacy pre-encryption mode: the whole file is encrypted to a temporary copy beside it first, and that copy is uploaded. Its own help gives the reason as compatibility with older Rescale clients
+- `--pre-encrypt` - Use legacy pre-encryption mode: the whole file is encrypted to a temporary copy first, in the system's temporary folder or, when that cannot be written, beside the file, and that copy is uploaded. Its own help gives the reason as compatibility with older Rescale clients
+
+**File patterns:** the command expands `*`, `?` and `[...]` itself, so a quoted pattern
+works too, and a pattern that matches nothing is an error. It leaves out the files
+Interlink keeps beside an upload's source when that source is there:
+`<file>.upload.resume` (and `<file>.upload.resume.tmp`, the record while it is being
+written) and `<file>.upload.lock`. Each one left out is named on stderr:
+
+```
+⚠️  Skipped data.bin.upload.resume: it is the resume or lock file Interlink keeps for the file beside it
+```
+
+A pattern whose only matches are such files fails with `no files match pattern: <pattern>
+(its only matches are resume and lock files Interlink keeps for the files beside them;
+give a pattern that matches the files themselves)`. A file you name yourself is uploaded
+whatever its name, and that includes each name your shell puts in place of an unquoted
+pattern. `jobs submit --files` and compat mode's `upload` and `submit` treat patterns the
+same way.
 
 **Duplicate Detection Modes:**
 - **Interactive mode (no flags)**: Prompts for duplicate handling mode at start
@@ -908,6 +934,12 @@ basis: a record too damaged to parse is passed over silently, a record whose
 destination is on another backend is deliberately not aborted against the current
 one, and an abort that fails leaves the parts to the backend's own expiry.
 
+**A file that changes while it uploads is not registered.** Its upload fails with
+`<file> changed during the upload` and what changed, for example `it grew past its
+planned 4 parts; upload it again once nothing is writing to it`. A file that is gone when
+its turn comes fails too. Either way only that file fails: the rest of the batch uploads,
+and the command exits `1`.
+
 If the source directory cannot hold the lock and resume files — it is read-only or
 full — the upload runs anyway; the notice saying so goes to the diagnostic log, so
 it is visible only with `--verbose` or `--debug`. Such an attempt writes no state,
@@ -915,26 +947,34 @@ so it cannot be resumed and it holds no cross-process lock either. `--pre-encryp
 still needs somewhere to write the encrypted copy.
 
 **Upload locks.** Before an upload starts, Interlink takes an exclusive
-`<file>.upload.lock` beside the source file, so two transfers of one file cannot
-run against the same upload. A second transfer of the file inside one process is
-refused outright, and so is one whose owner is another process still running on
-this machine (`upload of <file> is locked by another process (PID N) since T; its
-lock is <file>.upload.lock`). A lock left by a crashed transfer on this same
-machine is reclaimed on the next upload attempt once Interlink can prove its
-owner's process is gone. A refusal is a local condition, so it writes no error
-report. An upload that could not write
-its state at all (above) takes no lock, so it is not protected against a
-concurrent transfer of the same file.
+`<file>.upload.lock` beside the source file. The transfer that holds it keeps the
+file's resume record. When the lock cannot be taken, because another transfer of the
+file holds it or Interlink cannot tell whether one does, the upload runs anyway as a
+separate, fresh upload that keeps no resume record, and says so:
 
-A lock is never cleared automatically when Interlink cannot establish that its
-owner is gone. Each refusal names the file to delete, and there are four of them:
+```
+Uploading model.dat without resume, because its upload lock could not be taken: <reason>. If no other upload of model.dat is running, delete /data/model.dat.upload.lock so that later uploads of it can resume.
+```
 
+Such an upload cannot be resumed, and it leaves the lock, the resume record and the
+encrypted copy of the other transfer as they are. `files upload`, `folders upload-dir`
+and `jobs submit --files` print the notice with their progress bars; compat mode and PUR
+batches print it on standard error.
+
+A lock left by a crashed transfer on this same machine is reclaimed on the next upload
+attempt once Interlink can prove its owner's process is gone. A lock is never cleared
+automatically when Interlink cannot establish that: uploads of that file then run
+without resume until you delete it. The reason in the notice is one of these:
+
+- **Another transfer on this machine.** `upload of <file> is locked by another process
+  (PID N) since T; its lock is <file>.upload.lock`, or, for a second transfer inside
+  one process, `upload of <file> is already in progress in this process`.
 - **Another machine, or a release older than this one.** `upload of <file> is
   locked by PID N on host H as user U since T; if that upload is not running,
   delete <file>.upload.lock to release it`. A process id recorded elsewhere means
   nothing here, so the decision is left to you. After upgrading, a lock left by an
-  earlier release needs this one manual delete — and on macOS, so does a lock left
-  by a crash before a reboot.
+  earlier release needs this one manual delete before uploads of that file can
+  resume — and on macOS, so does a lock left by a crash before a reboot.
 - **An owner this system will not answer about.** `... and this system will not
   say whether that process is still running (...)`. Windows reports access denied
   for a live process belonging to another login, and treating that as "no such
@@ -947,6 +987,8 @@ owner is gone. Each refusal names the file to delete, and there are four of them
   <file>.upload.lock.stale-<hex> to release it`. That claim file is normally held
   for microseconds; one left behind by a transfer that died mid-reclamation is
   named in the message and is safe to delete.
+- **A lock that cannot be read**, such as another user's in a shared folder. `cannot
+  inspect the existing upload lock of <file>: …`.
 
 What counts as "this machine" is decided per platform, and it is worth knowing
 which case you are in before deleting a lock:
@@ -961,13 +1003,13 @@ which case you are in before deleting a lock:
   other.
 - **macOS** uses the current boot session (`kern.bootsessionuuid`), not a machine
   identifier. Two Macs cloned from one image are therefore separate domains — but
-  a lock left by a crash before a reboot is refused afterwards and needs the one
-  manual delete described above.
+  a lock left by a crash before a reboot is not reclaimed afterwards and needs the
+  one manual delete described above.
 - **Windows** uses the installation's `MachineGuid`, since processes are numbered
   machine-wide. Two Windows systems imaged from one installation share it. This
   is also the platform where a live process belonging to another login answers
-  "access denied" rather than "no such process", which produces the second
-  refusal above.
+  "access denied" rather than "no such process", which produces the `will not say`
+  reason above.
 
 #### files download
 Download files from Rescale
@@ -1283,6 +1325,14 @@ folder being uploaded or into a folder containing it, a broken link, and on Wind
 link to a folder are skipped, each with a line such as
 `Skipped link <path>: it leads back into a folder that contains it`, and counted in the
 summary (`Symlinks skipped: N`).
+
+**Resume and lock files:** the files Interlink keeps beside a file whose upload was
+interrupted (`<file>.upload.resume`, `<file>.upload.resume.tmp` and
+`<file>.upload.lock`) are left out too, with `Skipped <path>: it is the resume or lock
+file Interlink keeps for the file beside it`, and are part of the same count. Rerunning
+an interrupted folder upload with `--merge-folder-conflicts` therefore skips the files
+already on Rescale and resumes the interrupted ones. One of these names with no such file
+beside it is uploaded like any other file.
 
 **Performance Note:** Files upload concurrently with connection reuse. Folder creation runs concurrently too (`--folder-concurrency`, default 15).
 
@@ -1715,7 +1765,7 @@ rescale-int jobs submit --job-id <id>
 - `-f, --job-file string` - Path to job specification JSON file
 - `-s, --script string` - Path to SGE-style script with `#RESCALE_*` metadata
 - `-j, --job-id string` - Existing job ID to submit (use with `--submit` only)
-- `--files strings` - Input files to upload (comma-separated, supports glob patterns). They are attached after the input files the job file (`inputFiles`) or the script (`#RESCALE_EXISTING_FILES`) already names
+- `--files strings` - Input files to upload (comma-separated, supports glob patterns as [`files upload`](#files-upload) does). They are attached after the input files the job file (`inputFiles`) or the script (`#RESCALE_EXISTING_FILES`) already names
 - `--create` - Create job only (don't submit)
 - `--submit` - Create and submit job (default behavior)
 - `-E, --end-to-end` - Full workflow: upload, create, submit, then monitor until the job finishes. Results are downloaded only if `--download` is also given
@@ -4083,11 +4133,11 @@ rescale-int upload input.txt --verbose
 If a command fails in a way Interlink can report, it writes a diagnostic report
 file. Mistakes you can fix yourself, such as conflicting flags, an output file that
 already exists, a jobs CSV row with half a license pair or a `Submit` value Interlink
-cannot read, a job script that `jobs submit --script` refuses, a platform URL
-Interlink does not accept, or an upload refused by another transfer's lock, print only
-the error and write no report. Credentials in a report are redacted. Each report is a
-file of its own, `report-<date>T<time>-<first eight characters of its Error ID>.json`,
-so reports written in the same second do not replace one another.
+cannot read, a job script that `jobs submit --script` refuses, or a platform URL
+Interlink does not accept, print only the error and write no report. Credentials in a
+report are redacted. Each report is a file of its own,
+`report-<date>T<time>-<first eight characters of its Error ID>.json`, so reports written
+in the same second do not replace one another.
 Look for it under `%LOCALAPPDATA%\Rescale\Interlink\reports` on Windows,
 `~/Library/Application Support/rescale/reports` on macOS and
 `~/.config/rescale/reports` on Linux — where, unlike the config file, the
