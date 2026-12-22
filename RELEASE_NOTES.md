@@ -266,9 +266,9 @@ paths and `id:<fileId>` references. `pur run` and `pur resume` take a folder in
   whose jobs have the same names cannot be told apart, so use one state file per batch.
 - Two rows of a jobs CSV that run the same folder, for example with different commands,
   each build and upload an archive of their own, so both jobs run.
-- Iterating a command's numbered pattern (`--iterate-command-patterns`, and the app's
-  folder scan) keeps the rest of the command as written, accented and other non-ASCII
-  characters included.
+- Iterating a command's numbered names (`--iterate-command-patterns`, and the app's
+  folder scan) gives each of them the run's number and keeps the rest of the command as
+  written, accented and other non-ASCII characters included.
 - The jobs CSV gains columns for automations, input file IDs and the SSH fields, and a
   scan that builds no jobs no longer writes an empty file over a good one. In the GUI, the
   **Export CSV** refusal is shown beside the button instead of disappearing into the
@@ -451,8 +451,7 @@ removed.
   the ranged request because the range header was changed on the way; downloading <name>
   in one request instead (ask your network team to let the Range header through
   unchanged)`. The single request cannot be resumed, and it is given up after 10 minutes
-  without an answer or any data. If it fails too, the error gives S3's refusal and what
-  went wrong with the single request.
+  without an answer or any data. If it fails too, the error is S3's refusal of the ranges.
 - A command that fails at run time ends with its error and the report summary, without
   the command's usage text, which now follows only a mistake in the flags or arguments
   typed. A mistyped `pur doe --param` or `--param-format` value shows the usage text and
@@ -896,7 +895,8 @@ disk-full.
   `<file>.upload.resume`, `<file>.upload.resume.tmp` (the record while it is being
   written) and `<file>.upload.lock` when `<file>` is beside them, and name each one they
   skip. A pattern whose only matches are such files is refused. One named explicitly is
-  uploaded.
+  uploaded. A folder given to `--common-input-files`, or added to a Single Job in the app,
+  leaves them out too.
 - Pre-encrypted uploads resume from their encrypted copy when the source file is
   unchanged, whatever order the parts completed in, and a resume uses the part size it
   was interrupted with.
@@ -912,7 +912,7 @@ disk-full.
   names the lock file. A lock left by a crashed transfer on this same machine is reclaimed
   on the next upload attempt once Interlink can prove its owner has exited. A lock it
   cannot judge — written on another machine or by an earlier release, one it cannot read,
-  or one whose owner this user is not allowed to inspect (another login on Windows) — is
+  or one whose owner the system will not answer about — is
   never cleared automatically: that file uploads without resume until you delete the lock
   the notice names. Compat mode and PUR batches print the notice on standard error, and
   the app shows it in the Activity tab as a warning. Locks left by v4.9.8, and on
@@ -1055,9 +1055,9 @@ The **Cores** control now steps through the core counts the selected coretype ac
   fetched from S3 in ranges and cannot be downloaded over such a network: ask your network
   team to let the Range header through unchanged, or use another network.
 - That single request is not made while a resume record from an earlier attempt,
-  `<file>.encrypted.download.resume`, lists finished parts or cannot be read. If the
-  download still ends with S3's refusal of the range header, delete that file and run the
-  download again.
+  `<file>.encrypted.download.resume`, lists finished parts or, in a download with one
+  thread, cannot be read. If the download still ends with S3's refusal of the range
+  header, delete that file and run the download again.
 - After a download that S3 refused, the CLI can print `Resume state saved for <name>. To
   resume this download, run the same command again.` The rerun is refused too until the
   cause the error names is gone.
@@ -1076,8 +1076,9 @@ The **Cores** control now steps through the core counts the selected coretype ac
   a proxy password, and none is saved, so it does not start behind a `basic` proxy with a
   user name. Run `rescale-int daemon run` in a terminal, which asks for the password, or
   use a proxy that needs none.
-- Saving a job template as an SGE script leaves out the variable in its
-  **License Settings**. Save it as JSON or CSV to keep it.
+- Saving a job template as an SGE script leaves out some of its settings, among them the
+  variable in its **License Settings** and the low-priority setting. Save it as JSON or
+  CSV to keep them.
 - `pur run` and `pur resume` create the `--folder` folder before they check the state
   file, so a run that is then refused can leave an empty folder.
 - On a Linux computer several people use, if the app does not start, its message names a
@@ -1086,7 +1087,7 @@ The **Cores** control now steps through the core counts the selected coretype ac
 ### Documentation (#33)
 
 README covers installing and starting Interlink, the CLI guide the commands, their flags and
-the configuration keys, FEATURE_SUMMARY the features with their source files, and
+the configuration keys, FEATURE_SUMMARY the features, and
 ARCHITECTURE the design. SECURITY covers FIPS, credentials, proxies and logs, and TESTING
 and CONTRIBUTING cover testing and building.
 

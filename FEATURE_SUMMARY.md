@@ -331,8 +331,10 @@ prompt stops the batch rather than continuing through the rest of the files. A c
 PUR run, download or `files upload` exits `1`.
 
 ### Visible, Bounded Retries
-Transient storage and API failures are retried automatically and reported from the second
-retry onward, naming the operation, attempt number, cause class, and next backoff.
+Transient storage and API failures are retried automatically and reported: an API call
+from its first retry, naming the request, the wait and the attempts left, and a storage
+transfer from its second, naming the operation, attempt number, cause class, and next
+backoff.
 Progress bars carry a matching `(retry N)` label. Each operation has a 90-second
 wall-clock retry budget, reported per layer: storage transfers fail with `retries
 exhausted after 1m28s (limit 1m30s, 6 attempt(s))` and the failing operation's own error;
@@ -465,7 +467,7 @@ ITAR platforms (`itar.rescale.com`, `itar.rescale-gov.com`) automatically route 
 API communication is restricted to the 6 known Rescale platform URLs. Any other address is refused, whether it comes from `config.csv`, the environment or `--api-url`.
 
 ### Error Report Privacy
-Reports redact storage signatures and keys, authorization values, hex tokens, URL params, emails and home paths, and timeline entries keep file names only; the same credential redaction applies to every error, log line and GUI message. Only server errors (5xx) and unclassified internal errors generate reports — auth, network, timeout, disk space, client-error, local filesystem, cancellation, and rate-limit failures are excluded, as are CLI usage errors and batch roll-ups whose individual failures were already reported. The report directory keeps the newest 500 files.
+Reports redact storage signatures and keys, authorization values, hex tokens, URL params, emails and home paths, and a transfer's timeline entry keeps only the file name; the same credential redaction applies to every error, log line and GUI message. Only server errors (5xx) and unclassified internal errors generate reports — auth, network, timeout, disk space, client-error, local filesystem, cancellation, and rate-limit failures are excluded, as are CLI usage errors and batch roll-ups whose individual failures were already reported. The report directory keeps the newest 500 files.
 
 ### API Key Security
 Token file with `0600` permissions. Keys are redacted from logs and not written to `config.csv`. State files with sensitive data use `0600` permissions.

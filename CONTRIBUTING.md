@@ -88,7 +88,7 @@ All production builds MUST be compiled with FIPS 140-3 support for FedRAMP compl
 # REQUIRED: Use the Makefile for all builds (enforces FIPS and correct output path)
 make build                    # Build for current platform
 make build-darwin-arm64       # Build for macOS ARM64
-make build-all                # Build for all platforms
+make build-linux-amd64        # Build for Linux x64 (also build-darwin-amd64, build-windows-amd64)
 
 # Output goes to: bin/{VERSION}/{PLATFORM}/rescale-int
 # Example: bin/v4.9.9/darwin-arm64/rescale-int

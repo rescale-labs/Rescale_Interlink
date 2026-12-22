@@ -6,7 +6,7 @@ Complete command-line interface reference for `rescale-int` v4.9.9.
 **Cryptography:** FIPS 140-3. At startup the binary checks that Go's FIPS 140-3
 module is active; one built without it refuses to start and exits `2`.
 
-For a comprehensive list of all features with source code references, see [FEATURE_SUMMARY.md](FEATURE_SUMMARY.md).
+For a comprehensive list of all features, see [FEATURE_SUMMARY.md](FEATURE_SUMMARY.md).
 
 ## Table of Contents
 
@@ -84,8 +84,8 @@ make build-linux-amd64          # writes bin/<version>/linux-amd64/rescale-int
 `<version>` is the version string including its leading `v`, so for v4.9.9 the
 binary is at `bin/v4.9.9/linux-amd64/rescale-int`. `make package` writes
 `dist/rescale-int-<version>-linux-amd64.tar.gz`, but it also packages macOS and
-Windows, so it fails unless those binaries have been built too — run
-`make build-all` first, or just take the binary from the path above.
+Windows, so it fails unless those binaries have been built too; take the binary
+from the path above.
 
 Make the binary executable (macOS/Linux):
 ```bash
@@ -791,10 +791,10 @@ written) and `<file>.upload.lock`. Each one left out is named on stderr:
 
 A pattern whose only matches are such files fails with `no files match pattern: <pattern>
 (its only matches are resume and lock files Interlink keeps for the files beside them;
-give a pattern that matches the files themselves)`. A file you name yourself is uploaded
-whatever its name, and that includes each name your shell puts in place of an unquoted
-pattern. `jobs submit --files` and compat mode's `upload` and `submit` treat patterns the
-same way.
+give a pattern that matches the files themselves)`. One of these files is uploaded when
+you name it yourself, and that includes each name your shell puts in place of an unquoted
+pattern. A name that holds `*`, `?`, `[` or `]` is always read as a pattern.
+`jobs submit --files` and compat mode's `upload` and `submit` treat patterns the same way.
 
 **Duplicate Detection Modes:**
 - **Interactive mode (no flags)**: Prompts for duplicate handling mode at start
@@ -977,7 +977,7 @@ batches print it on standard error.
 A lock left by a crashed transfer on this same machine is reclaimed on the next upload
 attempt once Interlink can prove its owner's process is gone. A lock is never cleared
 automatically when Interlink cannot establish that: uploads of that file then run
-without resume until you delete it. The reason in the notice is one of these:
+without resume until you delete it. The reason in the notice is usually one of these:
 
 - **Another transfer on this machine.** `upload of <file> is locked by another process
   (PID N) since T; its lock is <file>.upload.lock`, or, for a second transfer inside
@@ -989,9 +989,8 @@ without resume until you delete it. The reason in the notice is one of these:
   earlier release needs this one manual delete before uploads of that file can
   resume — and on macOS, so does a lock left by a crash before a reboot.
 - **An owner this system will not answer about.** `... and this system will not
-  say whether that process is still running (...)`. Windows reports access denied
-  for a live process belonging to another login, and treating that as "no such
-  process" would clear a running upload's lock.
+  say whether that process is still running (...)`. A process of another login
+  does not give this reason: it counts as running, and gives the first one above.
 - **A record naming no owner.** `upload of <file> is locked by a record that names
   no owner, written T; if no upload of that file is running, delete
   <file>.upload.lock to release it`.
@@ -1019,10 +1018,9 @@ which case you are in before deleting a lock:
   a lock left by a crash before a reboot is not reclaimed afterwards and needs the
   one manual delete described above.
 - **Windows** uses the installation's `MachineGuid`, since processes are numbered
-  machine-wide. Two Windows systems imaged from one installation share it. This
-  is also the platform where a live process belonging to another login answers
-  "access denied" rather than "no such process", which produces the `will not say`
-  reason above.
+  machine-wide. Two Windows systems imaged from one installation share it. A live
+  process belonging to another login answers "access denied" there, which
+  Interlink takes as a running process, so it gives the first reason above.
 
 #### files download
 Download files from Rescale
@@ -1142,7 +1140,7 @@ S3 refused the ranged request because the range header was changed on the way; d
 ```
 
 That download keeps no resume record. It is given up after ten minutes in which no data
-arrives (`no data arrived for 10m0s`), and in any case after ten minutes for each 32MB of
+arrives, and in any case after ten minutes for each 32MB of
 the file. If it fails too, the partial file is removed and the error is S3's refusal of
 the ranges, to which `files download` and `jobs download` add a line starting `Changed on
 the way:` that says what S3 received.
@@ -1150,8 +1148,8 @@ the way:` that says what S3 received.
 The single request is not used, and the download ends with that refusal, for:
 
 - a file in the current CBC-streaming format, which is always fetched in ranges;
-- a file whose resume record holds finished chunks or, in a download with one thread,
-  cannot be read;
+- a file of which S3 has already answered a range in this download, or whose resume
+  record holds finished chunks or, in a download with one thread, cannot be read;
 - a request in which anything else changed as well.
 
 `--overwrite`, `--skip` and `--resume` are mutually exclusive here too: passing
@@ -2811,7 +2809,7 @@ rescale-int pur make-dirs-csv --template TEMPLATE --output OUTPUT --pattern PATT
 - `-o, --output string` - Output jobs CSV file (required unless `--command-pattern-test`)
 - `-p, --pattern string` - Directory pattern, e.g., 'Run_*' (required)
 - `--overwrite` - Overwrite existing output file
-- `--iterate-command-patterns` - Vary command across runs by iterating numeric patterns: `solve run_1.sh` becomes `solve run_7.sh` for `Run_7`, and the rest of the command stays as written
+- `--iterate-command-patterns` - Vary command across runs by iterating numeric patterns: each numbered name it detects, such as `run_1.sh` or `mesh_5.dat`, gets the run's number, so `solve run_1.sh` becomes `solve run_7.sh` for `Run_7`. `--command-pattern-test` shows which names it detects
 - `--command-pattern-test` - Preview pattern detection without generating CSV
 - `--cwd string` - Directory to look for run directories in (default: the folder part of `--pattern`, or the current directory)
 - `--run-subpath string` - Subdirectory path to navigate before finding runs. Without `--part-dirs`, a missing subpath fails the command; with it, a project that lacks the subpath is skipped
@@ -3192,7 +3190,7 @@ printed when `--state` is given.
 - `-j, --jobs-csv string` - Jobs CSV file (required)
 - `-s, --state string` - State file, one per batch: a state file whose job names differ from the CSV's is refused (see [The jobs CSV](#the-jobs-csv)). Optional; without it the run's state lives in memory for the life of the process (see above)
 - `--multipart` - Archive a run directory by its absolute path (`tar -P`) instead of relative to its parent, so runs of the same name coming from different project trees stay distinct inside their archives. It applies to directory archives only, and only when `--flatten-tar` is off — flattening wins, and a row with `LocalInputFiles` is archived under bare filenames whatever this flag says. This is about tar layout only and has nothing to do with multi-part uploads to storage, which happen anyway
-- `--common-input-files string` - Comma-separated local files, folders and/or `id:<fileId>` references to share across all jobs. A folder adds every file under it, leaving out hidden files and folders; a hidden file listed by name is included. Here, hidden means a file or folder whose name starts with `.`; Windows hidden attributes do not affect this check. Each file is uploaded once, under its own name, and attached to every job. Because the separator is a comma, a path containing one cannot be expressed here. The entries are checked before anything else, `--dry-run` included (see **Common input files are checked first** below)
+- `--common-input-files string` - Comma-separated local files, folders and/or `id:<fileId>` references to share across all jobs. A folder adds every file under it, leaving out hidden files and folders and the resume and lock files Interlink keeps beside a file it uploads (`<file>.upload.resume`, `<file>.upload.lock`); a hidden file listed by name is included. Here, hidden means a file or folder whose name starts with `.`; Windows hidden attributes do not affect this check. Each file is uploaded once, under its own name, and attached to every job. Because the separator is a comma, a path containing one cannot be expressed here. The entries are checked before anything else, `--dry-run` included (see **Common input files are checked first** below)
 - `--decompress-common` - Decompress common input files on cluster (default: false). This governs the common files only; a job's own inputs follow its `NoDecompress` column, and `ExtraInputFileIDs` are always decompressed. A common file ID that is *already* among a job's own inputs is not attached twice, and the setting that stands is the one the earlier entry carried — so for such a job this flag has no effect
 - `--folder string` - Remote folder path for this batch's uploads, created if missing (e.g. `"sweeps/alpha-beta"`). It is created before the state file is checked, so it is there even when that check refuses the run
 - `--folder-parent string` - Folder ID that `--folder` is resolved beneath (default: My Library). Given on its own, it is the upload target
@@ -3443,7 +3441,8 @@ its contents are not re-checked. If that file has been deleted or moved in the
 meantime — a cleaned temporary directory, a `--rm-tar-on-success` from a run whose
 upload was never recorded — the resume fails that row with a `Failed to stat
 file` error rather than archiving it again. Rerunning the batch as a `pur run`
-against a fresh state file is what builds a new archive.
+against a fresh state file is what builds a new archive, and it also creates again every
+job the earlier state file records.
 
 **Example:**
 ```bash
@@ -3920,9 +3919,9 @@ demonstrate.
   error but leaves the command's context alone, so the work in flight runs to
   completion: a `submit` interrupted during its upload still creates and submits the
   job. To end a compat command early on macOS or Linux, use `kill -9`.
-- `download-file` and `sync` do not tell apart two files of a job that land on one local
-  path, which on macOS and Windows includes names that differ only in letter case. Use
-  [`jobs download`](#jobs-download) for such a job.
+- `download-file`, `sync` and `submit -E` do not tell apart two files of a job that land
+  on one local path, which on macOS and Windows includes names that differ only in letter
+  case. Use [`jobs download`](#jobs-download) for such a job.
 - Proxy settings do not apply at all. Compat mode builds its own configuration
   from the API key and base URL only, and a configuration with no proxy mode
   gives a transport with proxying switched off — so its traffic goes direct

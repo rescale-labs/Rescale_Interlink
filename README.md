@@ -444,7 +444,7 @@ MIT License - see [LICENSE](LICENSE) for the full text
 - **[TESTING.md](TESTING.md)** - Test strategy and procedures
 - **[CONTRIBUTING.md](CONTRIBUTING.md)** - Developer onboarding guide
 - **[RELEASE_NOTES.md](RELEASE_NOTES.md)** - What changed in this and recent releases
-- **[FEATURE_SUMMARY.md](FEATURE_SUMMARY.md)** - Comprehensive feature list with source references
+- **[FEATURE_SUMMARY.md](FEATURE_SUMMARY.md)** - Comprehensive feature list
 
 ---
 
