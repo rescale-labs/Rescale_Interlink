@@ -79,9 +79,14 @@ type cliUploadItem struct {
 func (u cliUploadItem) FileSize() int64 { return u.size }
 
 // expandGlobPatterns expands glob patterns like *.zip, even when quoted.
-// Delegates to the shared glob.ExpandPatterns utility.
+// Delegates to the shared glob.ExpandPatterns utility. A pattern it refuses is
+// the user's to correct.
 func expandGlobPatterns(patterns []string) ([]string, error) {
-	return glob.ExpandPatterns(patterns)
+	files, err := glob.ExpandPatterns(patterns)
+	if err != nil {
+		return nil, reporting.UsageError(err)
+	}
+	return files, nil
 }
 
 // validateUploadPaths checks that every path exists and is a regular file, so a

@@ -88,3 +88,10 @@ func TestRefusalsSaveNoReport(t *testing.T) {
 		}
 	}
 }
+
+// So is a file pattern that is invalid or matches nothing.
+func TestAPatternWithNoMatchIsAUsageError(t *testing.T) {
+	if _, err := expandGlobPatterns([]string{filepath.Join(t.TempDir(), "none*.dat")}); !reporting.IsUsageError(err) {
+		t.Errorf("expandGlobPatterns returned %v, want a usage error", err)
+	}
+}
