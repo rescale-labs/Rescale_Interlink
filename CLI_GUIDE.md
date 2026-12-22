@@ -105,7 +105,8 @@ rescale-int config init
 
 This will prompt you for:
 - API key (required)
-- API base URL (default: https://platform.rescale.com)
+- Rescale platform, from a numbered list (default: North America,
+  https://platform.rescale.com)
 - Worker settings (tar, upload, job workers)
 - Proxy configuration (optional)
 
@@ -114,6 +115,13 @@ This will prompt you for:
 Configuration is saved to `~/.config/rescale/config.csv` on macOS and Linux, and
 to `%LOCALAPPDATA%\Rescale\Interlink\config.csv` on Windows. The API key goes to
 a `token` file beside it, not into `config.csv`.
+
+`config.csv` is saved whole or not at all, by `config init` and by the app: the settings
+are written to a file beside it, which takes its place once it is complete, so a save
+that fails reports its error and leaves the earlier settings as they were. An existing
+file keeps its permissions, and one that is a link stays a link. A read-only file is not
+replaced: the save fails with `failed to write config file: <path> is read-only; make it
+writable, then save again`.
 
 **Note:** If the new location holds no `config.csv`, an existing one at the old
 location is detected and used automatically — `~/.config/rescale-int/` on
@@ -242,13 +250,14 @@ proxy_user,username
   environment variable itself and handles both forms correctly — the imported
   `proxy_host`/`proxy_port` are what `config show` will display, and are wrong.
   Configure `proxy_host` and `proxy_port` explicitly if those fields matter
-- `basic` and `ntlm` fall back to a direct connection, with a warning, when
-  `proxy_host` is empty
+- `basic` and `ntlm` fall back to a direct connection when `proxy_host` is empty, with a
+  warning in the diagnostic log (visible with `--verbose`)
 - A configured `proxy_user` with no password makes non-interactive commands fail
   with `proxy authentication required but no password provided and not running in
   interactive terminal`. There is no flag that supplies the password, so
-  unattended runs need a proxy that does not require one, or `system` mode, where
-  the proxy URL in the environment carries whatever the proxy needs.
+  unattended runs, auto-download in the background among them, need a proxy that does
+  not require one, or `system` mode, where the proxy URL in the environment carries
+  whatever the proxy needs.
   `config init` prompts only for proxy mode, host and port — set `proxy_user` in
   `config.csv` or from the GUI
 - `config test` is not a check of that: it loads, merges and validates the
@@ -277,7 +286,7 @@ Additional configuration options for specialized use cases:
 | `tar_compression` | Compression type: `none` or `gzip`. Only the exact value `none` disables compression; anything else (including the legacy `gz`) produces a gzip archive. The GUI displays legacy `gz` as `gzip`, and saving from the GUI writes that normalized `gzip` back to `config.csv`; editing the file by hand leaves whatever you typed. `--tar-compression` is not validated, so a typo silently means gzip | none |
 | `max_retries` | How many *attempts* a PUR upload worker makes at a whole archive, not how many retries it adds: the default of `1` means one attempt and no retry, and a value below 1 is treated as 1. A second attempt is made only when the first failure looks like a proxy or connection timeout — its text contains `timeout`, `SocketTimeoutException`, `connection reset` or `EOF`. Separate from the storage and API retry layers described under [Output, Retries, and Rate Limits](#output-retries-and-rate-limits), which run inside each attempt | 1 |
 | `proxy_warmup` | Send a warm-up request through the proxy when a client is created, and fail if it does not succeed (`true`/`false`). In `basic` mode a warm-up before credential calls runs whatever this says, and a failure there is only logged | false |
-| `tenant_url` | Legacy alias for `api_base_url`; the two are kept in sync on load and on save | (none) |
+| `tenant_url` | Legacy alias for `api_base_url`. A save writes the same address to both. When a file gives the two different addresses, the one on the later line is used; in a saved file that is `tenant_url`, so when you change the platform by hand, change both lines | (none) |
 | `org_code` | Organization code used for org-scoped project assignment | (none) |
 | `detailed_logging` | GUI toggle for timing and metrics diagnostics. The CLI reads the key but does not act on it — pass `--timing` (or set `RESCALE_TIMING=1`) for the same output from a CLI run | false |
 | `sort_field` | GUI file-browser sort column | `name` |
@@ -307,11 +316,14 @@ Keys not listed here are ignored. `api_key` and `proxy_password` are read and
 discarded with a warning, as described above.
 
 A `config.csv` the loader rejects outright — the include/exclude combination
-above, or a malformed CSV — does not stop an ordinary command. The failure is
-recorded in the diagnostic log (visible with `--verbose`) and the command
-continues with an empty configuration plus whatever the flags and environment
-supply, so every other setting in the file is silently absent. `config test`
-reports the failure instead.
+above, or a malformed CSV — is left out of an ordinary command. The failure is
+noted in the diagnostic log (visible with `--verbose`) and the command goes on with
+an empty configuration plus whatever the flags and environment supply. The platform
+URL is empty too, so unless `--api-url` or `RESCALE_API_URL` gives one, the command
+fails with `API base URL is empty — check configuration (config.csv api_base_url)`.
+With one, every other setting in the file is silently absent, the proxy among them,
+and the worker counts are 0, which the `pur` commands above refuse. `config test` and
+`config show` report what is wrong with the file.
 
 **Note:** In the GUI, worker and tar settings are configured via the **PUR tab's Pipeline Settings** section (visible in both the scan step and the jobs-validated step). Tar options are also available in the **SingleJob tab** when using directory input mode. The `run_subpath` and `validation_pattern` are configured on the **PUR tab** scan step and persist to `config.csv` automatically.
 
