@@ -159,8 +159,9 @@ const (
 	DefaultQueueMultiplier = 2
 
 	// UploadQueueDepthPerWorker - encrypted-part queue slots per upload worker (3).
-	// Encryption is sequential (CBC chaining) so it has to run ahead of the upload
-	// workers to keep them busy; three slots per worker is the depth that does it.
+	// Encryption is sequential (CBC chaining), so it runs ahead of the upload
+	// workers: this is how many encrypted parts per worker may wait for them,
+	// where the memory budget allows it.
 	UploadQueueDepthPerWorker = 3
 
 	// UploadPipelineTransientParts - part-sized buffers the streaming upload holds

@@ -46,7 +46,7 @@ func CloseAllIdleConnections() {
 //
 // Key features:
 //   - Proxy support (uses ConfigureHTTPClient as base)
-//   - Large connection pool for concurrent operations (512 total, 64 per host)
+//   - Large connection pool for concurrent operations (512 total, 100 per host)
 //   - Extended timeouts to handle large file transfers
 //   - HTTP/2 support with runtime toggle (DISABLE_HTTP2 env var)
 //   - Connection reuse for 5-10x speedup on repeated transfers

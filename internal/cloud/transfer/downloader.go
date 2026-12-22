@@ -663,8 +663,9 @@ func (d *Downloader) downloadCBCStreaming(ctx context.Context, prep *DownloadPre
 
 	// Use part size from metadata, or calculate for files that lack partsize metadata.
 	// Older uploads don't have partsize metadata, and the chunk size used during upload
-	// may vary based on file size and memory constraints at upload time.
-	// Wrong chunk size = wrong part boundaries = CBC decryption failure.
+	// may vary based on file size and memory constraints at upload time. The two
+	// need not match: the object is one CBC chain decrypted in order, so any split
+	// at a 16-byte boundary decrypts to the same bytes.
 	decryptedSize := int64(0)
 	if prep.Params.FileInfo != nil {
 		decryptedSize = prep.Params.FileInfo.DecryptedSize

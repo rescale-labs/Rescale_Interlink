@@ -19,9 +19,9 @@ func init() {
 }
 
 func main() {
-	// Enable timing output. The native CLI has --timing as a real persistent
-	// flag (see internal/cli/root.go); this scan is what covers compat mode,
-	// which never reaches that command tree.
+	// Enable timing output before any command runs. The native CLI also has
+	// --timing as a real persistent flag (see internal/cli/root.go); compat
+	// mode has no such flag and refuses it.
 	if slices.Contains(os.Args, "--timing") {
 		os.Setenv("RESCALE_TIMING", "1")
 	}

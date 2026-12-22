@@ -31,7 +31,7 @@ import (
 func newJobsCmd() *cobra.Command {
 	jobsCmd := &cobra.Command{
 		Use:   "jobs",
-		Short: "Job operations (list, get, stop, tail, watch, download, listfiles)",
+		Short: "Job operations (list, get, submit, stop, delete, tail, watch, download, listfiles)",
 		Long:  `Commands for managing jobs on the Rescale platform.`,
 	}
 
@@ -545,7 +545,7 @@ Examples:
 	cmd.Flags().BoolVar(&submitMode, "submit", false, "Create and submit job (default behavior)")
 	cmd.Flags().BoolVarP(&endToEnd, "end-to-end", "E", false, "Full workflow: upload → create → submit → monitor → download")
 	cmd.Flags().BoolVar(&autoDownload, "download", false, "Auto-download results after job completes (requires --end-to-end)")
-	cmd.Flags().BoolVar(&noTar, "no-tar", false, "Skip tarball creation for single file uploads")
+	cmd.Flags().BoolVar(&noTar, "no-tar", false, "Accepted for compatibility; has no effect")
 	cmd.Flags().IntVarP(&maxConcurrent, "max-concurrent", "m", constants.DefaultMaxConcurrent,
 		fmt.Sprintf("Maximum concurrent file uploads (%d-%d)", constants.MinMaxConcurrent, constants.MaxMaxConcurrent))
 	cmd.Flags().StringSliceVar(&automations, "automation", nil, "Automation ID(s) to attach (can specify multiple)")
