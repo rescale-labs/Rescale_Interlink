@@ -2001,18 +2001,21 @@ Only one daemon per user runs at a time. Every mode, foreground and `--once` inc
 first claims the PID file (`~/.config/rescale/daemon.pid`, or
 `%LOCALAPPDATA%\Rescale\Interlink\daemon.pid` on Windows) under an
 operating-system lock on `daemon.pid.lock` beside it, before any other startup
-work. A second launch refuses with `daemon is already running (PID N)` (on Windows,
-`cannot start daemon: Auto-download is already running (PID N)`, followed by how to
-end a daemon an earlier version started), changes nothing and writes no error report. Because every mode writes the PID file,
-`daemon status` sees a foreground daemon too. The file is removed when the daemon
+work. A second launch refuses with `daemon is already running (PID N). If PID N is not a
+rescale-int process, delete <PID file>` (on Windows, `cannot start daemon: Auto-download
+is already running (PID N).`, followed by how to end a daemon an earlier version started
+and the same advice about the PID file), changes nothing and writes no error report.
+Because every mode writes the PID file, `daemon status` sees a foreground daemon too. The file is removed when the daemon
 exits on its own, and a PID file whose process is not a running `daemon run` is
 ignored, so a file left by a forced stop no longer blocks a start once its process ID
 names another program: `daemon status` and `daemon stop` then print `No running daemon
 detected.` A daemon started from a renamed copy of `rescale-int`, through a link, or
 with options between `daemon` and `run` holds the file like any other. Where how the
 process was started cannot be read, as for another user's process, the file still
-holds and a start is refused. Saves of the state file take the
-same kind of lock, on `daemon-state.json.lock`.
+holds and a start is refused. A file a forced stop left behind can therefore hold a
+start back once its process ID names such a process. The message names the ID and the
+file: check that the process is not `rescale-int`, then delete the file. Saves of the
+state file take the same kind of lock, on `daemon-state.json.lock`.
 
 **Examples:**
 ```bash
@@ -2057,16 +2060,17 @@ no daemon is running it prints
 responding and `--force` is not given, it is not stopped: the command prints `Daemon
 process found (PID N) but IPC not responding.` and `It was started without --ipc, or
 it is not answering.`, and exits `1` with `daemon (PID N) was not stopped. Use
-'rescale-int daemon stop --force' or 'kill N' to terminate it`, and writes no error
-report. On Windows the error names `daemon stop --force` and ending the `rescale-int`
-process in Task Manager, which also ends a daemon an earlier version of Interlink
-started. While a service from an earlier version is running, `daemon stop` and `daemon
+'rescale-int daemon stop --force' or 'kill N' to terminate it. If PID N is not a
+rescale-int process, delete <PID file>`, and writes no error report. On Windows the error
+names `daemon stop --force` and ending the `rescale-int` process in Task Manager, which
+also ends a daemon an earlier version of Interlink started, and gives the same advice
+about the PID file. While a service from an earlier version is running, `daemon stop` and `daemon
 status` print `A Windows service from an earlier version is running; restart Windows, or
 run 'rescale-int service uninstall' as administrator.`, and `daemon stop` still stops
 your own daemon.
 
 **Flags:**
-- `--force` — if the daemon is not reachable over IPC (e.g. started without `--ipc`), refuses the shutdown or does not exit in time, terminate the process directly using its recorded PID, and wait for it to exit. The process is ended only if it is your own Interlink daemon, started as `rescale-int daemon run` (or, on macOS and Linux, `rescale-int-gui daemon run`), so a daemon run from a renamed copy, or with options between `daemon` and `run`, is not ended; on macOS and Linux it is sent SIGTERM first, and SIGKILL if that has not ended it.
+- `--force` — if the daemon is not reachable over IPC (e.g. started without `--ipc`), refuses the shutdown or does not exit in time, terminate the process directly using its recorded PID, and wait for it to exit. The process is ended only if it is your own Interlink daemon, started as `rescale-int daemon run` (or, on macOS and Linux, `rescale-int-gui daemon run`), so a daemon run from a renamed copy, or with options between `daemon` and `run`, is not ended; on macOS and Linux it is sent SIGTERM first, and SIGKILL if that has not ended it. A process whose owner or start cannot be read is not ended either: the error is `cannot tell whether PID N is this user's daemon (…), so it was not ended. If PID N is not a rescale-int process, delete <PID file>`.
 
 #### daemon config
 
@@ -2313,7 +2317,9 @@ download directory. The per-job subdirectory (job name, or job ID with
 
 #### Auto-Start on Login
 
-On **Windows with the MSI installer**, the installer registers the system tray app (`rescale-int-tray.exe`) under `HKCU\...\Run`, and when you sign in the tray starts auto-download if it is enabled in `daemon.conf`, waiting up to a minute for a download folder on a mapped drive to appear. The daemon runs as you, so it can reach your mapped network drives. You can also start and stop it from the Setup tab; the tray can start, pause and resume it and trigger a scan.
+On **Windows with the MSI installer**, the installer registers the system tray app (`rescale-int-tray.exe`) under `HKCU\...\Run`, and when you sign in the tray starts auto-download if it is enabled in `daemon.conf`, waiting up to a minute for a download folder on a mapped drive to appear. The daemon runs as you, so it can reach your mapped network drives. You can also start, stop, pause and resume it and trigger a scan from the Setup tab; the tray can start, pause and resume it and trigger a scan.
+
+Pausing takes effect inside a poll as well as between polls. The job being checked or downloaded finishes, a listing of jobs under way runs to its end, and no other job is started. No poll starts while auto-download is paused. The jobs left wait for the first poll after a resume, which checks them first.
 
 On **Mac and Linux**, configure auto-start using the system's init system. Interlink does not ship a built-in provisioning flow for launchd or systemd-user; the instructions below are for users who want to wire this up themselves:
 
@@ -2433,7 +2439,7 @@ rescale-int daemon status [flags]
 - Per-user detail (download folder, jobs downloaded, jobs the last scan left to other
   clients downloading them, workspace folders it skipped, jobs it left out as older
   than the lookback window, and jobs it left unchecked for the next scan when its
-  time ran out) where the daemon reports it
+  time ran out or auto-download was paused) where the daemon reports it
 
 **State-file view** (no daemon answering):
 - Whether a daemon process was found at all, and whether it is likely missing `--ipc`
@@ -2445,9 +2451,9 @@ rescale-int daemon status [flags]
 - Recent download history, and failed downloads with their error text
 
 "Whether a daemon process was found" is decided by the PID file, which every
-`daemon run` writes. On Windows, a daemon that holds the PID file but does not answer
-gets the same advice as in [`daemon stop`](#daemon-stop) about a daemon an earlier
-version started.
+`daemon run` writes. When a process holds the PID file but does not answer, the command
+prints `If PID N is not a rescale-int process, delete <PID file>.`, and on Windows also
+the advice in [`daemon stop`](#daemon-stop) about a daemon an earlier version started.
 
 **Example:**
 ```bash
