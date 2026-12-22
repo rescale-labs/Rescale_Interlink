@@ -46,6 +46,9 @@ Most of this release is fixes, but some of them change what a script or a routin
   - `jobs watch` when a job's last download pass failed or was cancelled;
   - `automations list` when the platform answers with an HTTP error, such as 401 or 403; a
     404 still lists no automations;
+  - `jobs submit` and `pur make-dirs-csv` when the command line carries a name they do not
+    read, such as the second file of `--files a.dat b.dat` or of an unquoted `--files *.dat`;
+    such names used to be passed over, so the job got the first file only;
   - `daemon run --once` when its scan failed: the jobs, or the workspace folders, could
     not be listed;
   - `daemon stop` when the daemon is still running 10 seconds after the request, and when
@@ -557,6 +560,9 @@ removed.
 - `automations list`, `automations get` and the app's **Load Automations** button report
   an HTTP error from the platform, such as 401 or 403, with its status, instead of an
   empty list. A 404, which the platform gives some accounts, still means no automations.
+- `jobs submit` and `pur make-dirs-csv` stop with `unexpected argument "<name>": …` when a
+  name follows a flag's value after a space, and say how to give several: comma-separated,
+  or the flag repeated, with a pattern quoted. Their help examples show those forms.
 
 ### Auto-download: workspace folders, several computers, job-named folders
 
@@ -909,7 +915,7 @@ disk-full.
   or one whose owner this user is not allowed to inspect (another login on Windows) — is
   never cleared automatically: that file uploads without resume until you delete the lock
   the notice names. Compat mode and PUR batches print the notice on standard error, and
-  the app records it in the Activity tab, at the DEBUG level. Locks left by v4.9.8, and on
+  the app shows it in the Activity tab as a warning. Locks left by v4.9.8, and on
   macOS locks left across a reboot, need the manual step in
   [Before you upgrade](#before-you-upgrade). Two Windows machines or Linux virtual
   machines cloned from one image with the same machine ID count as one machine for this

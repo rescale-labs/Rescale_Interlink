@@ -1814,7 +1814,7 @@ rescale-int jobs submit --job-id <id>
 - `-f, --job-file string` - Path to job specification JSON file
 - `-s, --script string` - Path to SGE-style script with `#RESCALE_*` metadata
 - `-j, --job-id string` - Existing job ID to submit (use with `--submit` only)
-- `--files strings` - Input files to upload (comma-separated, supports glob patterns as [`files upload`](#files-upload) does). Quote a pattern, `--files "*.dat"`: a second name after a space, as the shell makes of an unquoted one, is not part of the flag and is dropped without an error. They are attached after the input files the job file (`inputFiles`) or the script (`#RESCALE_EXISTING_FILES`) already names
+- `--files strings` - Input files to upload (comma-separated, supports glob patterns as [`files upload`](#files-upload) does). Quote a pattern, `--files "*.dat"`: a second name after a space, as the shell makes of an unquoted one, is not part of the flag, and the command stops with `unexpected argument "<name>": the command reads only flags; to give several files, use --files a.dat,b.dat or repeat --files, and quote a pattern (--files "*.dat")`. They are attached after the input files the job file (`inputFiles`) or the script (`#RESCALE_EXISTING_FILES`) already names
 - `--create` - Create job only (don't submit)
 - `--submit` - Create and submit job (default behavior)
 - `-E, --end-to-end` - Full workflow: upload, create, submit, then monitor until the job finishes. Results are downloaded only if `--download` is also given
@@ -2817,7 +2817,7 @@ rescale-int pur make-dirs-csv --template TEMPLATE --output OUTPUT --pattern PATT
 - `--run-subpath string` - Subdirectory path to navigate before finding runs. Without `--part-dirs`, a missing subpath fails the command; with it, a project that lacks the subpath is skipped
 - `--validation-pattern string` - File pattern to validate directories: a run directory holding no matching file is skipped
 - `--start-index int` - Starting index for job numbering (default: 1), for run directories whose name holds no number. `Run_7` is numbered 7 whatever this flag says
-- `--part-dirs strings` - Project directories for multi-part mode. This takes **one** argument: give the directories comma-separated, or repeat the flag. Space-separating them — which the command's own usage example does — supplies only the first; the rest are consumed as positional arguments and dropped without an error, so the run reports `partDirs=1` and generates jobs from that one directory alone
+- `--part-dirs strings` - Project directories for multi-part mode. This takes **one** argument: give the directories comma-separated, or repeat the flag. A directory after a space is not part of the flag, and the command stops with `unexpected argument "<dir>": the command reads only flags; to give several directories, use --part-dirs a,b or repeat --part-dirs, and quote a pattern (--pattern "Run_*")`
 
 Every `Directory` it writes is absolute, and a run folder that is a symbolic link is
 written as the folder it points to; job names still come from the name it was found
