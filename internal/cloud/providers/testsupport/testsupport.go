@@ -95,9 +95,9 @@ func S3SignatureMismatch(edit func(canonical string) string) nethttp.HandlerFunc
 	}
 }
 
-// BreaksFirstGet answers every GET with Body as a whole object, except the
-// first, which stops half way through the body and drops the connection. It
-// counts the GETs, and those that asked for a range.
+// BreaksFirstGet answers a HEAD with Body's size and every GET with Body as a
+// whole object, except the first GET, which stops half way through the body and
+// drops the connection. It counts the GETs, and those that asked for a range.
 type BreaksFirstGet struct {
 	Body         []byte
 	Gets, Ranged atomic.Int32
@@ -109,6 +109,9 @@ func (b *BreaksFirstGet) ServeHTTP(w nethttp.ResponseWriter, r *nethttp.Request)
 	}
 	w.Header().Set("Content-Length", strconv.Itoa(len(b.Body)))
 	w.Header().Set("ETag", `"0x8DEXAMPLE"`)
+	if r.Method == nethttp.MethodHead {
+		return
+	}
 	if b.Gets.Add(1) > 1 {
 		_, _ = w.Write(b.Body)
 		return

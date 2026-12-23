@@ -35,16 +35,11 @@ func (p *Provider) DownloadEncryptedFile(ctx context.Context, params transfer.Le
 		return fmt.Errorf("failed to refresh credentials: %w", err)
 	}
 
-	// Get file size from params, or fetch from Azure if not provided
-	fileSize := params.FileSize
-	if fileSize == 0 {
-		// Fetch file size from Azure metadata
-		props, err := azureClient.GetBlobProperties(ctx, params.RemotePath)
-		if err != nil {
-			return fmt.Errorf("failed to get blob properties: %w", err)
-		}
-		fileSize = props.ContentLength
+	props, err := azureClient.GetBlobProperties(ctx, params.RemotePath)
+	if err != nil {
+		return fmt.Errorf("failed to get blob properties: %w", err)
 	}
+	fileSize := props.ContentLength
 
 	azureClient.StartPeriodicRefresh(ctx)
 	defer azureClient.StopPeriodicRefresh()

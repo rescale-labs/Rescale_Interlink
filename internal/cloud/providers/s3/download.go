@@ -52,19 +52,15 @@ func (p *Provider) DownloadEncryptedFile(ctx context.Context, params transfer.Le
 		return fmt.Errorf("failed to refresh credentials: %w", err)
 	}
 
-	// Get file size from params, or fetch from S3 if not provided
-	fileSize, etag := params.FileSize, ""
-	if fileSize == 0 {
-		// Fetch file size from S3 metadata
-		headResp, err := s3Client.HeadObject(ctx, params.RemotePath)
-		if err != nil {
-			return fmt.Errorf("failed to get object metadata: %w", err)
-		}
-		if fileSize, err = required(headResp.ContentLength, "Content-Length"); err != nil {
-			return err
-		}
-		etag = aws.ToString(headResp.ETag)
+	headResp, err := s3Client.HeadObject(ctx, params.RemotePath)
+	if err != nil {
+		return fmt.Errorf("failed to get object metadata: %w", err)
 	}
+	fileSize, err := required(headResp.ContentLength, "Content-Length")
+	if err != nil {
+		return err
+	}
+	etag := aws.ToString(headResp.ETag)
 
 	// Choose download method based on file size and transfer handle
 	if fileSize > constants.MultipartThreshold {

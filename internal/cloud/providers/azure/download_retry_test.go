@@ -23,7 +23,7 @@ func TestSmallDownloadThatBreaksOffIsRetried(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "results.dat.encrypted")
 
 	err := provider.DownloadEncryptedFile(context.Background(), transfer.LegacyDownloadParams{RemotePath: "user/job/results.dat",
-		EncryptedPath: path, FileSize: int64(len(server.Body)), ProgressCallback: func(float64) {}})
+		EncryptedPath: path, ProgressCallback: func(float64) {}})
 
 	got, _ := os.ReadFile(path)
 	if err != nil || !bytes.Equal(got, server.Body) {
