@@ -89,12 +89,14 @@ export function SingleJobTab() {
   const resetSingleJob = useSingleJobStore((s) => s.reset)
 
   const activeRun = useRunStore((s) => s.activeRun)
+  const queuedJob = useRunStore((s) => s.queuedJob)
   const queueStatus = useRunStore((s) => s.queueStatus)
   const cancelRun = useRunStore((s) => s.cancelRun)
   const clearActiveRun = useRunStore((s) => s.clearActiveRun)
 
   // Derive whether a run is currently active (for queue behavior)
   const isRunActive = activeRun?.status === 'active'
+  const queueTaken = isRunActive && queuedJob !== null
 
   // Load memory on mount
   useEffect(() => {
@@ -821,15 +823,19 @@ export function SingleJobTab() {
             </button>
             <button
               onClick={handleSubmit}
+              disabled={queueTaken}
+              title={queueTaken ? 'One run can be queued at a time' : undefined}
               className={clsx(
                 'flex items-center gap-2 px-6 py-2 text-white rounded',
-                isRunActive
-                  ? 'bg-yellow-500 hover:bg-yellow-600'
+                queueTaken ? 'bg-gray-400 cursor-not-allowed'
+                  : isRunActive ? 'bg-yellow-500 hover:bg-yellow-600'
                   : 'bg-green-500 hover:bg-green-600'
               )}
             >
               <PlayIcon className="w-5 h-5" />
-              {isRunActive ? 'Queue Job' : 'Submit Job'}
+              {!isRunActive ? 'Submit Job'
+                : queuedJob && !queueStatus?.startsWith('failed') ? 'Run Queued'
+                : 'Queue Job'}
             </button>
           </div>
         </div>

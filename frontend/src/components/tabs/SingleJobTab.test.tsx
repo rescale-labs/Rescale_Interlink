@@ -191,6 +191,22 @@ it('SingleJobTab names a queued job that was refused, on any step', () => {
   expect(screen.getByRole('button', { name: 'Start Again' })).toBeInTheDocument()
 })
 
+// Queueing the job here would drop the run that waits or is kept.
+it.each([
+  ['queued', 'Run Queued'],
+  ['failed: FAKE: refused', 'Queue Job'],
+])('SingleJobTab queues no second run while one is %s', (queueStatus, label) => {
+  const queuedJob = { runType: 'pur', input: { jobs: [{ jobName: 'Run_1' }, { jobName: 'Run_2' }] } } as QueuedJob
+  singleRun('active', [row()])
+  useRunStore.setState({ queueStatus, queuedJob })
+  useSingleJobStore.setState({ state: 'inputsReady', directory: '/scratch/Sim_B' })
+
+  render(<SingleJobTab />)
+  const button = screen.getByRole('button', { name: label })
+  expect(button).toBeDisabled()
+  expect(button).toHaveAttribute('title', 'One run can be queued at a time')
+})
+
 describe('SingleJobTab starting a job whose settings were refused', () => {
   it('stays on the review step and shows why nothing started, until the step is left', async () => {
     let refuse!: (err: Error) => void
