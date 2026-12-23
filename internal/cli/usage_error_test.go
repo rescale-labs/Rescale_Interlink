@@ -96,6 +96,22 @@ func TestRefusalsSaveNoReport(t *testing.T) {
 	}
 }
 
+// Asked while no coordinator runs, as on an idle machine, its status is an
+// answer and not a failure to report.
+func TestCoordinatorStatusWithoutOneSavesNoReport(t *testing.T) {
+	home := t.TempDir()
+	for _, env := range []string{"HOME", "USERPROFILE", "XDG_CONFIG_HOME", "LOCALAPPDATA"} {
+		t.Setenv(env, home)
+	}
+	err := runPURCommand(t, newCoordinatorStatusCmd())
+	if err == nil {
+		t.Skip("this user's coordinator is running") // on Windows its pipe is not in the home folder
+	}
+	if saved := reporting.HandleCLIError(err, "cli", "rescale-int ratelimit-coordinator status", ""); saved != "" {
+		t.Errorf("saved a report for %q at %s", err, saved)
+	}
+}
+
 // A plan that cannot fetch the core types says so once.
 func TestPlanSaysOnceWhatItCouldNotFetch(t *testing.T) {
 	usePURConfig(t)

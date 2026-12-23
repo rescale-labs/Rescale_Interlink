@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/rescale/rescale-int/internal/ratelimit/coordinator"
+	"github.com/rescale/rescale-int/internal/reporting"
 )
 
 // newCoordinatorCmd creates the hidden ratelimit-coordinator command group.
@@ -86,7 +88,11 @@ func newCoordinatorStatusCmd() *cobra.Command {
 
 			state, err := client.GetState(ctx)
 			if err != nil {
-				return fmt.Errorf("coordinator not running or unreachable: %w", err)
+				err = fmt.Errorf("coordinator not running or unreachable: %w", err)
+				if errors.Is(err, coordinator.ErrCoordinatorUnreachable) {
+					return reporting.UsageError(err) // one runs only while something uses the platform
+				}
+				return err
 			}
 
 			fmt.Printf("Rate Limit Coordinator Status\n")
