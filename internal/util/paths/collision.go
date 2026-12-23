@@ -1,4 +1,5 @@
-// Package paths provides utilities for file path handling in downloads.
+// Package paths gives the files of a download paths that do not collide, and
+// replaces files atomically.
 package paths
 
 import (
@@ -8,9 +9,9 @@ import (
 	"strings"
 )
 
-// FileForDownload represents a file to be downloaded with source and destination info.
-// Used by both CLI and GUI download code paths so collision-handling behavior stays
-// consistent across entry points.
+// FileForDownload represents a file to be downloaded with source and destination
+// info. The CLI's file and job downloads resolve name collisions with it; the
+// app does not.
 type FileForDownload struct {
 	FileID    string // Unique file identifier from Rescale
 	Name      string // Original filename

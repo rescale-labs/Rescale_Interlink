@@ -1,5 +1,5 @@
 // Package filter provides reusable file filtering logic.
-// This package is shared across jobs, files, and folders to ensure consistency.
+// The job and file commands and the file scans share it, to stay consistent.
 package filter
 
 import (

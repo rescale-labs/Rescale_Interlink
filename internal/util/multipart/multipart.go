@@ -17,11 +17,8 @@ type RunDirectoryEntry struct {
 	RunName     string // Base name of the run directory (e.g., "Run_1")
 }
 
-// CollectAllRunDirectories collects ALL run directories from all project directories without deduplication.
-//
-// Instead of deduplicating
-// runs based on priority, this function collects every run directory from every project,
-// allowing duplicate run names across projects to be processed as separate jobs.
+// CollectAllRunDirectories collects the run directories of every project
+// directory: its folders that match subdirPattern, hidden ones aside.
 //
 // Args:
 //   - partDirs: List of project directory paths (e.g., ["Proj1", "Proj2"])

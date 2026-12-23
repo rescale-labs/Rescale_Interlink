@@ -40,8 +40,8 @@ type ScanOpts struct {
 
 // ScanDirectories scans one or more project directories for run directories,
 // applies validation, and generates unique job names.
-// Used by the make-dirs-csv CLI only; Engine.ScanToSpecs runs its own loop over
-// CollectAllRunDirectories and does not route through here.
+// Used by the make-dirs-csv CLI only; the app's Engine.ScanToSpecs scans one
+// root in a loop of its own and shares only ValidateRunDirectory.
 //
 // Multi-part mode (PartDirs non-empty): scans each project directory, collects
 // all matching subdirectories, validates them, and generates job names with
