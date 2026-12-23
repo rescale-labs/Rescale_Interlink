@@ -322,9 +322,6 @@ const (
 	// Software/hardware scans can fetch 100+ pages with rate limiting at 0.5s/request.
 	// Set high because 30s caused "context deadline exceeded" on page 5+.
 	PaginatedAPITimeout = 5 * time.Minute
-
-	// ValidationCacheTTL - time-to-live for cached validation results (5 minutes)
-	ValidationCacheTTL = 5 * time.Minute
 )
 
 // HTTP Client Timeouts
