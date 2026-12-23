@@ -6,8 +6,6 @@ import (
 	"crypto/fips140"
 	"errors"
 	"fmt"
-	"io"
-	"log"
 	"os"
 	"os/signal"
 	"strings"
@@ -17,10 +15,9 @@ import (
 
 	"github.com/rescale/rescale-int/internal/logging"
 	"github.com/rescale/rescale-int/internal/progress"
-	"github.com/rescale/rescale-int/internal/ratelimit"
-	"github.com/rescale/rescale-int/internal/ratelimit/coordinator"
 	"github.com/rescale/rescale-int/internal/reporting"
 	"github.com/rescale/rescale-int/internal/resources"
+	"github.com/rescale/rescale-int/internal/startup"
 	"github.com/rescale/rescale-int/internal/version"
 )
 
@@ -101,29 +98,21 @@ Security:
 				logging.SetGlobalLevel(-1) // Debug level (zerolog.DebugLevel)
 			}
 
-			// The transfer path writes its [BATCH]/[SLOT]/[CRED]/[TIMING]
-			// diagnostics through the standard logger. Straight to the terminal
-			// they land inside mpb's frame and shred the progress bars, so they
-			// are dropped unless asked for, and routed through the bars when they
-			// are. 'daemon run' installs its own bridge afterwards (RunE runs
-			// after this hook), which is what that process wants.
-			if VerboseOutput() {
-				log.SetOutput(progress.SinkWriter(os.Stderr))
-			} else {
-				log.SetOutput(io.Discard)
+			// The transfer path's diagnostics are shown only when asked for,
+			// and like the notices go through the progress bars while those are
+			// live: straight to the terminal they land inside mpb's frame and
+			// shred the bars. The notices are always shown, since "waiting on
+			// rate limit" is how the user learns why a transfer is crawling.
+			// 'daemon run' puts its own log in place of both.
+			terminal := progress.SinkWriter(os.Stderr)
+			opts := startup.Options{
+				Notice:         func(_, message string) { fmt.Fprintf(terminal, "%s\n", message) },
+				ShareRateLimit: true,
 			}
-
-			// Wire cross-process rate limit coordinator (lazy — only spawns when GetLimiter is called)
-			ratelimit.GlobalStore().SetCoordinatorEnsurer(coordinator.EnsureCoordinatorClient)
-
-			// Wire rate limit visibility notifications for CLI output.
-			// Deliberately not the standard logger: "waiting on rate limit" is how
-			// the user learns why a transfer is crawling, so it has to survive the
-			// discard above. Still goes through the bars when they are live.
-			notices := progress.SinkWriter(os.Stderr)
-			ratelimit.SetGlobalNotifyFunc(func(level, message string) {
-				fmt.Fprintf(notices, "%s\n", message)
-			})
+			if VerboseOutput() {
+				opts.Log = terminal
+			}
+			startup.Init(opts)
 		},
 	}
 

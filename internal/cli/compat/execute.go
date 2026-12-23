@@ -2,26 +2,28 @@ package compat
 
 import (
 	"fmt"
-	"io"
-	"log"
 	"os"
 	"os/signal"
 	"syscall"
 
 	"github.com/rescale/rescale-int/internal/reporting"
+	"github.com/rescale/rescale-int/internal/startup"
 )
 
 // ExecuteCompat runs the compat-mode command tree.
 // Returns (error, exitCode) where exitCode is 0 on success or 33 on error.
 func ExecuteCompat() (error, int) {
-	// Suppress [BATCH]/[DEBUG] log.Printf output in compat mode.
-	// These use Go's standard log package and pollute CLI output.
-	// RESCALE_DEBUG restores debug output for troubleshooting, redacted: a
-	// transfer's diagnostics quote storage URLs.
-	log.SetOutput(io.Discard)
+	// Scripts read compat mode's output and count its processes and its time,
+	// so it differs from the native CLI here. The transfer path's diagnostics
+	// show only with RESCALE_DEBUG, rate limit and API retry waits do not, and
+	// ShareRateLimit stays off: sharing would start the coordinator process and
+	// wait for it. A compat command therefore paces its requests alone, beside
+	// whatever the account's other Interlink processes send.
+	var opts startup.Options
 	if os.Getenv("RESCALE_DEBUG") != "" {
-		log.SetOutput(reporting.RedactWriter(os.Stderr))
+		opts.Log = os.Stderr
 	}
+	startup.Init(opts)
 
 	rootCmd, cc := NewCompatRootCmd()
 

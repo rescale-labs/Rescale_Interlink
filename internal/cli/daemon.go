@@ -27,9 +27,9 @@ import (
 	"github.com/rescale/rescale-int/internal/ipc"
 	"github.com/rescale/rescale-int/internal/logging"
 	"github.com/rescale/rescale-int/internal/pathutil"
-	"github.com/rescale/rescale-int/internal/ratelimit"
 	"github.com/rescale/rescale-int/internal/reporting"
 	"github.com/rescale/rescale-int/internal/service"
+	"github.com/rescale/rescale-int/internal/startup"
 )
 
 // daemonStopGrace bounds how long `daemon run` waits for Daemon.Stop() to
@@ -268,20 +268,16 @@ Examples:
 			})
 			logger := logging.NewLoggerWithWriter(logWriter)
 
-			// The shared transfer path logs its per-file diagnostics through the
-			// standard logger. A daemon child runs with stderr closed, so those
-			// lines went nowhere; route them into the daemon's log file and IPC
-			// buffer instead.
-			daemon.RouteStdlibLogTo(logger)
-
-			// Rate limit and retry notices do not go through the standard logger
-			// — they exist precisely because the CLI discards it — so the bridge
-			// above does not cover them. Root's PersistentPreRun pointed them at
-			// stderr, which a detached daemon child does not have. RunE runs
-			// after PersistentPreRun, so this registration is the one the daemon
-			// process keeps: throttling, cooldown and transfer-retry notices land
-			// in the log file and IPC buffer with everything else.
-			ratelimit.SetGlobalNotifyFunc(daemonNotifyFunc(logger))
+			// The root command has set the process up for a terminal, which a
+			// detached daemon child does not have. RunE runs after it, so from
+			// here the transfer diagnostics and the throttling, cooldown and
+			// API retry notices reach the log file and the IPC buffer.
+			startup.Init(startup.Options{
+				Log:            daemon.StdlibLog(logger),
+				LogStamps:      true,
+				Notice:         daemonNotifyFunc(logger),
+				ShareRateLimit: true,
+			})
 
 			// Load daemon config file
 			daemonConf, err := config.LoadDaemonConfig("")

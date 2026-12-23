@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,8 +20,10 @@ import (
 	"github.com/rescale/rescale-int/internal/api"
 	"github.com/rescale/rescale-int/internal/config"
 	"github.com/rescale/rescale-int/internal/events"
+	"github.com/rescale/rescale-int/internal/ratelimit"
 	"github.com/rescale/rescale-int/internal/reporting"
 	"github.com/rescale/rescale-int/internal/services"
+	"github.com/rescale/rescale-int/internal/startup"
 )
 
 // startStderr is the stderr the package's logger was created with: under
@@ -72,7 +76,13 @@ func TestGUICarriesNoCredentials(t *testing.T) {
 	fileLogger, fileLoggingEnabled = logFile, true
 	origOut, origErr := os.Stdout, os.Stderr
 	os.Stdout, os.Stderr = out, out
-	tee := stdLogTee(nil)
+	defer func(w io.Writer, notify func(string, string)) {
+		log.SetOutput(w)
+		ratelimit.SetGlobalNotifyFunc(notify)
+	}(log.Writer(), ratelimit.NotifyFunc())
+	opts := startupOptions(nil)
+	opts.ShareRateLimit = false // a later test's first request would start the coordinator
+	startup.Init(opts)
 
 	for _, text := range credentialErrors {
 		cause := errors.New(text)
@@ -82,7 +92,7 @@ func TestGUICarriesNoCredentials(t *testing.T) {
 			transferTaskToDTO(services.TransferTask{Error: cause}).Error,
 			enumerationEventToDTO(&events.EnumerationEvent{Error: text}).Error,
 			scanProgressEventToDTO(&events.ScanProgressEvent{Error: text}).Error)
-		fmt.Fprintln(tee, "upload failed: "+text)
+		log.Print("upload failed: " + text)
 		a.log("ERROR", "upload", "upload failed: "+text)
 	}
 	os.Stdout, os.Stderr = origOut, origErr

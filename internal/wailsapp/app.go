@@ -5,7 +5,6 @@ import (
 	"context"
 	"embed"
 	"fmt"
-	"log"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -27,11 +26,10 @@ import (
 	"github.com/rescale/rescale-int/internal/events"
 	"github.com/rescale/rescale-int/internal/ipc"
 	"github.com/rescale/rescale-int/internal/logging"
-	"github.com/rescale/rescale-int/internal/ratelimit"
-	"github.com/rescale/rescale-int/internal/ratelimit/coordinator"
 	"github.com/rescale/rescale-int/internal/reporting"
 	"github.com/rescale/rescale-int/internal/service"
 	"github.com/rescale/rescale-int/internal/services"
+	"github.com/rescale/rescale-int/internal/startup"
 )
 
 // Assets holds the embedded frontend files, passed in from main package.
@@ -254,27 +252,7 @@ func (a *App) startup(ctx context.Context) {
 		// Set EventBus for timing infrastructure so timing logs appear in Activity tab
 		cloud.SetEventBus(a.engine.Events())
 
-		// Wire cross-process rate limit coordinator (lazy — only spawns when GetLimiter is called)
-		ratelimit.GlobalStore().SetCoordinatorEnsurer(coordinator.EnsureCoordinatorClient)
-
-		// Route backend log.Printf to GUI Activity Logs via TeeWriter.
-		// This intercepts all stdlib log output and publishes to EventBus.
-		log.SetOutput(stdLogTee(a.engine.Events()))
-
-		// Wire rate limit visibility notifications for GUI Activity Logs
-		eb := a.engine.Events()
-		ratelimit.SetGlobalNotifyFunc(func(level, message string) {
-			// Use fmt.Printf instead of log.Printf to avoid double-publish
-			// via TeeWriter — the explicit PublishLog below is the intended path.
-			fmt.Printf("%s\n", message)
-			if eb != nil {
-				lvl := events.InfoLevel
-				if level == "warn" {
-					lvl = events.WarnLevel
-				}
-				eb.PublishLog(lvl, message, "rate-limit", "", nil)
-			}
-		})
+		startup.Init(startupOptions(a.engine.Events()))
 	}
 
 	// Initialize detailed logging from config
@@ -291,10 +269,25 @@ func (a *App) startup(ctx context.Context) {
 	wailsLogger.Info().Msg("Wails application started")
 }
 
-// stdLogTee is where the GUI's standard logger writes: stderr, redacted, and
-// the Activity tab through the event bus.
-func stdLogTee(bus *events.EventBus) *logging.TeeWriter {
-	return logging.NewTeeWriter(reporting.RedactWriter(os.Stderr), bus)
+// startupOptions sends the standard logger's lines to stderr, and the rate limit
+// notices to standard output, and both to the Activity tab through bus.
+func startupOptions(bus *events.EventBus) startup.Options {
+	return startup.Options{
+		Log: logging.NewTeeWriter(os.Stderr, bus),
+		Notice: func(level, message string) {
+			// Not through the standard logger, whose tee would publish the
+			// notice a second time.
+			fmt.Printf("%s\n", message)
+			if bus != nil {
+				lvl := events.InfoLevel
+				if level == "warn" {
+					lvl = events.WarnLevel
+				}
+				bus.PublishLog(lvl, message, "rate-limit", "", nil)
+			}
+		},
+		ShareRateLimit: true,
+	}
 }
 
 func getHomeDir() string {

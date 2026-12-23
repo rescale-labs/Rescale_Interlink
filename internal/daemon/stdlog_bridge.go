@@ -2,7 +2,7 @@
 package daemon
 
 import (
-	stdlog "log"
+	"io"
 	"strings"
 
 	"github.com/rescale/rescale-int/internal/logging"
@@ -23,19 +23,14 @@ func (b stdlogBridge) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// RouteStdlibLogTo redirects the standard library logger into the daemon's own
-// logger, which reaches the log file and the IPC log buffer.
+// StdlibLog returns a writer that puts the standard library logger's lines, as
+// debug entries, into the daemon's own logger, which reaches the log file and
+// the IPC log buffer. The daemon logger timestamps every entry.
 //
 // The shared transfer path writes its per-file diagnostics ([SLOT], [CRED],
 // [TIMING], [BATCH]) through the standard logger. A daemon child process is
-// started with stderr closed, so those lines were written to /dev/null —
-// exactly the diagnostics needed to explain a stalled or failing auto-download.
-//
-// Call once, from the daemon process only: the standard logger's output is
-// process-global.
-func RouteStdlibLogTo(logger *logging.Logger) {
-	// Drop the standard logger's own date/time prefix; the daemon logger
-	// timestamps every entry.
-	stdlog.SetFlags(0)
-	stdlog.SetOutput(stdlogBridge{logger: logger})
+// started with stderr closed, so anywhere else those lines are lost, and they
+// are what explains a stalled or failing auto-download.
+func StdlibLog(logger *logging.Logger) io.Writer {
+	return stdlogBridge{logger: logger}
 }
