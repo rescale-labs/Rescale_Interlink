@@ -1202,8 +1202,7 @@ Example:
 				return fmt.Errorf("failed to create API client: %w", err)
 			}
 
-			// Create pipeline with skip-upload mode
-			// The pipeline will skip tar and upload, only create and submit jobs
+			// SkipTarUpload: the pipeline only creates and submits the jobs.
 			logger.Info().Msg("Creating pipeline (submit-existing mode)")
 			pipe, err := pipeline.NewPipeline(cfg, apiClient, jobs, pipeline.PipelineOptions{
 				StateFile:             stateFile,
@@ -1214,8 +1213,6 @@ Example:
 				return fmt.Errorf("failed to create pipeline: %w", err)
 			}
 
-			// Note: The existing pipeline.Run() will handle the submit-existing logic
-			// It checks if jobs have ExtraInputFileIDs and skips tar/upload accordingly
 			ctx := GetContext()
 			if err = pipe.Run(ctx); err != nil {
 				err = fmt.Errorf("submit-existing failed: %w", err)
@@ -1253,7 +1250,7 @@ func loadConfig() (*config.Config, error) {
 
 	cfg, err := config.LoadConfigCSV(configPath)
 	if err != nil {
-		// Try to create default config
+		// Go on without the file: the key and URL can come from the merge below
 		log.Printf("Warning: Could not load config from %s, using defaults", configPath)
 		cfg = &config.Config{
 			APIKey:     apiKey,
@@ -1261,8 +1258,8 @@ func loadConfig() (*config.Config, error) {
 		}
 	}
 
-	// Merge with environment variables, token file, and flags
-	// Priority: flags > token-file > environment > defaults
+	// Merge with environment variables, token file, and flags. For the API key:
+	// --api-key > RESCALE_API_KEY > --token-file > default token file
 	cfg.MergeWithFlagsAndTokenFile(apiKey, tokenFile, apiBaseURL, "", "", 0)
 
 	// Validate required fields

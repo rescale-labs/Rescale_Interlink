@@ -109,7 +109,6 @@ func executeFileDownload(
 	fmt.Printf("Fetching metadata for %d file(s)...\n", len(fileIDs))
 
 	// PHASE 1: Fetch all file metadata first to detect filename collisions before downloading.
-	// This allows us to detect filename collisions before downloading.
 	type fileMetadata struct {
 		ID            string
 		Name          string
@@ -178,7 +177,7 @@ func executeFileDownload(
 		return fmt.Errorf("no valid files to download: %w", runDownloadBatch(ctx, nil, downloadBatchOptions{label: "FILE-DOWNLOAD", refused: refused, logger: logger}))
 	}
 
-	// PHASE 2: Build file list and resolve collisions using shared utility
+	// PHASE 2: Build file list and resolve collisions
 	downloadFiles := make([]paths.FileForDownload, len(validFiles))
 	for i, meta := range validFiles {
 		downloadFiles[i] = paths.FileForDownload{
@@ -189,7 +188,7 @@ func executeFileDownload(
 		}
 	}
 
-	// Resolve filename collisions using shared utility (consistent with GUI)
+	// Resolve filename collisions
 	downloadFiles, collisionCount := paths.ResolveCollisions(downloadFiles)
 	if collisionCount > 0 {
 		fmt.Printf("⚠️  Found %d files with duplicate names. File IDs will be appended to ensure unique downloads.\n", collisionCount)
@@ -305,8 +304,7 @@ func executeJobDownload(
 		outputDir = "."
 	}
 
-	// Pre-compute output paths and detect filename collisions
-	// Using shared paths.ResolveCollisions() utility for consistency with GUI and CLI.
+	// Pre-compute output paths and detect filename collisions.
 	// When multiple files have the same name (e.g., from different job runs), we must
 	// give them unique output paths to prevent concurrent download corruption.
 	downloadFiles := make([]paths.FileForDownload, 0, len(files))
@@ -333,7 +331,7 @@ func executeJobDownload(
 		return fmt.Errorf("no valid files to download: %w", runDownloadBatch(ctx, nil, downloadBatchOptions{label: "JOB-DOWNLOAD", refused: nameErrs, logger: logger}))
 	}
 
-	// Resolve filename collisions using shared utility
+	// Resolve filename collisions
 	downloadFiles, collisionCount := paths.ResolveCollisions(downloadFiles)
 	if collisionCount > 0 {
 		fmt.Printf("⚠️  Found %d files with duplicate names. File IDs will be appended to ensure unique downloads.\n", collisionCount)

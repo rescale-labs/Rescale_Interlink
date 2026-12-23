@@ -13,15 +13,10 @@ import (
 	"github.com/rescale/rescale-int/internal/progress"
 )
 
-// =============================================================================
-// Unified Conflict Resolution System
-// =============================================================================
+// The prompts below offer these answers to a conflict or an error:
 //
-// This package provides a consistent conflict resolution framework for all
-// file and folder operations. The unified types use consistent naming:
-//
-//   - Skip:      Don't process this item (was also called "Ignore")
-//   - Overwrite: Replace existing item (was also called "Anyway" for uploads)
+//   - Skip:      Don't process this item
+//   - Overwrite: Replace the existing item; 'files upload' uploads beside it
 //   - Merge:     For folders only - use existing folder, process contents
 //   - Resume:    For downloads only - continue interrupted transfer
 //   - Continue:  For errors only - skip the error and proceed
@@ -30,8 +25,6 @@ import (
 // Suffixes:
 //   - Once: Apply to this item only, prompt again for next conflict
 //   - All:  Apply to all remaining conflicts of this type
-//
-// =============================================================================
 
 // promptWriter returns where an interactive prompt should write. While progress
 // bars are live mpb owns the terminal, so the menu has to go through mpb's writer

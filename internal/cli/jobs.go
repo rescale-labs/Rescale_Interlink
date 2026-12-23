@@ -1322,8 +1322,8 @@ func resolveAnalysisVersion(ctx context.Context, apiClient *api.Client, analysis
 	return analysis.ResolveVersion(ctx, apiClient, analysisCode, versionInput)
 }
 
-// downloadJobResults downloads all output files from a completed job
-// Uses the same modern infrastructure as the jobs download command
+// downloadJobResults downloads all output files from a completed job, as
+// 'jobs download' without a filter does.
 func downloadJobResults(ctx context.Context, jobID string, apiClient *api.Client, logger *logging.Logger) error {
 	fmt.Println()
 	fmt.Println("======================================================================")
@@ -1334,9 +1334,5 @@ func downloadJobResults(ctx context.Context, jobID string, apiClient *api.Client
 	// Create output directory: job_<jobID>_results/
 	outputDir := fmt.Sprintf("job_%s_results", jobID)
 
-	// Use the same helper as jobs download command for consistency
-	// This provides concurrent downloads, modern progress UI, and fixes zerolog warnings
-	// No filters for E2E workflow - download all files
-	// Use strict checksum verification (skipChecksum=false)
 	return executeJobDownload(ctx, jobID, outputDir, 5, false, false, false, false, nil, nil, nil, nil, apiClient, logger)
 }

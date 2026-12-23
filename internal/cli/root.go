@@ -60,7 +60,6 @@ func FIPSStatus() string {
 	return "[FIPS: disabled]"
 }
 
-// NewRootCmd creates the root command for CLI mode.
 // applyTimingFlag turns --timing into RESCALE_TIMING=1, which is what the
 // transfer path's timing check reads. The variable is set rather than mirrored
 // in memory so a subprocess (the rate limit coordinator, a daemon) inherits it,
@@ -71,6 +70,7 @@ func applyTimingFlag(enabled bool) {
 	}
 }
 
+// NewRootCmd creates the root command for CLI mode.
 func NewRootCmd() *cobra.Command {
 	rootCmd := &cobra.Command{
 		Use:   "rescale-int",

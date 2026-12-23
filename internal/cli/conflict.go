@@ -1,8 +1,3 @@
-// Shared conflict resolution state machine.
-//
-// Replaces inline mutex+prompt+update patterns across download_helper.go,
-// folder_download_helper.go, and folder_upload_helper.go with a single generic
-// implementation.
 package cli
 
 import "sync"

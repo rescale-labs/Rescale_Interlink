@@ -249,7 +249,7 @@ func uploadDirectoryPipelined(
 
 	batchCh := make(chan cliPipelinedUploadItem, constants.WorkChannelBuffer)
 
-	// Start RunBatchFromChannel consumer (unchanged from pre-2b)
+	// Start RunBatchFromChannel consumer
 	var batchWg sync.WaitGroup
 	var batch *transfer.BatchResult
 	batchWg.Add(1)
