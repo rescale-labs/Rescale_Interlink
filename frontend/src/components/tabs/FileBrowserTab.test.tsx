@@ -198,6 +198,33 @@ describe('FileBrowserTab upload destination', () => {
   })
 })
 
+describe('FileBrowserTab folder upload', () => {
+  it('names the existing folder it merges into, and no file count', async () => {
+    seedStore({ currentFolderId: 'lib-folder-123', breadcrumb: [{ id: 'lib-folder-123', name: 'My Library' }] })
+    const folder = { ...fileItem('/home/user/runs', 'runs'), isFolder: true }
+    useFileBrowserStore.setState(state => ({
+      local: { ...state.local, items: [folder, LOCAL_FILE], selection: { selectedIds: new Set([folder.id, LOCAL_FILE.id]), lastSelectedId: null } },
+    }))
+    vi.mocked(App.CheckFoldersExistForUpload).mockResolvedValueOnce([wailsapp.FolderExistsCheckDTO.createFrom({ exists: true })])
+    vi.mocked(App.StartFolderUpload).mockResolvedValueOnce(
+      wailsapp.FolderUploadResultDTO.createFrom({ filesQueued: 0, mergedInto: 'runs' })
+    )
+    // The files' transfers start last; held here, the line written before them stays up.
+    let started: () => void = () => {}
+    vi.mocked(App.StartTransfers).mockImplementationOnce(() => new Promise<void>(r => { started = r }))
+
+    render(<FileBrowserTab />)
+    fireEvent.click(uploadButton())
+    fireEvent.click(screen.getByRole('button', { name: 'Upload' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Merge' }))
+    await waitFor(() => expect(App.StartTransfers).toHaveBeenCalled())
+    expect(screen.queryByText(/Merged 0 files/)).toBeNull()
+
+    await act(async () => { started() })
+    expect(screen.getByText('Upload started: 1 folder(s) and 1 file(s). Merging into existing folder(s): runs.')).toBeInTheDocument()
+  })
+})
+
 describe('FileBrowserTab folder download', () => {
   const folderItem = (name: string) => ({ ...fileItem(name, name), isFolder: true })
   const refusal = 'Failed to create root folder: a file named runs is in the way in /home/user'

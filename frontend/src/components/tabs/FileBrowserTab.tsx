@@ -275,7 +275,9 @@ export function FileBrowserTab() {
         switchToTab('Transfers')
       }
 
-      // Upload folders first using StartFolderUpload
+      // Upload folders first using StartFolderUpload. It returns before it has
+      // looked for files, so there is no file count to report here.
+      const mergedInto: string[] = []
       for (const folder of folders) {
         setStatus(`Uploading folder: ${folder.name}...`)
         console.log(`[FileBrowserTab] Starting folder upload: ${folder.name} (id: ${folder.id}) to ${destFolderId}`)
@@ -291,7 +293,7 @@ export function FileBrowserTab() {
           return
         } else if (result.mergedInto) {
           console.log(`[FileBrowserTab] Merged into existing folder: ${result.mergedInto}`)
-          setStatus(`Merged ${result.filesQueued} files into existing folder "${result.mergedInto}"`)
+          mergedInto.push(result.mergedInto)
         } else {
           console.log(`[FileBrowserTab] Folder upload success: ${result.foldersCreated} folders, ${result.filesQueued} files queued`)
         }
@@ -321,7 +323,8 @@ export function FileBrowserTab() {
       const statusParts = []
       if (folders.length > 0) statusParts.push(`${folders.length} folder(s)`)
       if (files.length > 0) statusParts.push(`${files.length} file(s)`)
-      setStatus(`Upload started: ${statusParts.join(' and ')}.`)
+      const mergeNote = mergedInto.length > 0 ? ` Merging into existing folder(s): ${mergedInto.join(', ')}.` : ''
+      setStatus(`Upload started: ${statusParts.join(' and ')}.${mergeNote}`)
 
       if (files.length > 0 || folders.length > 0) {
         switchToTab('Transfers')
