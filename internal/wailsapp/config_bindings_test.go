@@ -289,7 +289,16 @@ func appWithSettings(t *testing.T, cfg config.Config) *App {
 // some of each, and so does everything else that reads them.
 func TestARunStartsWithOneSetOfSettings(t *testing.T) {
 	setIsolatedUserConfigEnv(t)
-	app := appWithSettings(t, config.Config{TarWorkers: 1, UploadWorkers: 1, JobWorkers: 1, ExcludePatterns: []string{"1"}})
+	// The engine's own connection settings stay, so that its client is theirs
+	// and a run may start.
+	eng, err := core.NewEngine(nil)
+	if err != nil {
+		t.Fatalf("NewEngine: %v", err)
+	}
+	eng.ChangeConfig(func(c *config.Config) {
+		c.TarWorkers, c.UploadWorkers, c.JobWorkers, c.ExcludePatterns = 1, 1, 1, []string{"1"}
+	})
+	app := &App{engine: eng}
 
 	done := make(chan struct{})
 	go func() {

@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rescale/rescale-int/internal/api"
 	"github.com/rescale/rescale-int/internal/config"
 	"github.com/rescale/rescale-int/internal/events"
 	"github.com/rescale/rescale-int/internal/models"
@@ -38,7 +37,7 @@ func TestStoppedRunLogsThatItWasStopped(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			engine.apiClient = api.NewClientForTest(&config.Config{APIBaseURL: server.URL, APIKey: "test-key"})
+			serveFrom(engine, server.URL)
 			logs := engine.Events().Subscribe(events.EventLog)
 			job := models.JobSpec{JobName: "job1", Command: "run", CoreType: "emerald", CoresPerSlot: 1, Slots: 1,
 				ExtraInputFileIDs: "file1"}

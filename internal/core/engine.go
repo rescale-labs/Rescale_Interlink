@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -173,6 +174,24 @@ func sameAPIClient(a, b *config.Config) bool {
 		a.ProxyPassword == b.ProxyPassword &&
 		a.NoProxy == b.NoProxy &&
 		a.ProxyWarmup == b.ProxyWarmup
+}
+
+// ErrClientNotCurrent is why a run does not start while the API client in use
+// was built from other connection settings than the run's: it would go to the
+// account, platform or proxy of the settings before.
+var ErrClientNotCurrent = errors.New("the connection settings were changed and the new ones are not in use yet: " +
+	"wait a moment and start again, or apply them again in the Setup tab")
+
+// ClientServes returns ErrClientNotCurrent unless the API client in use was
+// built from cfg's connection settings. It was not while the client for a
+// change is being built, or after that failed.
+func (e *Engine) ClientServes(cfg *config.Config) error {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if !sameAPIClient(e.apiClient.GetConfig(), cfg) {
+		return ErrClientNotCurrent
+	}
+	return nil
 }
 
 // RefreshAPIClient builds an API client from the current settings and switches
@@ -467,6 +486,9 @@ func (e *Engine) RunFromSpecsWithOptions(ctx context.Context, jobs []models.JobS
 
 	if cfg.APIKey == "" {
 		return fmt.Errorf("API key not configured - please enter your API key in the Setup tab and click 'Apply Changes' before running jobs")
+	}
+	if err := e.ClientServes(cfg); err != nil {
+		return err
 	}
 
 	if len(jobs) == 0 {

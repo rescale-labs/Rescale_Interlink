@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rescale/rescale-int/internal/api"
 	"github.com/rescale/rescale-int/internal/config"
 	"github.com/rescale/rescale-int/internal/events"
 	"github.com/rescale/rescale-int/internal/models"
@@ -172,7 +171,7 @@ func TestRunIsBuiltFromTheCheckedConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checked := engine.GetConfig()
+	var checked *config.Config
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/FAKE-PARENT/contents/") {
 			engine.ChangeConfig(func(c *config.Config) { c.TarWorkers = -1 })
@@ -182,7 +181,8 @@ func TestRunIsBuiltFromTheCheckedConfig(t *testing.T) {
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
 	defer server.Close()
-	engine.apiClient = api.NewClientForTest(&config.Config{APIBaseURL: server.URL, APIKey: "test-key"})
+	serveFrom(engine, server.URL)
+	checked = engine.GetConfig()
 	defer func() {
 		if r := recover(); r != nil {
 			t.Fatalf("the run was built from the changed config: %v", r)

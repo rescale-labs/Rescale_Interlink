@@ -615,6 +615,11 @@ func (a *App) runConfig(jobs []models.JobSpec) (*config.Config, error) {
 	if err := pipeline.ValidateBatch(cfg, jobs); err != nil {
 		return nil, err
 	}
+	// The client for a new key, platform or proxy is built in the background.
+	// A run started before it is in place would go to the account before.
+	if err := a.engine.ClientServes(cfg); err != nil {
+		return nil, err
+	}
 	return cfg, nil
 }
 

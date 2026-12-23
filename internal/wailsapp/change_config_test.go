@@ -1,6 +1,7 @@
 package wailsapp
 
 import (
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/rescale/rescale-int/internal/config"
+	"github.com/rescale/rescale-int/internal/core"
 	"github.com/rescale/rescale-int/internal/events"
 )
 
@@ -42,5 +44,15 @@ func TestAClientThatCannotBeBuiltReachesTheActivityLog(t *testing.T) {
 		case <-timeout:
 			t.Fatal("no error in the Activity log after the client could not be built")
 		}
+	}
+}
+
+// The client for a new key is built in the background. A run asked for before
+// it is in place would go to the account before, so it is refused at once.
+func TestNoRunBeforeTheNewClientIsInPlace(t *testing.T) {
+	a, eng := appWithEngine(t)
+	eng.ChangeConfig(func(cfg *config.Config) { cfg.APIKey = "another-account" })
+	if _, err := a.runConfig(nil); !errors.Is(err, core.ErrClientNotCurrent) {
+		t.Errorf("a run with the earlier key's client: %v, want %v", err, core.ErrClientNotCurrent)
 	}
 }

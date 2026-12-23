@@ -1,6 +1,8 @@
 package core
 
 import (
+	"context"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -153,4 +155,38 @@ func TestSettingsAskForAClientUntilTheyHaveOne(t *testing.T) {
 	asks("the same settings after a refresh that succeeded", false, withoutWarmup)
 	asks("another worker count after it", false, otherWorkers)
 	asks("the warm-up alone", true, func(cfg *config.Config) { cfg.ProxyWarmup = true })
+}
+
+// A run goes to the account of the client it is given. While the client for
+// changed connection settings is not in place, no run starts.
+func TestNoRunWhileTheClientIsNotTheSettingsOwn(t *testing.T) {
+	engine, err := NewEngine(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := func(key string) *api.Client {
+		engine.ChangeConfig(func(cfg *config.Config) { cfg.APIKey = key })
+		client, err := api.NewClient(engine.GetConfig())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return client
+	}
+	engine.useAPIClient(change("first"))
+	second := change("second")
+	if err := engine.RunFromSpecsWithOptions(context.Background(), nil, "", RunOptions{}); !errors.Is(err, ErrClientNotCurrent) {
+		t.Errorf("a run with the first key's client and the second key's settings: %v, want it refused", err)
+	}
+	engine.useAPIClient(second)
+	if err := engine.RunFromSpecsWithOptions(context.Background(), nil, "", RunOptions{}); err == nil || errors.Is(err, ErrClientNotCurrent) {
+		t.Errorf("a run once the client is the second key's: %v, want it to get as far as its jobs", err)
+	}
+}
+
+// serveFrom points the engine at a fake platform, its settings and its client
+// alike, as a refresh would. The client goes there directly, whatever proxy the
+// settings name.
+func serveFrom(engine *Engine, url string) {
+	engine.ChangeConfig(func(cfg *config.Config) { cfg.APIBaseURL = url })
+	engine.apiClient = api.NewClientForTest(engine.GetConfig())
 }
