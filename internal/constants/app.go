@@ -155,11 +155,14 @@ const (
 	// Queue size = workers * multiplier for optimal throughput
 	DefaultQueueMultiplier = 2
 
-	// UploadQueueDepthPerWorker - encrypted-part queue slots per upload worker (3).
-	// Encryption is sequential (CBC chaining), so it runs ahead of the upload
-	// workers: this is how many encrypted parts per worker may wait for them,
-	// where the memory budget allows it.
-	UploadQueueDepthPerWorker = 3
+	// UploadQueueDepth - encrypted parts of one upload that may wait for its
+	// upload workers (4), where the memory budget allows it. Encryption is
+	// sequential (CBC chaining) but faster than most networks, so the queue is
+	// full for most of an upload and every slot holds a part in memory. It only
+	// has to bridge the moment in which several workers finish together. More
+	// slots made no upload faster in measurements, and take the budget that the
+	// uploads running beside this one need for their workers.
+	UploadQueueDepth = 4
 
 	// UploadPipelineTransientParts - part-sized buffers the streaming upload holds
 	// outside the queue and the workers. See resources.PlanUpload for the derivation.

@@ -124,11 +124,11 @@ func TestPlanUploadPartSizeMatchesDynamicChunkSize(t *testing.T) {
 	}
 }
 
-// TestPlanUploadGeometryMatchesLegacyPipeline pins the pipeline shape the
-// orchestrator ran before the plan existed: an encrypted-part queue of three
-// slots per worker, workers starting at the transfer's thread count, and a
-// ceiling equal to what the background scaler could already reach.
-func TestPlanUploadGeometryMatchesLegacyPipeline(t *testing.T) {
+// TestPlanUploadGeometry pins the pipeline shape of an upload that has the
+// memory it wants: a short encrypted-part queue whatever its thread count,
+// workers starting at that count, and a ceiling equal to what the background
+// scaler can reach.
+func TestPlanUploadGeometry(t *testing.T) {
 	// Roomy enough that the memory invariant is not the binding constraint —
 	// this test is about the shape, not the fit.
 	const budget = 64 * gib
@@ -139,8 +139,8 @@ func TestPlanUploadGeometryMatchesLegacyPipeline(t *testing.T) {
 				mgr := planTestManager(t, budget)
 				plan := planOne(t, mgr, "geometry", size, concurrency, s3Limits)
 
-				if want := concurrency * constants.UploadQueueDepthPerWorker; plan.QueueDepth != want {
-					t.Errorf("QueueDepth = %d, want %d (%d x concurrency)", plan.QueueDepth, want, constants.UploadQueueDepthPerWorker)
+				if plan.QueueDepth != constants.UploadQueueDepth {
+					t.Errorf("QueueDepth = %d, want %d", plan.QueueDepth, constants.UploadQueueDepth)
 				}
 
 				// The orchestrator starts min(concurrency, WorkerCap) workers.
@@ -399,7 +399,8 @@ func TestPlanUploadSharedBudget(t *testing.T) {
 
 		if exhaustedAfter < 0 {
 			reserved += plan.inFlightBytes()
-			if reserved > budget {
+			// Only an upload squeezed to the smallest pipeline may pass the budget.
+			if smallest := minimumBytes(constants.UploadMinThrottledWorkers, plan.PartSize); reserved > budget && plan.inFlightBytes() > smallest {
 				t.Fatalf("after %d plans the reservations total %d, past the %d budget", i+1, reserved, int64(budget))
 			}
 			if got := mgr.GetAvailableUploadMemory(); got != budget-reserved {
@@ -462,7 +463,7 @@ func TestPlanUploadSharedBudgetConcurrent(t *testing.T) {
 	ids := make([]string, 0, 16)
 
 	const transfers = 16
-	fullPipeline := (4*constants.UploadQueueDepthPerWorker + constants.MaxThreadsPerFile +
+	fullPipeline := (constants.UploadQueueDepth + constants.MaxThreadsPerFile +
 		constants.UploadPipelineTransientParts) * int64(constants.MaxChunkSize)
 
 	for i := 0; i < transfers; i++ {
@@ -540,6 +541,24 @@ func TestPlanUploadBatchOnConstrainedMachine(t *testing.T) {
 		}
 		t.Logf("file %d: part size %d MB, queue %d, workers %d, %d MB reserved",
 			i, plan.PartSize/mib, plan.QueueDepth, plan.WorkerCap, plan.inFlightBytes()/mib)
+	}
+}
+
+// TestPlanUploadUploadsAtOnceKeepTheirWorkers runs three large uploads at once
+// on the budget every Unix machine reports. The worker cap is fixed when an
+// upload is planned, so parts that only wait in the first two's queues must not
+// cost the third the workers it would have alone.
+func TestPlanUploadUploadsAtOnceKeepTheirWorkers(t *testing.T) {
+	const size = 4 * gib
+	const threads = 5 // a 16-thread pool split across three files
+	alone := planOne(t, planTestManager(t, 3*gib), "alone", size, threads, s3Limits)
+
+	mgr := planTestManager(t, 3*gib)
+	for i := range 3 {
+		plan := planOne(t, mgr, fmt.Sprintf("upload-%d", i), size, threads, s3Limits)
+		if plan.WorkerCap != alone.WorkerCap {
+			t.Errorf("upload %d of 3: WorkerCap = %d, want the %d it has alone", i+1, plan.WorkerCap, alone.WorkerCap)
+		}
 	}
 }
 

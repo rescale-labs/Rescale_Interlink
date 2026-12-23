@@ -655,7 +655,7 @@ func planUpload(req UploadPlanRequest, sizingBudget, pipelineBudget uint64, work
 	if workerCap < 1 {
 		workerCap = 1
 	}
-	queueDepth := threads * constants.UploadQueueDepthPerWorker
+	queueDepth := constants.UploadQueueDepth
 
 	// How far the workers may be squeezed. The cap is fixed here and the scaler
 	// only ever reads it, so whatever a contended transfer is given is what it
