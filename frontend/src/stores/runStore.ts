@@ -187,7 +187,7 @@ interface RunStore {
   clearActiveRun: () => Promise<void>
   setQueuedJob: (job: QueuedJob | null) => void
   setQueueStatus: (status: string | null) => void
-  startQueuedAgain: () => void // After a refusal: at once, or when the active run ends
+  startQueuedAgain: () => void // After a refusal: at once, or when the active or stopping run ends
   dropQueued: () => void
   setPurViewMode: (mode: 'auto' | 'monitor' | 'configure') => void
   cancelRun: () => Promise<void>
@@ -267,7 +267,7 @@ export const useRunStore = create<RunStore>((set, get) => ({
   setQueuedJob: (job) => set({ queuedJob: job }),
   setQueueStatus: (status) => set({ queueStatus: status }),
   startQueuedAgain: () => {
-    if (get().activeRun?.status === 'active') set({ queueStatus: 'queued' })
+    if (get().activeRun?.status === 'active' || isStopping(get())) set({ queueStatus: 'queued' })
     else void startQueuedJobWithRetry()
   },
   dropQueued: () => set({ queuedJob: null, queueStatus: null }),

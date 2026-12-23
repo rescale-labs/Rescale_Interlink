@@ -386,6 +386,21 @@ describe('a queued run that was refused', () => {
     expect(app.StartBulkRunWithOptions).toHaveBeenCalledTimes(2)
   })
 
+  it('waits for a cancelled run that is still stopping when asked to start', async () => {
+    await refuseQueued()
+    app.GetRunStatus.mockResolvedValue({ state: 'running' })
+    useRunStore.getState().registerRun('run_other', 'pur', 1, [])
+    void useRunStore.getState().cancelRun()
+    useRunStore.getState().startQueuedAgain()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(useRunStore.getState().queueStatus).toBe('queued')
+
+    app.GetRunStatus.mockResolvedValue({ state: 'idle' })
+    endRun()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(app.StartBulkRunWithOptions).toHaveBeenCalledTimes(2)
+  })
+
   it('stays, with the reason, when the results of the run before it are left', async () => {
     await refuseQueued()
     await useRunStore.getState().clearActiveRun()
