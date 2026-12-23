@@ -26,9 +26,9 @@ import (
 
 	"github.com/rescale/rescale-int/internal/cloud"
 	"github.com/rescale/rescale-int/internal/cloud/state"
-	"github.com/rescale/rescale-int/internal/cloud/storage"
 	"github.com/rescale/rescale-int/internal/cloud/transfer"
 	"github.com/rescale/rescale-int/internal/constants"
+	"github.com/rescale/rescale-int/internal/diskspace"
 	inthttp "github.com/rescale/rescale-int/internal/http"
 	internaltransfer "github.com/rescale/rescale-int/internal/transfer"
 )
@@ -159,7 +159,7 @@ func downloadWholeAfterRangeChanged(ctx context.Context, s3Client *S3Client, par
 		return nil
 	}
 	_ = os.Remove(params.EncryptedPath)
-	if ctx.Err() != nil || storage.IsDiskFullError(err) {
+	if ctx.Err() != nil || diskspace.IsDiskFull(err) {
 		return err
 	}
 	return fmt.Errorf("%w; downloading it in one request instead failed too: %v", refused, err)

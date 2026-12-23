@@ -23,7 +23,6 @@ import (
 	"time"
 
 	"github.com/rescale/rescale-int/internal/cloud"
-	"github.com/rescale/rescale-int/internal/cloud/storage"
 	"github.com/rescale/rescale-int/internal/constants"
 	"github.com/rescale/rescale-int/internal/crypto" // package name is 'encryption'
 	"github.com/rescale/rescale-int/internal/diskspace"
@@ -430,7 +429,7 @@ func (d *Downloader) downloadLegacy(ctx context.Context, prep *DownloadPrep) err
 		// The filesystem filled up mid-download, so no pre-flight check produced
 		// this: report the encrypted file's size as what still had to fit, and
 		// the free space on targetDir's own filesystem (near zero by now).
-		if storage.IsDiskFullError(err) {
+		if diskspace.IsDiskFull(err) {
 			return &diskspace.InsufficientSpaceError{
 				Path:           encryptedPath,
 				RequiredBytes:  fileSize,
@@ -459,11 +458,11 @@ func (d *Downloader) downloadLegacy(ctx context.Context, prep *DownloadPrep) err
 		// forever — so this attempt abandons it rather than resuming from it.
 		// The exception is a write that the filesystem refused: the ciphertext
 		// is fine there, only the room for the plaintext was missing.
-		dropEncrypted = !storage.IsDiskFullError(err)
+		dropEncrypted = !diskspace.IsDiskFull(err)
 		// Same as the download branch above: the OS refused the write, so the
 		// figures describe the plaintext that still had to fit and the free space
 		// on targetDir's own filesystem.
-		if storage.IsDiskFullError(err) {
+		if diskspace.IsDiskFull(err) {
 			return &diskspace.InsufficientSpaceError{
 				Path:           localPath,
 				RequiredBytes:  fileSize,
