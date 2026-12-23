@@ -56,7 +56,6 @@ function remoteState(patch: Partial<RemoteBrowserState> = {}): RemoteBrowserStat
     error: null,
     breadcrumb: [],
     hasMore: false,
-    nextCursor: '',
     myLibraryId: 'lib-folder-123',
     myJobsId: 'jobs-folder-456',
     navGeneration: 0,
@@ -317,7 +316,7 @@ describe('My Library search', () => {
       currentPage: 2,
       pageCursors: ['', 'c1', 'c2'],
       knownTotalPages: 3,
-      pageCache: new Map([[0, { items: [], hasMore: true, nextCursor: 'c1', timestamp: Date.now() }]]),
+      pageCache: new Map([[0, { items: [], hasMore: true, timestamp: Date.now() }]]),
     })
     vi.mocked(App.SearchRemoteFolderContents).mockResolvedValueOnce(mockContents({ folderId: 'lib-folder-123' }))
 
@@ -698,7 +697,7 @@ describe('Legacy Files filters', () => {
       currentPage: 2,
       pageCursors: ['', 'c1', 'c2'],
       knownTotalPages: 3,
-      pageCache: new Map([[0, { items: [], hasMore: true, nextCursor: 'c1', timestamp: Date.now() }]]),
+      pageCache: new Map([[0, { items: [], hasMore: true, timestamp: Date.now() }]]),
     })
     vi.mocked(App.ListRemoteLegacyWithFilters).mockResolvedValueOnce(mockContents({ folderPath: 'Legacy Files' }))
 
@@ -729,7 +728,7 @@ describe('Legacy Files filters', () => {
       currentPage: 3,
       pageCursors: ['', 'c1', 'c2', 'c3'],
       knownTotalPages: 4,
-      pageCache: new Map([[3, { items: [], hasMore: false, nextCursor: '', timestamp: Date.now() }]]),
+      pageCache: new Map([[3, { items: [], hasMore: false, timestamp: Date.now() }]]),
     })
     vi.mocked(App.ListRemoteLegacyWithFilters).mockResolvedValueOnce(mockContents({ folderPath: 'Legacy Files' }))
 

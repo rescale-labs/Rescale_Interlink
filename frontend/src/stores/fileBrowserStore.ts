@@ -14,7 +14,6 @@ const MAX_CACHED_PAGES = 10           // Limit memory usage
 export interface CachedPage {
   items: wailsapp.FileItemDTO[]
   hasMore: boolean
-  nextCursor: string
   timestamp: number
 }
 
@@ -68,7 +67,6 @@ export interface RemoteBrowserState {
   error: string | null
   breadcrumb: BreadcrumbEntry[]
   hasMore: boolean
-  nextCursor: string
   myLibraryId: string | null
   myJobsId: string | null
   navGeneration: number             // Bumped on every view-changing operation to discard stale in-flight responses
@@ -221,7 +219,6 @@ const initialRemoteState: RemoteBrowserState = {
   error: null,
   breadcrumb: [],
   hasMore: false,
-  nextCursor: '',
   myLibraryId: null,
   myJobsId: null,
   navGeneration: 0,
@@ -443,7 +440,6 @@ export const useFileBrowserStore = create<FileBrowserStore>((set, get) => ({
         selection: { selectedIds: new Set(), lastSelectedId: null },
         breadcrumb: [],
         hasMore: false,
-        nextCursor: '',
         currentPage: 0,
         pageCursors: [''],
         knownTotalPages: 1,
@@ -512,7 +508,6 @@ export const useFileBrowserStore = create<FileBrowserStore>((set, get) => ({
           ...state.remote,
           items: cachedPage.items,
           hasMore: cachedPage.hasMore,
-          nextCursor: cachedPage.nextCursor,
           isLoading: false,
           error: null,
         }
@@ -561,7 +556,6 @@ export const useFileBrowserStore = create<FileBrowserStore>((set, get) => ({
         newCache.set(currentPage, {
           items: contents.items,
           hasMore: contents.hasMore,
-          nextCursor: contents.nextCursor ?? '',
           timestamp: Date.now(),
         })
       }
@@ -590,7 +584,6 @@ export const useFileBrowserStore = create<FileBrowserStore>((set, get) => ({
           // item list, so an unreported warning would read as "no files".
           error: contents.warning || null,
           hasMore: contents.hasMore,
-          nextCursor: contents.nextCursor ?? '',
           currentPage,
           pageCursors: newPageCursors,
           knownTotalPages,
@@ -629,7 +622,6 @@ export const useFileBrowserStore = create<FileBrowserStore>((set, get) => ({
           ...state.remote,
           items: cachedPage.items,
           hasMore: cachedPage.hasMore,
-          nextCursor: cachedPage.nextCursor,
           isLoading: false,
           error: null,
         }
@@ -659,7 +651,6 @@ export const useFileBrowserStore = create<FileBrowserStore>((set, get) => ({
       newCache.set(currentPage, {
         items: contents.items,
         hasMore: contents.hasMore,
-        nextCursor: contents.nextCursor ?? '',
         timestamp: Date.now(),
       })
       if (newCache.size > MAX_CACHED_PAGES) {
@@ -684,7 +675,6 @@ export const useFileBrowserStore = create<FileBrowserStore>((set, get) => ({
           isLoading: false,
           error: contents.warning || null,
           hasMore: contents.hasMore,
-          nextCursor: contents.nextCursor ?? '',
           breadcrumb: [{ id: '', name: 'Legacy Files' }],
           pageCursors: newPageCursors,
           knownTotalPages,
@@ -716,7 +706,6 @@ export const useFileBrowserStore = create<FileBrowserStore>((set, get) => ({
           ...state.remote,
           items: cachedPage.items,
           hasMore: cachedPage.hasMore,
-          nextCursor: cachedPage.nextCursor,
           isLoading: false,
           error: null,
         }
@@ -744,7 +733,6 @@ export const useFileBrowserStore = create<FileBrowserStore>((set, get) => ({
       newCache.set(currentPage, {
         items: contents.items,
         hasMore: contents.hasMore,
-        nextCursor: contents.nextCursor ?? '',
         timestamp: Date.now(),
       })
       if (newCache.size > MAX_CACHED_PAGES) {
@@ -769,7 +757,6 @@ export const useFileBrowserStore = create<FileBrowserStore>((set, get) => ({
           isLoading: false,
           error: contents.warning || null,
           hasMore: contents.hasMore,
-          nextCursor: contents.nextCursor ?? '',
           breadcrumb: [{ id: 'trash', name: 'Trash' }],
           pageCursors: newPageCursors,
           knownTotalPages,
