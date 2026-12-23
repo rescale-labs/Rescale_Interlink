@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -138,7 +139,7 @@ func TestSaveConfigCSVRefusesAReadOnlyFile(t *testing.T) {
 
 	err = SaveConfigCSV(&Config{ProxyMode: "no-proxy"}, path)
 
-	if err == nil || !strings.Contains(err.Error(), "is read-only; make it writable") {
+	if !errors.Is(err, ErrReadOnlyFile) || !strings.Contains(err.Error(), "is read-only; make it writable") {
 		t.Errorf("the save returned %v, want a refusal saying the file is read-only", err)
 	}
 	if after, _ := os.ReadFile(path); !bytes.Equal(after, before) {

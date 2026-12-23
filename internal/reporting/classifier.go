@@ -6,13 +6,16 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/google/uuid"
 
 	"github.com/rescale/rescale-int/internal/cloud/state"
+	"github.com/rescale/rescale-int/internal/config"
 	"github.com/rescale/rescale-int/internal/diskspace"
 )
 
@@ -172,13 +175,24 @@ func reportedError(err error, category ErrorCategory) error {
 }
 
 // ClassifyErrorClass maps an error to an ErrorClass. An upload refused by
-// another transfer's lock is the user's to act on, whatever its text says.
+// another transfer's lock, a save refused by a read-only file and a file another
+// program holds are the user's to act on, whatever their text says.
 func ClassifyErrorClass(err error) ErrorClass {
-	if errors.Is(err, state.ErrUploadLocked) {
+	if errors.Is(err, state.ErrUploadLocked) || errors.Is(err, config.ErrReadOnlyFile) || fileInUse(err) {
 		return ClassLocalFS
 	}
 	status, response := StatusOf(err)
 	return classifyMessage(err, status, response)
+}
+
+// onWindows is a variable so that a test can stand in for Windows.
+var onWindows = runtime.GOOS == "windows"
+
+// fileInUse reports whether Windows refused a file because another program has
+// it open or has locked part of it: ERROR_SHARING_VIOLATION and
+// ERROR_LOCK_VIOLATION, numbers that mean something else on other systems.
+func fileInUse(err error) bool {
+	return onWindows && (errors.Is(err, syscall.Errno(32)) || errors.Is(err, syscall.Errno(33)))
 }
 
 // StatusOf returns the HTTP status of the response err reports (0 for none)
@@ -351,7 +365,6 @@ func classifyMessage(err error, status int, response string) ErrorClass {
 		strings.Contains(lower, "operation not permitted") ||
 		strings.Contains(lower, "no such file or directory") ||
 		strings.Contains(lower, "read-only file system") ||
-		strings.Contains(lower, "is read-only;") ||
 		strings.Contains(lower, " changed during the upload") ||
 		strings.Contains(lower, "file name too long") ||
 		strings.Contains(lower, "is a directory") ||

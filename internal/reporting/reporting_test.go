@@ -17,6 +17,7 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 
 	"github.com/rescale/rescale-int/internal/cloud/state"
+	"github.com/rescale/rescale-int/internal/config"
 	"github.com/rescale/rescale-int/internal/diskspace"
 	"github.com/rescale/rescale-int/internal/events"
 )
@@ -112,7 +113,6 @@ func TestClassifyErrorClass(t *testing.T) {
 		{`download failed: refusing to download to "/tmp/out/f.dat": it is not a regular file`, ClassLocalFS},
 		{"open /Volumes/gone/f.dat: no such file or directory", ClassLocalFS},
 		{"write /mnt/ro/f.dat: read-only file system", ClassLocalFS},
-		{"failed to write config file: /mnt/ro/config.csv is read-only; make it writable, then save again", ClassLocalFS},
 		{"upload failed: run.log changed during the upload: it grew past its planned 4 parts; upload it again once nothing is writing to it", ClassLocalFS},
 		// fd exhaustion is usually our own leak — deliberately NOT LocalFS.
 		{"open /tmp/f.dat: too many open files", ClassInternal},
@@ -336,6 +336,36 @@ func TestUploadLockRefusalIsNotReportable(t *testing.T) {
 	err = fmt.Errorf("failed to upload %s: S3Storage upload failed: failed to acquire upload lock: %w", src, refusal)
 	if class := Classify(err, CategoryTransfer, "files upload", "").ErrorClass; class != ClassLocalFS || IsReportable(err, CategoryTransfer) {
 		t.Errorf("classified %s, reportable %v; want %s, not reportable: %v", class, IsReportable(err, CategoryTransfer), ClassLocalFS, err)
+	}
+}
+
+// A save that a read-only config.csv refuses, by the error the save returns.
+func TestReadOnlyFileRefusalIsNotReportable(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.csv")
+	if err := os.WriteFile(path, nil, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	err := fmt.Errorf("failed to save config: %w", config.SaveConfigCSV(&config.Config{ProxyMode: "no-proxy"}, path))
+	if class := ClassifyErrorClass(err); class != ClassLocalFS || IsReportable(err, CategoryTransfer) {
+		t.Errorf("classified %s, reportable %v; want %s, not reportable: %v", class, IsReportable(err, CategoryTransfer), ClassLocalFS, err)
+	}
+}
+
+// On Windows, a file another program holds is the user's to close, told by the
+// error number in any language. Elsewhere the same numbers are other errors.
+func TestFileInUseIsNotReportable(t *testing.T) {
+	defer func(was bool) { onWindows = was }(onWindows)
+	for _, errno := range []syscall.Errno{32, 33} {
+		err := fmt.Errorf("failed to save config: failed to write config file: %w",
+			&os.LinkError{Op: "rename", Old: `C:\cfg\config.csv.tmp`, New: `C:\cfg\config.csv`, Err: errno})
+		onWindows = true
+		if class := ClassifyErrorClass(err); class != ClassLocalFS || IsReportable(err, CategoryTransfer) {
+			t.Errorf("Windows error %d classified %s, reportable %v; want %s, not reportable", uint(errno), class, IsReportable(err, CategoryTransfer), ClassLocalFS)
+		}
+		onWindows = false
+		if class := ClassifyErrorClass(err); class == ClassLocalFS {
+			t.Errorf("error %d (%v) is taken for a file in use on another system", uint(errno), errno)
+		}
 	}
 }
 

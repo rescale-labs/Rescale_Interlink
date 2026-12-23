@@ -3,6 +3,7 @@ package config
 import (
 	"cmp"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -338,6 +339,10 @@ func SaveConfigCSV(cfg *Config, path string) error {
 	return nil
 }
 
+// ErrReadOnlyFile is what a save matches when it refuses to replace a file made
+// read-only.
+var ErrReadOnlyFile = errors.New("is read-only")
+
 // replaceCSV writes records to path; the caller holds saveMu.
 //
 // The file is replaced whole or not at all, so a save that fails keeps the
@@ -366,7 +371,7 @@ func replaceCSV(path string, records [][]string) error {
 		perm = info.Mode().Perm()
 		// A read-only file stays as its owner set it.
 		if perm&0o200 == 0 {
-			return fmt.Errorf("%s is read-only; make it writable, then save again", path)
+			return fmt.Errorf("%s %w; make it writable, then save again", path, ErrReadOnlyFile)
 		}
 	}
 	if err := paths.WriteFileAtomic(path, perm, false, write); err != nil {
