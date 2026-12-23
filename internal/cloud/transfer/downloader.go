@@ -417,14 +417,11 @@ func (d *Downloader) downloadLegacy(ctx context.Context, prep *DownloadPrep) err
 	downloadParams := LegacyDownloadParams{
 		RemotePath:       prep.Params.RemotePath,
 		EncryptedPath:    encryptedPath,
-		EncryptionKey:    prep.EncryptionKey,
-		IV:               prep.IV,
 		FileSize:         0, // Let provider fetch actual encrypted size from storage
 		FormatVersion:    prep.FormatVersion,
 		FileInfo:         prep.Params.FileInfo,
 		TransferHandle:   prep.TransferHandle,
 		ProgressCallback: prep.Params.ProgressCallback,
-		OutputWriter:     prep.Params.OutputWriter,
 	}
 
 	if err := validation.ValidateDownloadTarget(localPath, encryptedPath); err != nil {
@@ -760,13 +757,11 @@ func (d *Downloader) downloadCBCStreaming(ctx context.Context, prep *DownloadPre
 		}
 	}()
 
-	var workerCount int32 = int32(concurrency)
-
 	// Declared before worker function so the closure can capture it
 	var downloadedBytes int64 // Bytes downloaded from cloud (updated via streaming callback)
 
 	// Download worker function - shared by initial workers and dynamically spawned workers
-	downloadWorker := func(workerID int) {
+	downloadWorker := func() {
 		for job := range jobChan {
 			// Check for cancellation
 			select {
@@ -816,10 +811,10 @@ func (d *Downloader) downloadCBCStreaming(ctx context.Context, prep *DownloadPre
 	var downloadWg sync.WaitGroup
 	for i := 0; i < concurrency; i++ {
 		downloadWg.Add(1)
-		go func(workerID int) {
+		go func() {
 			defer downloadWg.Done()
-			downloadWorker(workerID)
-		}(i)
+			downloadWorker()
+		}()
 	}
 
 	// Background scaler - dynamically spawns additional workers when threads become available.
@@ -845,12 +840,11 @@ func (d *Downloader) downloadCBCStreaming(ctx context.Context, prep *DownloadPre
 				if acquired > 0 {
 					// Spawn additional workers
 					for i := 0; i < acquired; i++ {
-						newWorkerID := int(atomic.AddInt32(&workerCount, 1))
 						downloadWg.Add(1)
-						go func(wid int) {
+						go func() {
 							defer downloadWg.Done()
-							downloadWorker(wid)
-						}(newWorkerID)
+							downloadWorker()
+						}()
 					}
 				}
 			}
@@ -878,7 +872,6 @@ func (d *Downloader) downloadCBCStreaming(ctx context.Context, prep *DownloadPre
 
 	// Track progress
 	// Note: downloadedBytes is declared earlier (before worker function) for closure capture
-	var decryptedBytes int64 // Bytes actually written to disk
 	decryptedParts := int64(0)
 	nextPartToDecrypt := int64(0)
 
@@ -957,15 +950,13 @@ func (d *Downloader) downloadCBCStreaming(ctx context.Context, prep *DownloadPre
 			}
 
 			// Write plaintext directly to output file
-			bytesWritten, writeErr := outFile.Write(plaintext)
-			if writeErr != nil {
+			if _, writeErr := outFile.Write(plaintext); writeErr != nil {
 				errOnce.Do(func() { firstErr = fmt.Errorf("failed to write part %d: %w", nextPartToDecrypt, writeErr) })
 				cancelDownload()
 				break
 			}
 			hasher.Write(plaintext)
 
-			atomic.AddInt64(&decryptedBytes, int64(bytesWritten))
 			decryptedParts++
 			nextPartToDecrypt++
 
@@ -974,8 +965,8 @@ func (d *Downloader) downloadCBCStreaming(ctx context.Context, prep *DownloadPre
 			// every buffered part holds a slot taken when it was queued.
 			<-windowSlots
 
-			// Progress is reported only by the ticker using decryptedBytes,
-			// not per-part, to prevent jumpy progress from two conflicting sources.
+			// Progress is reported only by the ticker, from downloadedBytes and
+			// not per part, to prevent jumpy progress from two conflicting sources.
 
 			bufferMu.Lock()
 		}
@@ -1056,7 +1047,7 @@ func (d *Downloader) downloadStreaming(ctx context.Context, prep *DownloadPrep, 
 	}
 
 	// Sequential streaming download
-	return d.downloadStreamingSequential(ctx, prep, streamingProvider, fileId)
+	return d.downloadStreamingSequential(ctx, prep, streamingProvider)
 }
 
 // downloadStreamingSequential performs a sequential streaming download.
@@ -1064,7 +1055,6 @@ func (d *Downloader) downloadStreamingSequential(
 	ctx context.Context,
 	prep *DownloadPrep,
 	streamingProvider StreamingConcurrentDownloader,
-	fileId []byte,
 ) error {
 	if err := validation.ValidateDownloadTarget(prep.Params.LocalPath); err != nil {
 		return err
@@ -1097,7 +1087,7 @@ func (d *Downloader) downloadStreamingConcurrent(
 		if prep.Params.OutputWriter != nil {
 			fmt.Fprintf(prep.Params.OutputWriter, "Note: Provider doesn't support concurrent streaming, using sequential mode\n")
 		}
-		return d.downloadStreamingSequential(ctx, prep, streamingProvider, fileId)
+		return d.downloadStreamingSequential(ctx, prep, streamingProvider)
 	}
 
 	if prep.Params.OutputWriter != nil {
@@ -1251,7 +1241,7 @@ func (d *Downloader) downloadStreamingConcurrent(
 	var wg sync.WaitGroup
 	for i := 0; i < threads; i++ {
 		wg.Add(1)
-		go func(workerID int) {
+		go func() {
 			defer wg.Done()
 
 			for job := range jobChan {
@@ -1311,7 +1301,7 @@ func (d *Downloader) downloadStreamingConcurrent(
 					err:           nil,
 				}
 			}
-		}(i)
+		}()
 	}
 
 	// Queue jobs
@@ -1532,12 +1522,9 @@ type LegacyDownloader interface {
 type LegacyDownloadParams struct {
 	RemotePath       string                 // Cloud storage path
 	EncryptedPath    string                 // Local path to save encrypted file
-	EncryptionKey    []byte                 // Encryption key for decryption
-	IV               []byte                 // IV from cloud metadata
 	FileSize         int64                  // Total file size
 	FormatVersion    int                    // Detected format; not 0 when another format is read the legacy way
 	FileInfo         *models.CloudFile      // File metadata (for cross-storage credential fetching)
 	TransferHandle   *transfer.Transfer     // For concurrency control
 	ProgressCallback cloud.ProgressCallback // Progress reporting
-	OutputWriter     io.Writer              // Status messages
 }
