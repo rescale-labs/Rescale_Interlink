@@ -13,7 +13,6 @@ export type WorkflowState =
   | 'jobsValidated'
   | 'executing'
   | 'completed'
-  | 'error'
 
 // Workflow path enum. 'createSweep' is the dedicated DOE parameter-sweep entry:
 // like 'createNew' it builds a base job, but the base job is expanded into one

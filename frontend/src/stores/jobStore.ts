@@ -255,7 +255,6 @@ interface JobStore {
   setTemplate: (template: JobSpec) => void
   goBack: () => void
   reset: () => void
-  clearError: () => void
   canGoBack: () => boolean
 
   // Actions - PUR Run Options
@@ -550,13 +549,6 @@ export const useJobStore = create<JobStore>((set, get) => ({
     })
   },
 
-  clearError: () => {
-    set({
-      workflowState: 'initial',
-      errorMessage: '',
-    })
-  },
-
   canGoBack: () => {
     const { workflowState } = get()
     return workflowState in BACK_TARGETS
@@ -783,28 +775,20 @@ export const useJobStore = create<JobStore>((set, get) => ({
       return null
     }
 
-    try {
-      // Build initial jobRows (all pending) and register with runStore
-      const initialJobRows: JobRow[] = jobRows.length > 0
-        ? jobRows.map((r) => ({ ...r, tarStatus: r.tarStatus || 'pending', uploadStatus: r.uploadStatus || 'pending', submitStatus: r.submitStatus || 'pending', status: 'pending' }))
-        : toJobRows(scannedJobs)
+    // Build initial jobRows (all pending) and register with runStore
+    const initialJobRows: JobRow[] = jobRows.length > 0
+      ? jobRows.map((r) => ({ ...r, tarStatus: r.tarStatus || 'pending', uploadStatus: r.uploadStatus || 'pending', submitStatus: r.submitStatus || 'pending', status: 'pending' }))
+      : toJobRows(scannedJobs)
 
-      // Register with runStore and start polling there
-      const { useRunStore } = await import('./runStore')
-      const runStore = useRunStore.getState()
-      runStore.registerRun(runId, 'pur', scannedJobs.length, initialJobRows)
-      runStore.startPolling(3000)
-      const { queuedJob } = runStore
-      if (queuedJob?.runType === 'pur' && queuedJob.source === scannedJobs) runStore.dropQueued()
+    // Register with runStore and start polling there
+    const { useRunStore } = await import('./runStore')
+    const runStore = useRunStore.getState()
+    runStore.registerRun(runId, 'pur', scannedJobs.length, initialJobRows)
+    runStore.startPolling(3000)
+    const { queuedJob } = runStore
+    if (queuedJob?.runType === 'pur' && queuedJob.source === scannedJobs) runStore.dropQueued()
 
-      return runId
-    } catch (error) {
-      set({
-        workflowState: 'error',
-        errorMessage: error instanceof Error ? error.message : String(error),
-      })
-      return null
-    }
+    return runId
   },
 
   cancelRun: async () => {

@@ -229,7 +229,6 @@ export function PURTab() {
     setTemplate,
     goBack,
     reset,
-    clearError,
     canGoBack,
     setScanOptions,
     scanDirectory,
@@ -748,28 +747,6 @@ export function PURTab() {
 
   // Render content based on workflow state
   const renderContent = () => {
-    // Error state
-    if (workflowState === 'error') {
-      return (
-        <div className="flex flex-col items-center justify-center h-full text-center">
-          <XCircleIcon className="w-16 h-16 text-red-500 mb-4" />
-          <h3 className="text-lg font-semibold text-red-600 mb-2">Error</h3>
-          <p className="text-gray-600 dark:text-gray-400 mb-6 max-w-md">
-            {errorMessage || 'An unexpected error occurred'}
-          </p>
-          <button
-            onClick={() => {
-              clearError()
-              handleStartOver()
-            }}
-            className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
-          >
-            Start Over
-          </button>
-        </div>
-      )
-    }
-
     // Initial state - path selection
     if (workflowState === 'initial') {
       return (
