@@ -3,6 +3,7 @@ package daemon
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -23,13 +24,19 @@ const retryNoticeInterval = time.Minute
 // shows it at: a storage request that is retried, a file fetched in one request
 // because its Range header was changed on the way. Of one operation's retries
 // it logs the first in each retryNoticeInterval, and then says how many it left
-// out. It returns once the bus is closed and what it held is logged.
+// out: with the next one it logs or, if none comes, when it forgets the file or
+// ends. It returns once the bus is closed and what it held is logged.
 func logNotices(notices <-chan events.Event, logger *logging.Logger) {
 	type retries struct {
 		logged  time.Time
 		leftOut int
 	}
 	seen := map[string]retries{}
+	logLeftOut := func(operation string, r retries) {
+		if r.leftOut > 0 {
+			logger.Warn().Str("stage", "transfer").Msgf("%s: retries left out since the last one logged: %d", operation, r.leftOut)
+		}
+	}
 	for event := range notices {
 		notice, ok := event.(*events.LogEvent)
 		if !ok {
@@ -49,9 +56,15 @@ func logNotices(notices <-chan events.Event, logger *logging.Logger) {
 			if last.leftOut > 0 {
 				message = fmt.Sprintf("%s (%d more left out since the last such line)", message, last.leftOut)
 			}
-			// Files whose retries ended long ago. The others keep their counts.
-			maps.DeleteFunc(seen, func(_ string, r retries) bool { return now.Sub(r.logged) >= 10*retryNoticeInterval })
 			seen[retried] = retries{logged: now}
+			// Files whose retries ended long ago. The others keep their counts.
+			maps.DeleteFunc(seen, func(operation string, r retries) bool {
+				ended := now.Sub(r.logged) >= 10*retryNoticeInterval
+				if ended {
+					logLeftOut(operation, r)
+				}
+				return ended
+			})
 		}
 
 		var line *zerolog.Event
@@ -66,6 +79,9 @@ func logNotices(notices <-chan events.Event, logger *logging.Logger) {
 			line = logger.Info()
 		}
 		line.Str("stage", notice.Stage).Err(notice.Error).Msg(message)
+	}
+	for _, operation := range slices.Sorted(maps.Keys(seen)) {
+		logLeftOut(operation, seen[operation])
 	}
 }
 

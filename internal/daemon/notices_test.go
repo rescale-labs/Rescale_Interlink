@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -98,8 +99,9 @@ func TestTransferNoticesAreLoggedBeforeTheDaemonEnds(t *testing.T) {
 }
 
 // A retry storm, every part of a file retrying every few seconds, is logged
-// once a minute for each file and operation, with how many retries went by.
-// Nothing else is left out.
+// once a minute for each file and operation, with how many retries went by, and
+// how many since the last one logged when the daemon ends. Nothing else is left
+// out.
 func TestARetryStormDoesNotFloodTheDaemonLog(t *testing.T) {
 	d, log := daemonLog(t)
 	start := time.Now()
@@ -128,13 +130,44 @@ func TestARetryStormDoesNotFloodTheDaemonLog(t *testing.T) {
 		"a.dat: downloading in one request instead",
 		"a.dat: ⟳ Retrying DownloadPart 13 (attempt 8/10, ",
 		"b.dat: ⟳ Retrying DownloadPart 13 (attempt 8/10, ",
+		"a.dat: DownloadPart: retries left out since the last one logged: 29",
+		"b.dat: DownloadPart: retries left out since the last one logged: 29",
 	}
 	if len(lines) != len(want) {
 		t.Fatalf("the log has %d lines, want %d:\n%s", len(lines), len(want), strings.Join(lines, "\n"))
 	}
 	for i, line := range lines {
-		if leftOut := strings.HasSuffix(line, " (59 more left out since the last such line)"); !strings.Contains(line, want[i]) || leftOut != (i >= 4) {
-			t.Errorf("line %d is %q, want %q, and only the last two to say how many were left out", i+1, line, want[i])
+		if leftOut := strings.HasSuffix(line, " (59 more left out since the last such line)"); !strings.Contains(line, " [warn] transfer: "+want[i]) || leftOut != (i == 4 || i == 5) {
+			t.Errorf("line %d is %q, want %q, and only the fifth and sixth to say that 59 were left out", i+1, line, want[i])
 		}
+	}
+}
+
+// A daemon runs for weeks. How many retries of a file were left out is logged
+// when it is forgotten, not lost, and only once.
+func TestTheCountOfAForgottenRetryStormIsLogged(t *testing.T) {
+	d, log := daemonLog(t)
+	start := time.Now()
+	for _, notice := range []struct {
+		file   string
+		second int
+	}{{"a.dat", 0}, {"a.dat", 1}, {"a.dat", 2}, {"b.dat", 11 * 60}, {"b.dat", 11*60 + 1}, {"b.dat", 22 * 60}, {"c.dat", 33 * 60}} {
+		d.bus.Publish(&events.LogEvent{BaseEvent: events.BaseEvent{EventType: events.EventLog, Time: start.Add(time.Duration(notice.second) * time.Second)},
+			Level: events.WarnLevel, Stage: "transfer", Message: notice.file + ": ⟳ Retrying HeadObject (attempt 2/10, network): EOF — waiting 1s"})
+	}
+	var got []string
+	for _, line := range log() {
+		_, message, _ := strings.Cut(line, " [warn] transfer: ")
+		got = append(got, strings.Replace(message, " (attempt 2/10, network): EOF — waiting 1s", "", 1))
+	}
+	want := []string{
+		"a.dat: ⟳ Retrying HeadObject",
+		"a.dat: HeadObject: retries left out since the last one logged: 2", // as b.dat's first is logged
+		"b.dat: ⟳ Retrying HeadObject",
+		"b.dat: ⟳ Retrying HeadObject (1 more left out since the last such line)", // with its own next one
+		"c.dat: ⟳ Retrying HeadObject",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("the log has\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
