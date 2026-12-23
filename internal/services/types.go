@@ -167,12 +167,6 @@ type FileItem struct {
 	// ModTime is the last modification time
 	ModTime time.Time
 
-	// Path is the full path (for remote files, may include parent folder path)
-	Path string
-
-	// ParentID is the parent folder ID (for remote files)
-	ParentID string
-
 	// SymlinkID is the filesymlink id for trash-bin entries (files only).
 	// Populated only by trash listings; empty otherwise.
 	SymlinkID string

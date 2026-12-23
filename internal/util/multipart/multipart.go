@@ -14,7 +14,6 @@ import (
 type RunDirectoryEntry struct {
 	ProjectName string // Name of the project/Part directory
 	RunPath     string // Full path to the run directory
-	RunName     string // Base name of the run directory (e.g., "Run_1")
 }
 
 // CollectAllRunDirectories collects the run directories of every project
@@ -28,13 +27,13 @@ type RunDirectoryEntry struct {
 //     lacking runSubpath
 //
 // Returns:
-//   - List of RunDirectoryEntry containing (project_name, run_path, run_name) tuples
+//   - List of RunDirectoryEntry, each a project name and the path of a run
 //
 // Example: [
 //
-//	{ProjectName: "Proj1", RunPath: "/data/Proj1/Simcodes/Powerflow/Run_1", RunName: "Run_1"},
-//	{ProjectName: "Proj2", RunPath: "/data/Proj2/Simcodes/Powerflow/Run_1", RunName: "Run_1"},
-//	{ProjectName: "Proj2", RunPath: "/data/Proj2/Simcodes/Powerflow/Run_5", RunName: "Run_5"}
+//	{ProjectName: "Proj1", RunPath: "/data/Proj1/Simcodes/Powerflow/Run_1"},
+//	{ProjectName: "Proj2", RunPath: "/data/Proj2/Simcodes/Powerflow/Run_1"},
+//	{ProjectName: "Proj2", RunPath: "/data/Proj2/Simcodes/Powerflow/Run_5"}
 //
 // ]
 //
@@ -81,12 +80,10 @@ func CollectAllRunDirectories(partDirs []string, runSubpath, subdirPattern strin
 			if localfs.IsHidden(match) {
 				continue
 			}
-			baseName := filepath.Base(match)
 
 			allRuns = append(allRuns, RunDirectoryEntry{
 				ProjectName: projectName,
 				RunPath:     match,
-				RunName:     baseName,
 			})
 		}
 	}

@@ -3,6 +3,7 @@ package multipart
 import (
 	archivetar "archive/tar"
 	"compress/gzip"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -64,8 +65,8 @@ func TestScanDirectories(t *testing.T) {
 			singleDir: true, pattern: "Run_*", wantCount: 3,
 			validate: func(t *testing.T, results []ScanResult) {
 				for _, r := range results {
-					if r.ProjectName != "" {
-						t.Errorf("expected empty project name for single-dir mode, got %q", r.ProjectName)
+					if want := fmt.Sprintf("TestJob_%d", r.DirNumber); r.JobName != want {
+						t.Errorf("job name %q, want %q: single-dir mode names no project", r.JobName, want)
 					}
 				}
 			},
@@ -97,8 +98,9 @@ func TestScanDirectories(t *testing.T) {
 			partDirs: []string{"DOE_1", "DOE_2"}, pattern: "Run_*", wantCount: 4,
 			validate: func(t *testing.T, results []ScanResult) {
 				for _, r := range results {
-					if r.ProjectName == "" {
-						t.Error("expected non-empty project name for multi-part mode")
+					project := filepath.Base(filepath.Dir(r.Directory))
+					if want := fmt.Sprintf("TestJob_%d_%s", r.DirNumber, project); r.JobName != want {
+						t.Errorf("job name %q, want %q", r.JobName, want)
 					}
 				}
 			},
@@ -117,12 +119,12 @@ func TestScanDirectories(t *testing.T) {
 			validate: func(t *testing.T, results []ScanResult) {
 				names := make(map[string]bool)
 				for _, r := range results {
-					names[filepath.Base(r.Directory)+"_"+r.ProjectName] = true
+					names[r.JobName] = true
 				}
-				if !names["Run_1_DOE_1"] {
+				if !names["TestJob_1_DOE_1"] {
 					t.Error("expected Run_1 from DOE_1 to be validated")
 				}
-				if !names["Run_4_DOE_2"] {
+				if !names["TestJob_4_DOE_2"] {
 					t.Error("expected Run_4 from DOE_2 to be validated")
 				}
 			},
@@ -244,7 +246,7 @@ func TestCollectAllRunDirectories_RootMetacharactersAreLiteral(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CollectAllRunDirectories: %v", err)
 	}
-	if len(runs) != 1 || runs[0].RunName != "Run_1" {
+	if len(runs) != 1 || filepath.Base(runs[0].RunPath) != "Run_1" {
 		t.Fatalf("runs = %+v, want only Run_1 under the bracketed project", runs)
 	}
 }

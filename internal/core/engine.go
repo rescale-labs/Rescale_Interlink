@@ -82,8 +82,6 @@ func (a *syncUploaderAdapter) UploadFileSync(ctx context.Context, params pipelin
 type RunContext struct {
 	RunID     string    // Unique identifier for this run
 	StartTime time.Time // When the run started
-	StateFile string    // Path to state CSV file for persistence
-	TotalJobs int       // Number of jobs in this run
 }
 
 // Engine is the main orchestrator for PUR operations with GUI support
@@ -712,8 +710,6 @@ func (e *Engine) StartRun(runID, stateFile string, totalJobs int) error {
 	e.runCtx = &RunContext{
 		RunID:     runID,
 		StartTime: time.Now(),
-		StateFile: stateFile,
-		TotalJobs: totalJobs,
 	}
 
 	// Initialize state manager eagerly so it's available before the pipeline goroutine starts.
@@ -738,8 +734,6 @@ func (e *Engine) GetRunContext() *RunContext {
 	return &RunContext{
 		RunID:     e.runCtx.RunID,
 		StartTime: e.runCtx.StartTime,
-		StateFile: e.runCtx.StateFile,
-		TotalJobs: e.runCtx.TotalJobs,
 	}
 }
 

@@ -547,8 +547,6 @@ func folderContentsToDTO(contents *services.FolderContents) FolderContentsDTO {
 			IsFolder:  item.IsFolder,
 			Size:      item.Size,
 			ModTime:   item.ModTime.Format(time.RFC3339),
-			Path:      item.Path,
-			ParentID:  item.ParentID,
 			SymlinkID: item.SymlinkID,
 			TypeCode:  item.TypeCode,
 			Owner:     item.Owner,

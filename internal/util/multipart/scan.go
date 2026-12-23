@@ -16,10 +16,9 @@ import (
 
 // ScanResult holds a validated, named job entry from directory scanning.
 type ScanResult struct {
-	Directory   string // Absolute path to run directory
-	JobName     string // Generated job name with optional project suffix
-	ProjectName string // Source project name (multi-part only)
-	DirNumber   int    // Extracted or sequential directory number
+	Directory string // Absolute path to run directory
+	JobName   string // Generated job name with optional project suffix
+	DirNumber int    // Extracted or sequential directory number
 }
 
 // ScanOpts controls how ScanDirectories scans for run directories.
@@ -176,10 +175,9 @@ func ScanDirectories(opts ScanOpts) ([]ScanResult, error) {
 		}
 
 		results = append(results, ScanResult{
-			Directory:   dir,
-			JobName:     jobName,
-			ProjectName: entry.projectName,
-			DirNumber:   dirNum,
+			Directory: dir,
+			JobName:   jobName,
+			DirNumber: dirNum,
 		})
 	}
 

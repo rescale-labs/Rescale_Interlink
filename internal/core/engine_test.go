@@ -372,12 +372,6 @@ func TestEngine_RunContext(t *testing.T) {
 				if ctx.RunID != "test_run_1" {
 					t.Errorf("Expected RunID 'test_run_1', got '%s'", ctx.RunID)
 				}
-				if ctx.StateFile != "/tmp/state.csv" {
-					t.Errorf("Expected StateFile '/tmp/state.csv', got '%s'", ctx.StateFile)
-				}
-				if ctx.TotalJobs != 5 {
-					t.Errorf("Expected TotalJobs 5, got %d", ctx.TotalJobs)
-				}
 				engine.EndRun()
 			},
 		},
