@@ -1123,7 +1123,7 @@ rescale-int files download <file-id> [file-id...] [flags]
 - `-o, --outdir string` - Output **directory**, created if missing (default: current directory). The remote filename is used inside it; this is not a way to rename the file — `jobs download --file-id ... --output` is the flag that takes a file path
 - `-m, --max-concurrent int` - Maximum concurrent downloads, 1-20 (default 5). Actual concurrency adapts to file size within this cap
 - `-w, --overwrite` - Overwrite existing files without prompting
-- `-S, --skip` - Skip existing files without prompting
+- `-S, --skip` - Skip existing files of the same size without prompting
 - `-r, --resume` - Resume interrupted downloads without prompting
 - `--skip-checksum` - Do not fail on a checksum mismatch (not recommended). Verification still runs and a mismatch is reported as a warning; the file is kept instead of being moved aside. The file-size check is unaffected and still fails
 
@@ -1540,7 +1540,7 @@ The folder's contents go into a folder named after its ID under `--outdir`:
 **Flags:**
 - `-o, --outdir string` - Output directory for downloaded files (default: current directory)
 - `--max-concurrent int` - Maximum concurrent downloads, 1-20. Left unset, the cap is raised to 20 so adaptive concurrency can scale up for small files; set it explicitly to pin a fixed cap
-- `-S, --skip` - Skip existing files/folders without prompting
+- `-S, --skip` - Skip the download if its folder already exists, without prompting
 - `-w, --overwrite` - Overwrite existing files without prompting
 - `-m, --merge` - Merge into existing folders: keep an existing file of the same size, replace one of another size
 - `--dry-run` - Preview what would be downloaded without actually downloading
@@ -1799,7 +1799,7 @@ rescale-int jobs download -j <job-id> [flags]
 - `--file-id string` - Specific file ID to download (optional). Giving it selects single-file mode
 - `-o, --output string` - Output file path (single-file mode only; refused without `--file-id`)
 - `-w, --overwrite` - Overwrite existing files
-- `-S, --skip` - Skip existing files
+- `-S, --skip` - Skip existing files of the same size
 - `-r, --resume` - Resume interrupted downloads
 - `--skip-checksum` - Do not fail on a checksum mismatch (not recommended); verification still runs and a mismatch becomes a warning. The file-size check is unaffected
 
