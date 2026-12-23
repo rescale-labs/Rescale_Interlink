@@ -69,16 +69,12 @@ type JobStatusListDTO struct {
 // ListJobStatuses fetches the first page (50) of the current user's most recent
 // jobs and returns their id, name, status, reason, and creation date.
 func (a *App) ListJobStatuses() JobStatusListDTO {
-	return a.listJobStatusesPage(0)
+	return a.ListJobStatusesPage(0)
 }
 
 // ListJobStatusesPage fetches a page of jobs starting at the given offset.
 // Each page contains up to 50 jobs ordered by newest first.
 func (a *App) ListJobStatusesPage(offset int) JobStatusListDTO {
-	return a.listJobStatusesPage(offset)
-}
-
-func (a *App) listJobStatusesPage(offset int) JobStatusListDTO {
 	if a.engine == nil {
 		return JobStatusListDTO{Error: ErrNoEngine.Error()}
 	}
