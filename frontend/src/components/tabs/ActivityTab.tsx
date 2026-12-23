@@ -102,6 +102,7 @@ export function ActivityTab() {
   const [expandedRunId, setExpandedRunId] = useState<string | null>(null);
   const [historicalRuns, setHistoricalRuns] = useState<wailsapp.RunHistoryEntryDTO[]>([]);
   const [historicalRows, setHistoricalRows] = useState<Record<string, JobRow[]>>({});
+  const [historicalErrors, setHistoricalErrors] = useState<Record<string, string>>({});
   const [loadingHistory, setLoadingHistory] = useState(false);
 
   const logContainerRef = useRef<HTMLDivElement>(null);
@@ -217,6 +218,7 @@ export function ActivityTab() {
   };
 
   const loadHistoricalJobRows = async (runId: string) => {
+    setHistoricalErrors((prev) => ({ ...prev, [runId]: '' }));
     try {
       const rows = await GetHistoricalJobRows(runId);
       const mapped: JobRow[] = (rows || []).map((r, i) => ({
@@ -234,7 +236,8 @@ export function ActivityTab() {
       }));
       setHistoricalRows((prev) => ({ ...prev, [runId]: mapped }));
     } catch (err) {
-      console.error('Failed to load job rows:', err);
+      const reason = err instanceof Error ? err.message : String(err);
+      setHistoricalErrors((prev) => ({ ...prev, [runId]: reason }));
     }
   };
 
@@ -495,6 +498,16 @@ export function ActivityTab() {
                             <div className="ml-4 mt-1 mb-2 border border-gray-200 rounded">
                               {loadedRows ? (
                                 <JobsTable jobs={loadedRows} />
+                              ) : historicalErrors[entry.runId] ? (
+                                <div className="text-center text-sm py-4 px-4">
+                                  <p className="text-red-600 break-words">{historicalErrors[entry.runId]}</p>
+                                  <button
+                                    onClick={() => loadHistoricalJobRows(entry.runId)}
+                                    className="mt-2 text-xs px-2 py-1 rounded border border-gray-300 hover:bg-gray-100 transition-colors"
+                                  >
+                                    Try again
+                                  </button>
+                                </div>
                               ) : (
                                 <div className="text-center text-gray-500 text-sm py-4">
                                   Loading job rows...
