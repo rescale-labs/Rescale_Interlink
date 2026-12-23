@@ -1006,6 +1006,10 @@ func (q *Queue) GetAllBatchStats() []BatchStats {
 		if _, exists := batchMap[batchID]; !exists {
 			clone := *preBatch
 			clone.TotalKnown = !q.batchScanInProgress[batchID]
+			// With no task to go by, what the scan has found is the size known.
+			clone.DiscoveredTotal = q.batchDiscoveredTotal[batchID]
+			clone.DiscoveredBytes = q.batchDiscoveredBytes[batchID]
+			clone.TotalBytes = clone.DiscoveredBytes
 			if sk, ok := q.batchSkipped[batchID]; ok {
 				clone.Skipped = sk
 			}

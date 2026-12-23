@@ -346,3 +346,38 @@ func TestFolderDownloadStartsBeforeTheScanEnds(t *testing.T) {
 		t.Errorf("downloads %q, want %q", all, want)
 	}
 }
+
+// While files wait for the scan to list their folder, or to end when the split
+// is dropped, the download's row on the Transfers tab says how many it has
+// found and how large they are. A cancel then leaves one cancelled row for all
+// of them: they have no path yet that a retry could safely use.
+func TestFolderDownloadRowCountsTheFilesFoundSoFar(t *testing.T) {
+	for _, flatten := range []bool{false, true} {
+		t.Run(fmt.Sprintf("flatten=%v", flatten), func(t *testing.T) {
+			a, eng := flattenApp(t, map[string][][]map[string]any{
+				"root": {{folderEntry("folder", "out", "Output")}},
+				"out":  {{folderEntry("file", "f1", "a.dat"), folderEntry("file", "f2", "b.dat")}, {folderEntry("file", "f3", "c.dat")}},
+			}, map[string]time.Duration{"out/1": time.Second})
+			eng.ChangeConfig(func(cfg *config.Config) { cfg.FlattenJobDownload = flatten })
+			if result := a.StartFolderDownload("root", "JOB", t.TempDir(), "merge"); result.Error != "" {
+				t.Fatalf("StartFolderDownload: %s", result.Error)
+			}
+			var row TransferBatchDTO
+			waitForTasks(eng, func([]transfer.TransferTask) bool {
+				row = a.GetTransferBatches()[0]
+				return row.DiscoveredTotal > 1 || row.TotalKnown
+			})
+			if row.DiscoveredTotal != 2 || row.DiscoveredBytes != 8 || row.TotalBytes != 8 || row.Total != 0 || row.TotalKnown {
+				t.Errorf("the row during the scan is %+v, want 2 files of 8 bytes found, none started, and the total unknown", row)
+			}
+
+			if err := a.CancelBatch(row.BatchID); err != nil {
+				t.Fatalf("CancelBatch: %v", err)
+			}
+			rows := a.GetTransferTasks()
+			if len(rows) != 1 || rows[0].Name != "(cancelled during scan)" || rows[0].State != string(transfer.TaskCancelled) {
+				t.Errorf("the cancel left %+v, want one cancelled row", rows)
+			}
+		})
+	}
+}

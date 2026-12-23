@@ -828,12 +828,7 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 			return false
 		}
 
-		stream := scanEventCh
-		if flattenJobDownload {
-			stream = holdSplitFiles(scanCtx, scanEventCh)
-		}
-
-		for event := range stream {
+		for event := range scanEventCh {
 			if firstScanEvent {
 				emitLog(events.InfoLevel, fmt.Sprintf("[TIMING] First scan event received — elapsed=%s", time.Since(startTime)))
 				firstScanEvent = false
@@ -904,7 +899,11 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 			emitLog(events.ErrorLevel, fmt.Sprintf("Scan error: %s", scanErr.Error()))
 		}
 
-		if !dispatch(slices.Concat(slices.Collect(maps.Values(held))...)) {
+		waiting := slices.Concat(slices.Collect(maps.Values(held))...)
+		if flattenJobDownload {
+			slices.SortStableFunc(waiting, bySplit)
+		}
+		if !dispatch(waiting) {
 			emitCompletion(foldersCreated, filesQueued, totalBytes, "")
 			return
 		}
@@ -941,14 +940,25 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 	}
 }
 
+// bySplit orders a flattened download's files so that every clash is settled
+// the same way, whatever order the scan met them in: a file that is not moved
+// takes its path first, then an Output file, then an Input file.
+func bySplit(a, b scan.RemoteFileTask) int {
+	rank := func(file scan.RemoteFileTask) int {
+		_, split := jobIOMove(file.RelativePath)
+		return slices.Index([]string{"", "output", "input"}, split)
+	}
+	return rank(a) - rank(b)
+}
+
 // placeFolderFiles returns where each file of a scanned folder goes under root,
 // or why it goes nowhere: a failed row with the reason, and no transfer.
 //
 // With flatten, which drops a job folder's Input/Output split, the files come
-// in the order holdSplitFiles gives them. Input/x and Output/x then come to one
-// local file. The first keeps the path. The other's row keeps its split path,
-// which no download takes, so a retry cannot write over the file that took the
-// path. Case is folded, as Windows and macOS file systems fold it by default.
+// in bySplit's order. Input/x and Output/x then come to one local file. The
+// first keeps the path. The other's row keeps its split path, which no download
+// takes, so a retry cannot write over the file that took the path. Case is
+// folded, as Windows and macOS file systems fold it by default.
 func placeFolderFiles(found []scan.RemoteFileTask, root string, flatten bool) []paths.FileForDownload {
 	type claim struct{ from, split string } // the remote path of the first file to take a local one, and jobIOMove's half of the split
 	claims := map[string]claim{}
