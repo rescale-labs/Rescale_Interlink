@@ -4,8 +4,10 @@ package wailsapp
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -589,8 +591,8 @@ var folderDownloadAPI = func(a *App) *api.Client { return a.engine.API() }
 
 // StartFolderDownload downloads a remote folder recursively to the local filesystem.
 // Scans remote folder via streaming, creates local directory structure, and queues files
-// to TransferService. Returns immediately. The downloads begin when the scan ends: where a
-// file goes depends on whether another has its name.
+// to TransferService. Returns immediately. A folder's downloads begin once it is listed:
+// where a file goes depends on whether another has its name.
 // folderName: the display name for the folder (used as the local folder name).
 // conflictMode: "merge" (skip existing files), "overwrite" (delete existing folder first), or "" (default, same as merge).
 func (a *App) StartFolderDownload(folderID string, folderName string, destPath string, conflictMode string) FolderDownloadResultDTO {
@@ -775,8 +777,63 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 		var foldersCreated int
 		var filesQueued int // the files found, less those kept
 		var totalBytes int64
-		var found []scan.RemoteFileTask
 		firstScanEvent := true
+
+		// dispatch places files found by the scan and queues their downloads. It
+		// returns false when the scan was cancelled.
+		dispatch := func(found []scan.RemoteFileTask) bool {
+			files := placeFolderFiles(found, rootOutputDir, flattenJobDownload)
+			if renamed := policy.Place(files); renamed > 0 {
+				emitLog(events.WarnLevel, paths.CollisionNotice(renamed))
+			}
+			for i, file := range files {
+				place, refusal := policy.Decide(file)
+				if refusal != nil {
+					emitLog(events.WarnLevel, refusal.Error())
+					ts.RecordRefusedDownload(enumID, displayName, file.Name, file.FileID, place.Path, refusal)
+					totalBytes -= file.Size
+					ts.GetQueue().UpdateBatchDiscovered(enumID, filesQueued, totalBytes)
+					continue
+				}
+				if place.Keep {
+					filesQueued--
+					totalBytes -= file.Size
+					ts.GetQueue().UpdateBatchDiscovered(enumID, filesQueued, totalBytes)
+					continue
+				}
+				select {
+				case requestCh <- services.TransferRequest{
+					Type:       services.TransferTypeDownload,
+					Source:     file.FileID,
+					Dest:       place.Path,
+					Name:       file.LocalName(),
+					Size:       file.Size,
+					BatchID:    enumID,
+					BatchLabel: displayName,
+					FileInfo:   found[i].CloudFile,
+				}:
+				case <-scanCtx.Done():
+					return false
+				}
+			}
+			return true
+		}
+
+		// The files of a folder wait until nothing more can land in its local
+		// folder: it and those above it are listed whole, and none of them has
+		// a twin whose name differs only in case. The rest, and all files when
+		// the split is dropped, wait for the scan to end.
+		held := map[string][]scan.RemoteFileTask{} // by remote folder, "." for the root
+		listed := map[string]bool{}
+		sameFolder := map[string]int{} // remote folders by local path, case-folded
+		settled := func(dir string) bool {
+			for ; listed[dir] && sameFolder[strings.ToLower(dir)] <= 1; dir = filepath.Dir(dir) {
+				if dir == "." {
+					return true
+				}
+			}
+			return false
+		}
 
 		stream := scanEventCh
 		if flattenJobDownload {
@@ -790,6 +847,7 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 			}
 			if event.Folder != nil {
 				relPath := event.Folder.RelativePath
+				sameFolder[strings.ToLower(relPath)]++
 				if flattenJobDownload {
 					relPath = stripJobIOPrefix(relPath)
 				}
@@ -808,12 +866,29 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 				}
 			}
 			if event.File != nil {
-				found = append(found, *event.File)
+				dir := "."
+				if !flattenJobDownload {
+					dir = filepath.Dir(event.File.RelativePath)
+				}
+				held[dir] = append(held[dir], *event.File)
 				filesQueued++
 				totalBytes += event.File.Size
 				// Update discovered totals immediately at file discovery
 				// for accurate progress denominator (symmetric with upload path).
 				ts.GetQueue().UpdateBatchDiscovered(enumID, filesQueued, totalBytes)
+			}
+			if event.Listed != nil && !flattenJobDownload {
+				listed[filepath.Clean(*event.Listed)] = true
+				for dir, files := range held {
+					if !settled(dir) {
+						continue
+					}
+					delete(held, dir)
+					if !dispatch(files) {
+						emitCompletion(foldersCreated, filesQueued, totalBytes, "")
+						return
+					}
+				}
 			}
 		}
 
@@ -836,41 +911,9 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 			emitLog(events.ErrorLevel, fmt.Sprintf("Scan error: %s", scanErr.Error()))
 		}
 
-		files := placeFolderFiles(found, rootOutputDir, flattenJobDownload)
-		if renamed := policy.Place(files); renamed > 0 {
-			emitLog(events.WarnLevel, paths.CollisionNotice(renamed))
-		}
-		for i, file := range files {
-			place, refusal := policy.Decide(file)
-			if refusal != nil {
-				emitLog(events.WarnLevel, refusal.Error())
-				ts.RecordRefusedDownload(enumID, displayName, file.Name, file.FileID, place.Path, refusal)
-				totalBytes -= file.Size
-				ts.GetQueue().UpdateBatchDiscovered(enumID, filesQueued, totalBytes)
-				continue
-			}
-			if place.Keep {
-				filesQueued--
-				totalBytes -= file.Size
-				ts.GetQueue().UpdateBatchDiscovered(enumID, filesQueued, totalBytes)
-				continue
-			}
-			req := services.TransferRequest{
-				Type:       services.TransferTypeDownload,
-				Source:     file.FileID,
-				Dest:       place.Path,
-				Name:       file.LocalName(),
-				Size:       file.Size,
-				BatchID:    enumID,
-				BatchLabel: displayName,
-				FileInfo:   found[i].CloudFile,
-			}
-			select {
-			case requestCh <- req:
-			case <-scanCtx.Done():
-				emitCompletion(foldersCreated, filesQueued, totalBytes, "")
-				return
-			}
+		if !dispatch(slices.Concat(slices.Collect(maps.Values(held))...)) {
+			emitCompletion(foldersCreated, filesQueued, totalBytes, "")
+			return
 		}
 
 		if scanErr != nil {

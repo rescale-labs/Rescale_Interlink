@@ -530,7 +530,7 @@ func scanRemoteFolder(ctx context.Context, apiClient *api.Client, folderID strin
 				events = nil
 			case event.Folder != nil:
 				folders = append(folders, *event.Folder)
-			default:
+			case event.File != nil:
 				files = append(files, *event.File)
 			}
 		}

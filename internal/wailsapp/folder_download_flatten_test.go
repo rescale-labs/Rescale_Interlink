@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -291,5 +292,46 @@ func TestFolderDownloadKeepsSameNamesApartAndFindsThemAgain(t *testing.T) {
 	}
 	if content, _ := os.ReadFile(filepath.Join(job, "shared.dat")); string(content) != "1122" {
 		t.Errorf("shared.dat now holds %q, want it left alone", content)
+	}
+}
+
+// A folder's files are downloaded once it is listed, while the scan goes on
+// below it. Files that share a local folder with those of another remote folder,
+// here for names that differ only in case, wait for the scan to end, and those
+// of one name are told apart.
+func TestFolderDownloadStartsBeforeTheScanEnds(t *testing.T) {
+	file := func(id, name string) map[string]any { return folderEntry("file", id, name) }
+	a, eng := flattenApp(t, map[string][][]map[string]any{
+		"root": {{folderEntry("folder", "d1", "Data"), folderEntry("folder", "d2", "data"), folderEntry("folder", "slow", "slow"), file("f1", "top.dat")}},
+		"d1":   {{file("f2", "x.dat")}},
+		"d2":   {{file("f3", "x.dat")}},
+		"slow": {{file("f4", "last.dat")}},
+	}, map[string]time.Duration{"slow/0": time.Second})
+	a.config.FlattenJobDownload = false
+	dest := t.TempDir()
+	if result := a.StartFolderDownload("root", "JOB", dest, "merge"); result.Error != "" {
+		t.Fatalf("StartFolderDownload: %s", result.Error)
+	}
+
+	started := func(tasks []transfer.TransferTask) (rows []string) {
+		for i := range tasks {
+			if !tasks[i].StartedAt.IsZero() {
+				rel, _ := filepath.Rel(filepath.Join(dest, "JOB"), tasks[i].Dest)
+				rows = append(rows, tasks[i].Source+" "+filepath.ToSlash(rel))
+			}
+		}
+		slices.Sort(rows)
+		return rows
+	}
+	first := started(waitForTasks(eng, func(tasks []transfer.TransferTask) bool { return len(started(tasks)) > 0 }))
+	if !slices.Equal(first, []string{"f1 top.dat"}) {
+		t.Errorf("the first downloads are %q, want the top folder's while the scan goes on", first)
+	}
+	want := []string{"f1 top.dat", "f2 Data/x.dat", "f3 data/x.dat", "f4 slow/last.dat"}
+	if runtime.GOOS != "linux" {
+		want = []string{"f1 top.dat", "f2 Data/x_f2.dat", "f3 data/x_f3.dat", "f4 slow/last.dat"}
+	}
+	if all := started(waitForTasks(eng, func(tasks []transfer.TransferTask) bool { return len(started(tasks)) == 4 })); !slices.Equal(all, want) {
+		t.Errorf("downloads %q, want %q", all, want)
 	}
 }

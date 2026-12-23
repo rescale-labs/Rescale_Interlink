@@ -35,6 +35,7 @@ type RemoteFileTask struct {
 type ScanEvent struct {
 	Folder *RemoteFolderInfo // Non-nil for folder discovery
 	File   *RemoteFileTask   // Non-nil for file discovery
+	Listed *string           // Non-nil once every entry of a folder is out: its relative path, "" for the root
 }
 
 // ScanProgress reports cumulative scan progress.
@@ -288,6 +289,11 @@ func ScanRemoteFolderStreaming(
 						})
 						wg.Done()
 						continue
+					}
+
+					select {
+					case eventCh <- ScanEvent{Listed: &work.relativePath}:
+					case <-ctx.Done():
 					}
 
 					// Report progress after this folder
