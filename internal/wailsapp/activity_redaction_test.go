@@ -92,11 +92,10 @@ func TestGUICarriesNoCredentials(t *testing.T) {
 		}
 	}
 	// The GUI's own logger (a failed single-job upload, config errors) too.
-	if wailsLogger == nil || wailsLogger.Output() != reporting.RedactWriter(startStderr) {
+	if wailsLogger.Output() != reporting.RedactWriter(startStderr) {
 		t.Error("the GUI's logger writes to stderr without redacting credentials")
 	}
 
-	testLogger(t)
 	path := filepath.Join(t.TempDir(), "activity.log")
 	defer enablePortal(nil, nil, nil, func(string, string, string, []runtime.FileFilter) (string, error) { return path, nil }, nil)()
 	if _, err := (&App{ctx: context.Background()}).SaveLogExport("[ERROR] " + strings.Join(credentialErrors, "\n[ERROR] ") + "\n"); err != nil {

@@ -10,16 +10,8 @@ import (
 	"testing"
 
 	"github.com/rescale/rescale-int/internal/config"
-	"github.com/rescale/rescale-int/internal/logging"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
-
-func testLogger(t *testing.T) {
-	t.Helper()
-	if wailsLogger == nil {
-		wailsLogger = logging.NewLogger("wails-test", nil)
-	}
-}
 
 // stubDialogs replaces the package-level runtime indirection with
 // test-controlled functions. Returns a restore closure for defer.
@@ -87,7 +79,6 @@ func TestGetAppInfo_OSAndSessionScopedDaemon(t *testing.T) {
 // TestDialogBinding_NilCtxReturnsError guards against the binding being
 // invoked before OnStartup has captured a context.
 func TestDialogBinding_NilCtxReturnsError(t *testing.T) {
-	testLogger(t)
 	a := &App{} // ctx intentionally nil
 
 	if _, err := a.SelectDirectory("x"); err == nil {
@@ -110,7 +101,6 @@ func TestDialogBinding_NilCtxReturnsError(t *testing.T) {
 // Regression guard for the class of bug where unnamed returns would silently
 // swallow panics as clean "no selection" results.
 func TestDialogBinding_PanicRecovered(t *testing.T) {
-	testLogger(t)
 	restore := stubDialogs(
 		func(context.Context, runtime.OpenDialogOptions) (string, error) {
 			panic("simulated GTK crash")
@@ -147,8 +137,6 @@ func TestDialogBinding_PanicRecovered(t *testing.T) {
 // concurrent dialog attempt returns a clean busy error instead of stacking
 // behind the first. Wails's Linux dialog path deadlocks under overlap.
 func TestDialogBinding_MutexSerializesConcurrentCalls(t *testing.T) {
-	testLogger(t)
-
 	firstEntered := make(chan struct{})
 	releaseFirst := make(chan struct{})
 	restore := stubDialogs(
@@ -197,7 +185,6 @@ func TestDialogBinding_MutexSerializesConcurrentCalls(t *testing.T) {
 // TestDialogBinding_MutexReleasedAfterError confirms the lock is released
 // after both success and error paths, so subsequent calls work.
 func TestDialogBinding_MutexReleasedAfterError(t *testing.T) {
-	testLogger(t)
 	restore := stubDialogs(
 		func(context.Context, runtime.OpenDialogOptions) (string, error) {
 			return "", errors.New("dialog internal failure")
@@ -223,8 +210,6 @@ func TestDialogBinding_MutexReleasedAfterError(t *testing.T) {
 // successful Test Connection left the coretypes and software of account A on
 // screen next to the projects of account B, with nothing to say which was which.
 func TestUpdateConfig_ClearsCatalogCacheWhenTheAPIKeyChanges(t *testing.T) {
-	testLogger(t)
-
 	for _, tt := range []struct {
 		name       string
 		newKey     string
@@ -257,7 +242,6 @@ func TestUpdateConfig_ClearsCatalogCacheWhenTheAPIKeyChanges(t *testing.T) {
 // or stalls its pipeline, so UpdateConfig refuses one with the CLI's check and
 // keeps the count it had.
 func TestUpdateConfig_RefusesWorkerCountsBelowOne(t *testing.T) {
-	testLogger(t)
 	for _, n := range []int{0, -1} {
 		app := &App{config: &config.Config{TarWorkers: 4, UploadWorkers: 4, JobWorkers: 4}}
 		err := app.UpdateConfig(ConfigDTO{TarWorkers: 4, UploadWorkers: n, JobWorkers: 4})

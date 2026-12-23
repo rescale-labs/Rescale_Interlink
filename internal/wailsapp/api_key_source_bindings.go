@@ -29,11 +29,6 @@ type ClearSavedAPIKeyResultDTO struct {
 	CredentialSource CredentialSourceDTO `json:"credentialSource"`
 }
 
-// GetCredentialSource returns the active GUI credential source for Setup.
-func (a *App) GetCredentialSource() CredentialSourceDTO {
-	return a.credentialSource()
-}
-
 // ClearSavedAPIKey removes the saved token file and refreshes in-memory config
 // from the remaining GUI-supported sources.
 func (a *App) ClearSavedAPIKey() (ClearSavedAPIKeyResultDTO, error) {
@@ -42,7 +37,7 @@ func (a *App) ClearSavedAPIKey() (ClearSavedAPIKeyResultDTO, error) {
 		return ClearSavedAPIKeyResultDTO{
 			Removed:          removed > 0,
 			Message:          "Failed to remove saved API key",
-			CredentialSource: a.credentialSource(),
+			CredentialSource: a.GetCredentialSource(),
 		}, fmt.Errorf("failed to remove saved API key: %w", err)
 	}
 
@@ -53,15 +48,13 @@ func (a *App) ClearSavedAPIKey() (ClearSavedAPIKeyResultDTO, error) {
 			cfgCopy := *a.config
 			go func(cfg *config.Config) {
 				if err := a.engine.UpdateConfig(cfg); err != nil {
-					if wailsLogger != nil {
-						wailsLogger.Warn().Err(err).Msg("Failed to update engine after clearing saved API key")
-					}
+					wailsLogger.Warn().Err(err).Msg("Failed to update engine after clearing saved API key")
 				}
 			}(&cfgCopy)
 		}
 	}
 
-	source := a.credentialSource()
+	source := a.GetCredentialSource()
 	message := "No saved API key file was present"
 	if removed > 0 {
 		switch source.Source {
@@ -74,7 +67,7 @@ func (a *App) ClearSavedAPIKey() (ClearSavedAPIKeyResultDTO, error) {
 		}
 		if a.engine != nil {
 			a.logInfo("config", "Saved API key token file removed")
-		} else if wailsLogger != nil {
+		} else {
 			wailsLogger.Info().Msg("Saved API key token file removed")
 		}
 	}
@@ -86,7 +79,8 @@ func (a *App) ClearSavedAPIKey() (ClearSavedAPIKeyResultDTO, error) {
 	}, nil
 }
 
-func (a *App) credentialSource() CredentialSourceDTO {
+// GetCredentialSource returns the active GUI credential source for Setup.
+func (a *App) GetCredentialSource() CredentialSourceDTO {
 	activeKey := ""
 	if a.config != nil {
 		activeKey = strings.TrimSpace(a.config.APIKey)
@@ -123,12 +117,9 @@ func (a *App) credentialSource() CredentialSourceDTO {
 	case "":
 		dto.Label = "Not configured"
 		dto.Detail = "No API key is currently active."
-	default:
-		dto.Label = source
-		dto.Detail = "Resolved from a supported credential source."
 	}
 
-	if dto.LegacyConfigPresent && source != "apiconfig" {
+	if dto.LegacyConfigPresent {
 		dto.Warning = appendCredentialWarning(dto.Warning, "A legacy apiconfig file still contains an API key; the GUI is not using it as the active source.")
 	}
 
@@ -155,8 +146,8 @@ func resolveGUIAPIKeySource() (string, string) {
 }
 
 func savedAPIKeyTokenPresent() bool {
-	key, source := resolveGUIAPIKeySource()
-	return source == "token-file" && key != ""
+	_, source := resolveGUIAPIKeySource()
+	return source == "token-file"
 }
 
 func legacyAPIKeyPresent() bool {

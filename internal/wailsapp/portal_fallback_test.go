@@ -104,7 +104,6 @@ func TestSelectDirectory_portalRouting(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			testLogger(t)
 			resetDialogPathLog()
 
 			gtkCalled := false
@@ -148,7 +147,6 @@ func TestSelectDirectory_portalRouting(t *testing.T) {
 // and Filters must be passed to portalSaveFile (portal path) and are
 // preserved on GTK fallback.
 func TestSaveFile_portalForwardsDefaultFilenameAndFilters(t *testing.T) {
-	testLogger(t)
 	resetDialogPathLog()
 
 	var portalGotName string
@@ -204,7 +202,6 @@ func TestSaveBindings_participateInDialogGuard(t *testing.T) {
 
 	for _, b := range bindings {
 		t.Run(b.name, func(t *testing.T) {
-			testLogger(t)
 			resetDialogPathLog()
 			a := &App{ctx: context.Background()}
 

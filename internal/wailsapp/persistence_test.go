@@ -13,7 +13,6 @@ import (
 // persistence to a temp directory.
 func newTestApp(t *testing.T, cfg *config.Config) (*App, string, string) {
 	t.Helper()
-	testLogger(t)
 	setIsolatedUserConfigEnv(t)
 
 	configPath := config.GetDefaultConfigPath()
