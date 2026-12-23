@@ -84,7 +84,7 @@ func (l *retryLogger) Debug(msg string, keysAndValues ...interface{}) {
 
 	desc, _ := kvValue(keysAndValues, "request").(string)
 	remaining, _ := kvValue(keysAndValues, "remaining").(int)
-	l.policy.emit("warn", fmt.Sprintf("Retrying %s in %s (%d attempt(s) left)",
+	l.policy.emit(fmt.Sprintf("Retrying %s in %s (%d attempt(s) left)",
 		desc, wait.Round(time.Millisecond), remaining))
 }
 
@@ -199,13 +199,13 @@ type retryPolicy struct {
 	notify func(level, message string)
 }
 
-// notifyUser sends a user-visible notice through the rate limit notice channel:
+// notifyUser sends a user-visible warning through the rate limit notice channel:
 // the CLI's stderr sink, the GUI's Activity Logs, the daemon's log file and IPC
 // buffer. Falls back to the standard logger only when no hook is registered —
 // which at default CLI verbosity means the message is dropped.
-func notifyUser(level, message string) {
+func notifyUser(message string) {
 	if fn := ratelimit.NotifyFunc(); fn != nil {
-		fn(level, message)
+		fn("warn", message)
 		return
 	}
 	log.Print(message)
@@ -213,12 +213,12 @@ func notifyUser(level, message string) {
 
 // emit routes a notice through the policy's own hook when one is set (tests),
 // otherwise through the process-level channel.
-func (p *retryPolicy) emit(level, message string) {
+func (p *retryPolicy) emit(message string) {
 	if p.notify != nil {
-		p.notify(level, message)
+		p.notify("warn", message)
 		return
 	}
-	notifyUser(level, message)
+	notifyUser(message)
 }
 
 // limiterFor resolves the shared limiter that governs a request's scope.
@@ -412,7 +412,7 @@ func (p *retryPolicy) backoff(min, max time.Duration, attemptNum int, resp *neth
 		wait = max
 	}
 	if wait >= retryNoticeMinWait {
-		p.emit("warn", longWaitMessage(wait, asked, resp))
+		p.emit(longWaitMessage(wait, asked, resp))
 	}
 	return wait
 }
@@ -762,7 +762,7 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body interf
 		// this is how a user learns their commands are crawling because the
 		// server is refusing calls, and the CLI discards the logger by default.
 		// Scope identification uses the same registry as doRequest routing.
-		notifyUser("warn", fmt.Sprintf("Throttled by the Rescale API: %s %s exceeded the %s scope limit%s%s",
+		notifyUser(fmt.Sprintf("Throttled by the Rescale API: %s %s exceeded the %s scope limit%s%s",
 			method, path, registry.ScopeDisplayString(scope), cooldown, budget))
 	}
 
@@ -1779,7 +1779,7 @@ func listPages[T any](ctx context.Context, c *Client, what, path string, keep fu
 		case pages == constants.MaxPaginationPages:
 			return fmt.Errorf("%s listing incomplete after %d pages (%d listed)", what, pages, listed)
 		case pages == constants.PaginationWarningThreshold:
-			notifyUser("warn", fmt.Sprintf("Warning: %s listing has read %d of at most %d pages (%d listed so far)",
+			notifyUser(fmt.Sprintf("Warning: %s listing has read %d of at most %d pages (%d listed so far)",
 				what, pages, constants.MaxPaginationPages, listed))
 		}
 		followed[path] = true
