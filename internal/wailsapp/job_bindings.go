@@ -29,7 +29,7 @@ import (
 )
 
 // emitScanProgress publishes a scan progress event for software/hardware catalog scanning.
-func (a *App) emitScanProgress(scanType string, page int, itemsFound int, isComplete bool, isCached bool, errMsg string) {
+func (a *App) emitScanProgress(scanType string, itemsFound int, isComplete bool, isCached bool, errMsg string) {
 	if a.engine == nil || a.engine.Events() == nil {
 		return
 	}
@@ -39,7 +39,6 @@ func (a *App) emitScanProgress(scanType string, page int, itemsFound int, isComp
 			Time:      time.Now(),
 		},
 		ScanType:   scanType,
-		Page:       page,
 		ItemsFound: itemsFound,
 		IsComplete: isComplete,
 		IsCached:   isCached,
@@ -346,13 +345,13 @@ func (a *App) GetCoreTypes() CoreTypesResultDTO {
 		cached := a.cachedCoreTypes
 		a.catalogCacheMu.RUnlock()
 		// Emit cached completion event
-		a.emitScanProgress("hardware", 0, len(cached), true, true, "")
+		a.emitScanProgress("hardware", len(cached), true, true, "")
 		return CoreTypesResultDTO{CoreTypes: cached}
 	}
 	a.catalogCacheMu.RUnlock()
 
 	// Emit scan start event
-	a.emitScanProgress("hardware", 0, 0, false, false, "")
+	a.emitScanProgress("hardware", 0, false, false, "")
 
 	ctx, cancel := context.WithTimeout(context.Background(), constants.PaginatedAPITimeout)
 	defer cancel()
@@ -360,7 +359,7 @@ func (a *App) GetCoreTypes() CoreTypesResultDTO {
 	coreTypes, err := a.engine.API().GetCoreTypes(ctx, true)
 	if err != nil {
 		errMsg := fmt.Sprintf("failed to fetch core types: %v", err)
-		a.emitScanProgress("hardware", 0, 0, true, false, errMsg)
+		a.emitScanProgress("hardware", 0, true, false, errMsg)
 		return CoreTypesResultDTO{Error: errMsg}
 	}
 
@@ -380,7 +379,7 @@ func (a *App) GetCoreTypes() CoreTypesResultDTO {
 	a.catalogCacheMu.Unlock()
 
 	// Emit scan complete event
-	a.emitScanProgress("hardware", 0, len(dtos), true, false, "")
+	a.emitScanProgress("hardware", len(dtos), true, false, "")
 
 	return CoreTypesResultDTO{CoreTypes: dtos}
 }
@@ -400,12 +399,12 @@ func (a *App) GetAnalysisCodes(search string) AnalysisCodesResultDTO {
 		// Filter from cache
 		dtos := filterAnalysisCodes(cached, search)
 		// Emit cached completion event
-		a.emitScanProgress("software", 0, len(cached), true, true, "")
+		a.emitScanProgress("software", len(cached), true, true, "")
 		return AnalysisCodesResultDTO{Codes: dtos}
 	}
 
 	// Emit scan start event
-	a.emitScanProgress("software", 0, 0, false, false, "")
+	a.emitScanProgress("software", 0, false, false, "")
 
 	ctx, cancel := context.WithTimeout(context.Background(), constants.PaginatedAPITimeout)
 	defer cancel()
@@ -413,7 +412,7 @@ func (a *App) GetAnalysisCodes(search string) AnalysisCodesResultDTO {
 	analyses, err := a.engine.GetAnalyses(ctx)
 	if err != nil {
 		errMsg := fmt.Sprintf("failed to fetch analysis codes: %v", err)
-		a.emitScanProgress("software", 0, 0, true, false, errMsg)
+		a.emitScanProgress("software", 0, true, false, errMsg)
 		return AnalysisCodesResultDTO{Error: errMsg}
 	}
 
@@ -444,7 +443,7 @@ func (a *App) GetAnalysisCodes(search string) AnalysisCodesResultDTO {
 	a.catalogCacheMu.Unlock()
 
 	// Emit scan complete event
-	a.emitScanProgress("software", 0, len(allDtos), true, false, "")
+	a.emitScanProgress("software", len(allDtos), true, false, "")
 
 	// Apply search filter if provided
 	return AnalysisCodesResultDTO{Codes: filterAnalysisCodes(allDtos, search)}
@@ -740,7 +739,7 @@ func (a *App) StartSingleJob(input SingleJobInputDTO) (string, error) {
 			// check will see this and skip re-initialization.
 			a.engine.EnsureSingleJobState(jobSpec.JobName)
 
-			perFileCB, _ := buildLocalFilesProgressCallbacks(expandedPaths, func(total float64) {
+			perFileCB := buildLocalFilesProgressCallbacks(expandedPaths, func(total float64) {
 				a.engine.ReportUploadProgress(jobSpec.JobName, total, "in_progress", "")
 			})
 
@@ -833,13 +832,12 @@ func (a *App) failSingleJob(jobName string, err error) {
 
 // buildLocalFilesProgressCallbacks returns a per-file factory that produces
 // ExtraProgressCallbacks aggregating byte-weighted per-file fractions into
-// a single job-level fraction passed to publish. Returns totalBytes too so
-// callers can short-circuit empty-upload cases.
+// a single job-level fraction passed to publish.
 //
 // Each per-file callback receives a 0..1 fraction (matching
 // services.UploadFileSyncParams.ExtraProgressCallback's contract) and
 // updates a shared map under progressMu. The aggregate is clamped to 1.0.
-func buildLocalFilesProgressCallbacks(paths []string, publish func(total float64)) (func(string) func(float64), int64) {
+func buildLocalFilesProgressCallbacks(paths []string, publish func(total float64)) func(string) func(float64) {
 	fileSizes := make(map[string]int64, len(paths))
 	var totalBytes int64
 	for _, p := range paths {
@@ -852,7 +850,7 @@ func buildLocalFilesProgressCallbacks(paths []string, publish func(total float64
 	var progressMu sync.Mutex
 	perFileDone := make(map[string]float64, len(paths))
 
-	make := func(filePath string) func(float64) {
+	return func(filePath string) func(float64) {
 		return func(fileFraction float64) {
 			if fileFraction < 0 {
 				fileFraction = 0
@@ -874,12 +872,9 @@ func buildLocalFilesProgressCallbacks(paths []string, publish func(total float64
 				}
 			}
 			progressMu.Unlock()
-			if publish != nil {
-				publish(total)
-			}
+			publish(total)
 		}
 	}
-	return make, totalBytes
 }
 
 // CancelRun cancels the current run.

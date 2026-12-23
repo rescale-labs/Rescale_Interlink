@@ -47,14 +47,11 @@ func TestBuildLocalFilesProgressCallbacks_weightedAggregation(t *testing.T) {
 
 	var last float64
 	var lastMu sync.Mutex
-	cbFactory, totalBytes := buildLocalFilesProgressCallbacks(paths, func(total float64) {
+	cbFactory := buildLocalFilesProgressCallbacks(paths, func(total float64) {
 		lastMu.Lock()
 		defer lastMu.Unlock()
 		last = total
 	})
-	if totalBytes != 4*mib {
-		t.Fatalf("totalBytes = %d, want %d", totalBytes, 4*mib)
-	}
 
 	cbFactory(file1)(0.5)
 	cbFactory(file2)(0.25)
@@ -76,7 +73,7 @@ func TestBuildLocalFilesProgressCallbacks_monotonic(t *testing.T) {
 
 	var maxSeen float64
 	var mu sync.Mutex
-	cbFactory, _ := buildLocalFilesProgressCallbacks(paths, func(total float64) {
+	cbFactory := buildLocalFilesProgressCallbacks(paths, func(total float64) {
 		mu.Lock()
 		defer mu.Unlock()
 		if total+1e-9 < maxSeen {
@@ -105,7 +102,7 @@ func TestBuildLocalFilesProgressCallbacks_clamping(t *testing.T) {
 
 	var last float64
 	var mu sync.Mutex
-	cbFactory, _ := buildLocalFilesProgressCallbacks(paths, func(total float64) {
+	cbFactory := buildLocalFilesProgressCallbacks(paths, func(total float64) {
 		mu.Lock()
 		defer mu.Unlock()
 		last = total
@@ -132,7 +129,7 @@ func TestBuildLocalFilesProgressCallbacks_concurrent(t *testing.T) {
 	})
 
 	var publishCount int64
-	cbFactory, _ := buildLocalFilesProgressCallbacks(paths, func(total float64) {
+	cbFactory := buildLocalFilesProgressCallbacks(paths, func(total float64) {
 		atomic.AddInt64(&publishCount, 1)
 		if total < 0 || total > 1.0 {
 			t.Errorf("total out of [0,1]: %v", total)
