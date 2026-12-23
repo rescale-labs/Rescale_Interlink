@@ -28,10 +28,22 @@ function formatNumber(n: number): string {
   return n.toLocaleString()
 }
 
-// Shortens the name of a folder or batch for its row. Its end stays, where names
-// often differ: folders with the same name have their IDs there.
-function shortLabel(name: string, max: number): string {
-  return name.length > max ? `${name.slice(0, max - 12)}...${name.slice(-9)}` : name
+// How many characters at the end of a name a row always shows: an ID and a short
+// extension.
+const NAME_END = 10
+
+// A name in the narrow first column. What does not fit is left out before its
+// end, since names often differ only there: files and folders with the same name
+// have their IDs there. The browser measures, so wide letters and badges are
+// allowed for. Normalised, a letter and its accents are one character to cut at.
+function RowName({ name, title = name }: { name: string; title?: string }) {
+  const chars = Array.from(name.normalize())
+  return (
+    <span className="flex min-w-0 text-sm font-medium" title={title}>
+      <span className="truncate whitespace-pre">{chars.slice(0, -NAME_END).join('')}</span>
+      <span className="flex-shrink-0 whitespace-pre">{chars.slice(-NAME_END).join('')}</span>
+    </span>
+  )
 }
 
 // Get status icon and color
@@ -63,11 +75,9 @@ function FolderCheckRow({ folderName, message }: { folderName: string; message: 
         <ArrowUpIcon className="w-5 h-5 text-blue-500" />
       </div>
       <div className="flex items-center gap-2 flex-shrink-0 w-48">
-        <FolderOpenIcon className="w-5 h-5 text-yellow-500" />
-        <div>
-          <div className="text-sm font-medium truncate" title={folderName}>
-            {folderName.length > 25 ? folderName.slice(0, 22) + '...' : folderName}
-          </div>
+        <FolderOpenIcon className="w-5 h-5 text-yellow-500 flex-shrink-0" />
+        <div className="min-w-0">
+          <RowName name={folderName} />
           <div className="text-xs text-gray-500">Preparing upload...</div>
         </div>
       </div>
@@ -114,11 +124,9 @@ function EnumerationRow({ enumeration }: EnumerationRowProps) {
 
       {/* Folder icon and name */}
       <div className="flex items-center gap-2 flex-shrink-0 w-48">
-        <FolderOpenIcon className={clsx('w-5 h-5', isCreatingFolders ? 'text-blue-500' : 'text-yellow-500')} />
-        <div>
-          <div className="text-sm font-medium truncate" title={enumeration.folderName}>
-            {shortLabel(enumeration.folderName, 25)}
-          </div>
+        <FolderOpenIcon className={clsx('w-5 h-5 flex-shrink-0', isCreatingFolders ? 'text-blue-500' : 'text-yellow-500')} />
+        <div className="min-w-0">
+          <RowName name={enumeration.folderName} />
           <div className="text-xs text-gray-500">
             {subtitle}
           </div>
@@ -218,6 +226,10 @@ const BatchRow = memo(function BatchRow({
     !hasCancelled &&
     !batch.cancelRequested &&
     batch.completed === Math.max(batch.discoveredTotal, batch.total)
+  // Auto-download labels its batches "Auto: <job> (attempt N)". The badge says the
+  // first part and the line below the name the last, so the name is the job's.
+  const isDaemon = batch.sourceLabel === 'Daemon'
+  const [, jobName, attempt] = (isDaemon && /^Auto: (.+?)(?: \(attempt (\d+)\))?$/s.exec(batch.batchLabel)) || []
   const isPartial = !isActive && !isAllComplete && batch.completed > 0 && (hasFailed || hasCancelled)
 
   // Use backend-computed ETA — smoothed and handles discovered-during-scan bytes correctly
@@ -270,27 +282,26 @@ const BatchRow = memo(function BatchRow({
 
         {/* Folder icon and batch label */}
         <div className="flex items-center gap-2 flex-shrink-0 w-48">
-          <FolderOpenIcon className="w-5 h-5 text-yellow-500" />
-          <div>
+          <FolderOpenIcon className="w-5 h-5 text-yellow-500 flex-shrink-0" />
+          <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="text-sm font-medium truncate" title={batch.batchLabel}>
-                {shortLabel(batch.batchLabel, 22)}
-              </span>
+              <RowName name={jobName ?? batch.batchLabel} title={batch.batchLabel} />
               {batch.direction === 'upload' ? (
                 <ArrowUpIcon className="w-3 h-3 text-blue-500 flex-shrink-0" />
               ) : (
                 <ArrowDownIcon className="w-3 h-3 text-green-500 flex-shrink-0" />
               )}
-              {batch.sourceLabel === 'Daemon' && (
+            </div>
+            <div className="text-xs text-gray-500">
+              {isDaemon && (
                 <span
-                  className="text-[10px] px-1 py-0.5 bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 rounded flex-shrink-0"
+                  className="text-[10px] mr-1 px-1 py-0.5 bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 rounded"
                   title="Auto-download (daemon)"
                 >
                   Daemon
                 </span>
               )}
-            </div>
-            <div className="text-xs text-gray-500">
+              {attempt && `Attempt ${attempt}: `}
               {(() => {
                 // Skipped-only folder upload: anchored by a single placeholder task,
                 // total === 1 and completed === 1. Render a distinct summary so the
@@ -628,9 +639,6 @@ const TransferRow = memo(function TransferRow({ task, onCancel, onRetry, indent 
   const isDaemon = task.sourceLabel === 'Daemon'
   const canRetry = task.state === 'failed' || (task.state === 'cancelled' && !isDaemon)
 
-  // Truncate name if too long
-  const displayName = task.name.length > 30 ? task.name.slice(0, 27) + '...' : task.name
-
   return (
     <div className={clsx(
       'flex items-center gap-3 px-4 py-3 border-b border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800/50',
@@ -648,9 +656,7 @@ const TransferRow = memo(function TransferRow({ task, onCancel, onRetry, indent 
       {/* Name, source label, and size */}
       <div className="flex-shrink-0 w-48">
         <div className="flex items-center gap-1.5">
-          <span className="text-sm font-medium truncate" title={task.name}>
-            {displayName}
-          </span>
+          <RowName name={task.name} />
           {task.sourceLabel === 'PUR' && (
             <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 flex-shrink-0">PUR</span>
           )}

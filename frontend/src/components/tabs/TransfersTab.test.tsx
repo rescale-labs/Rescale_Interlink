@@ -10,7 +10,7 @@ vi.mock('../../App', () => ({
 
 // What the tab polls. Only the daemon has transfers in these tests.
 const app = vi.hoisted(() => ({
-  GetTransferBatches: vi.fn(() => Promise.resolve([])),
+  GetTransferBatches: vi.fn(),
   GetUngroupedTransferTasks: vi.fn(),
   GetTransferStats: vi.fn(),
   GetDaemonTransferSnapshot: vi.fn(),
@@ -46,10 +46,11 @@ beforeEach(() => {
   app.GetTransferStats.mockResolvedValue({
     queued: 0, initializing: 0, active: 0, paused: 0, completed: 0, failed: 0, cancelled: 0, total: 0,
   })
+  app.GetTransferBatches.mockResolvedValue([])
   app.GetUngroupedTransferTasks.mockResolvedValue([])
   useTransferStore.setState({
     tasks: [], batches: [], expandedBatches: new Set(), batchTasks: new Map(), batchStatusFilter: new Map(),
-    retryError: null,
+    retryError: null, folderCheckStatus: null, enumerations: [],
   })
 })
 
@@ -81,23 +82,64 @@ describe('TransfersTab auto-download batches', () => {
     })
 
     const batchRow = await screen.findByText('job-1')
-    expect(screen.queryByText('file-0.dat')).toBeNull()
+    expect(screen.queryByTitle('file-0.dat')).toBeNull()
 
     fireEvent.click(batchRow)
-    expect(screen.getAllByText(/^file-\d+\.dat$/)).toHaveLength(50)
+    expect(screen.getAllByTitle(/^file-\d+\.dat$/)).toHaveLength(50)
     fireEvent.click(screen.getByRole('button', { name: 'Show more (10 remaining)' }))
-    expect(screen.getAllByText(/^file-\d+\.dat$/)).toHaveLength(60)
+    expect(screen.getAllByTitle(/^file-\d+\.dat$/)).toHaveLength(60)
     expect(screen.queryByRole('button', { name: /Show more/ })).toBeNull()
   })
 })
 
-describe('TransfersTab batch names', () => {
-  it('show the end of a long name, which tells two folders with the same name apart', async () => {
-    showDaemon({ batches: ['AbCdEf', 'GhIjKl'].map(id =>
-      daemonBatch({ batchId: id, batchLabel: `wing-section-optimization_${id}` })) })
+// The browser cuts what does not fit from the first part of a name; the second
+// part, its last ten characters, does not shrink.
+describe('TransfersTab names', () => {
+  const alwaysShown = async (title: string) => {
+    const end = (await screen.findByTitle(title)).lastElementChild!
+    expect(end).toHaveClass('flex-shrink-0')
+    return end.textContent
+  }
 
-    expect(await screen.findByText('wing-secti...on_AbCdEf')).toBeInTheDocument()
-    expect(screen.getByText('wing-secti...on_GhIjKl')).toBeInTheDocument()
+  it('keep their end in every kind of row, which tells two of one name apart', async () => {
+    act(() => useTransferStore.setState({
+      folderCheckStatus: { folderName: 'wing-section-optimization_v2', message: 'Checking destination' },
+      enumerations: [{
+        id: 'e', folderName: 'wing-section-optimization_AbCdEf', direction: 'download', foldersFound: 0, filesFound: 0,
+        bytesFound: 0, isComplete: false, lastEventAt: Date.now(),
+      }],
+    }))
+    app.GetTransferBatches.mockResolvedValue([{
+      ...daemonBatch(), batchID: 'b', batchLabel: 'wing-section-optimization_GhIjKl', sourceLabel: 'FileBrowser',
+    }])
+    app.GetUngroupedTransferTasks.mockResolvedValue([
+      { ...failedTask('t', 0), name: 'process_output_from_a_run_AbCdEf.log', sourceLabel: 'FileBrowser' },
+    ])
+    showDaemon({})
+
+    expect(await alwaysShown('wing-section-optimization_v2')).toBe('ization_v2')
+    expect(await alwaysShown('wing-section-optimization_AbCdEf')).toBe('ion_AbCdEf')
+    expect(await alwaysShown('wing-section-optimization_GhIjKl')).toBe('ion_GhIjKl')
+    expect(await alwaysShown('process_output_from_a_run_AbCdEf.log')).toBe('AbCdEf.log')
+  })
+
+  it('are the job\'s in an auto-download row, with the attempt on the line below', async () => {
+    showDaemon({ batches: ['Auto: wing-section-optimization (attempt 2)', 'Auto: wingtip-vortex-study-b'].map(
+      batchLabel => daemonBatch({ batchId: batchLabel, batchLabel })) })
+
+    expect(await alwaysShown('Auto: wing-section-optimization (attempt 2)')).toBe('timization')
+    expect(screen.getByTitle('Auto: wing-section-optimization (attempt 2)')).toHaveTextContent(/^wing-section-optimization$/)
+    expect(screen.getByTitle('Auto: wingtip-vortex-study-b')).toHaveTextContent(/^wingtip-vortex-study-b$/)
+    expect(screen.getAllByText(/Attempt 2: Completed 5 of 5 files/)).toHaveLength(1)
+  })
+
+  it('are cut between whole characters', async () => {
+    const korean = '사례연구_이월분석결과_AbCd'.normalize('NFD')
+    const emoji = 'case_\u{1F600}_12345678'
+    showDaemon({ batches: [korean, emoji].map(batchLabel => daemonBatch({ batchId: batchLabel, batchLabel })) })
+
+    expect(await alwaysShown(korean)).toBe('월분석결과_AbCd')
+    expect(await alwaysShown(emoji)).toBe('\u{1F600}_12345678')
   })
 })
 
