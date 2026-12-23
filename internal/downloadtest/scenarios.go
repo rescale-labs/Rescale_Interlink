@@ -168,8 +168,7 @@ var scenarios = []scenario{
 	},
 	{
 		// folders download-dir stops at the first file that fails, unless told
-		// to go on. The rest download the others. Auto-download records how
-		// many failed, but not which or why.
+		// to go on. The rest download the others.
 		name:   "the second of three files fails",
 		remote: []File{{ID: "F1", Name: "a.dat"}, {ID: "F2", Name: "b.dat", Lost: true}, {ID: "F3", Name: "c.dat"}},
 		want: map[FrontEnd]string{
@@ -178,7 +177,7 @@ var scenarios = []scenario{
 			Compat:    "a.dat=<F1>, c.dat=<F3> → exit 33: failed to download b.dat: S3Storage download failed: …404…",
 			AppFolder: "a.dat=<F1>, c.dat=<F3> → a.dat completed, b.dat failed: S3Storage download failed: …404…, c.dat completed",
 			AppFiles:  "a.dat=<F1>, c.dat=<F3> → a.dat completed, b.dat failed: S3Storage download failed: …404…, c.dat completed",
-			Daemon:    "a.dat=<F1>, c.dat=<F3> → partial_failure: 1 failed + 0 cancelled of 3 files",
+			Daemon:    "a.dat=<F1>, c.dat=<F3> → partial_failure: 1 failed + 0 cancelled of 3 files; first failure: b.dat: S3Storage download failed: …404…",
 		},
 	},
 }

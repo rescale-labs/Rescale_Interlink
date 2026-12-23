@@ -1193,8 +1193,12 @@ func (d *Daemon) downloadJob(ctx context.Context, job *CompletedJob, baseDir str
 			failErr = fmt.Errorf("cancelled before all files were queued: %w", batchCtx.Err())
 		} else if alreadyPresent+stats.Completed+skipped < len(files) {
 			failErr = fmt.Errorf("%d failed + %d cancelled %s", stats.Failed, stats.Cancelled, ofFiles)
+			if first := d.fileFailure(batchID); first != nil {
+				failErr = fmt.Errorf("%w; first failure: %v", failErr, first)
+			}
 		}
 		d.logger.Warn().
+			Err(failErr).
 			Str("job_id", job.ID).
 			Int("failed_files", stats.Failed).
 			Int("cancelled_files", stats.Cancelled).
@@ -1271,14 +1275,26 @@ func (d *Daemon) markFailed(ctx context.Context, job *CompletedJob, batchID stri
 	}
 }
 
-// fileFailure returns the error of a file in the batch that failed other than
-// by being cancelled, or nil. A wait the stop cuts short reports no statistics,
-// so the batch's tasks are read instead.
+// maxFailureLength is how much of a file's failure a job's record keeps. An
+// error can hold a whole web page, from a proxy that answers for the storage,
+// and every poll rewrites the state file.
+const maxFailureLength = 500
+
+// fileFailure returns the first file in the batch that failed other than by
+// being cancelled, with its error, on one line fit for the job's record, or nil.
+// A wait the stop cuts short reports no statistics, so the batch's tasks are
+// read instead.
 func (d *Daemon) fileFailure(batchID string) error {
 	tasks := d.ts.GetQueue().GetBatchTasks(batchID, 0, math.MaxInt, string(transfer.TaskFailed))
 	for i := range tasks {
 		if err := tasks[i].Error; err != nil && !errors.Is(err, context.Canceled) {
-			return err
+			// Redacted, joined into one line, and redacted again before it is cut.
+			text := strings.Join(strings.Fields(reporting.RedactSecrets(err.Error())), " ")
+			failure := []rune(reporting.RedactSecrets(tasks[i].Name + ": " + text))
+			if len(failure) > maxFailureLength {
+				failure = append(failure[:maxFailureLength], '…')
+			}
+			return errors.New(string(failure))
 		}
 	}
 	return nil

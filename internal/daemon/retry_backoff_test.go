@@ -286,6 +286,35 @@ func TestMarkFailed_WhileStoppingCountsAGenuineFailure(t *testing.T) {
 	}
 }
 
+// A job's record names the first file that failed, not one that was cancelled,
+// with its cause on one line, redacted. A long cause is cut.
+func TestFileFailureFitsTheRecord(t *testing.T) {
+	d := newDownloadTestDaemon(t, "http://127.0.0.1:0", t.TempDir(), EligibilityConfig{})
+	const cause = "download failed:\n  https://example.invalid/b?sig="
+	page := cause + strings.Repeat("F", maxFailureLength) + "&x=" + strings.Repeat("<p>é</p>", 200)
+	queue := d.ts.GetQueue()
+	for _, f := range []struct {
+		name string
+		err  error
+	}{{"a.dat", context.Canceled}, {"b  1.dat", errors.New(page)}, {"c.dat", errors.New("later")}} {
+		queue.Fail(queue.TrackTransferWithBatch(f.name, 1, transfer.TaskTypeDownload, "id", "path", "", "batch", "").ID, f.err)
+	}
+	got := fmt.Sprint(d.fileFailure("batch"))
+	if want := "b  1.dat: download failed: https://example.invalid/b?sig=REDACTED&x=<p>é</p>"; !strings.HasPrefix(got, want) || !strings.HasSuffix(got, "…") || len([]rune(got)) != maxFailureLength+1 {
+		t.Errorf("got %d characters:\n%s\nwant them to begin %q and to be cut at %d", len([]rune(got)), got, want, maxFailureLength)
+	}
+	if err := d.fileFailure("no such batch"); err != nil {
+		t.Errorf("a batch with no failed file: %v", err)
+	}
+
+	// Redaction comes before the lines are joined.
+	queue.Fail(queue.TrackTransferWithBatch("d.dat", 1, transfer.TaskTypeDownload, "id", "path", "", "page", "").ID,
+		errors.New("the proxy answered:\nBearer abc123def456\nfor this request"))
+	if got := fmt.Sprint(d.fileFailure("page")); strings.Contains(got, "abc123def456") || !strings.HasPrefix(got, "d.dat: the proxy answered: ") {
+		t.Errorf("got %q, want one line without the credential", got)
+	}
+}
+
 // stopAtMarkFailed is a daemon context that is told to stop as markFailed first
 // looks at it, so every earlier look found the daemon running.
 type stopAtMarkFailed struct {
