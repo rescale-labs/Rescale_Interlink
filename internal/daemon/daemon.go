@@ -1585,16 +1585,6 @@ func (d *Daemon) RunOnce(ctx context.Context) error {
 	return nil
 }
 
-// GetLastPollTime returns the time of the last successful poll cycle.
-func (d *Daemon) GetLastPollTime() time.Time {
-	return d.state.GetLastPoll()
-}
-
-// GetDownloadedCount returns the total number of successfully downloaded jobs.
-func (d *Daemon) GetDownloadedCount() int {
-	return d.state.GetDownloadedCount()
-}
-
 // GetActiveDownloads returns the number of downloads currently in progress,
 // derived from the shared transfer queue; the daemon keeps no count of its own.
 func (d *Daemon) GetActiveDownloads() int {

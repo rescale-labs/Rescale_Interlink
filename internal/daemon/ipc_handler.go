@@ -36,19 +36,22 @@ func (h *IPCHandler) SetLogBuffer(buf *LogBuffer) {
 	h.logBuffer = buf
 }
 
+// lastPoll returns when the last poll finished, or nil before the first.
+func (h *IPCHandler) lastPoll() *time.Time {
+	at := h.daemon.state.GetLastPoll()
+	if at.IsZero() {
+		return nil
+	}
+	return &at
+}
+
 // GetStatus returns the current daemon status.
 func (h *IPCHandler) GetStatus() *ipc.StatusData {
-	lastPoll := h.daemon.GetLastPollTime()
-	var lastPollPtr *time.Time
-	if !lastPoll.IsZero() {
-		lastPollPtr = &lastPoll
-	}
-
 	uptime := time.Since(h.startTime).Round(time.Second).String()
 
 	status := &ipc.StatusData{
 		Version:         version.Version,
-		LastScanTime:    lastPollPtr,
+		LastScanTime:    h.lastPoll(),
 		ActiveDownloads: h.daemon.GetActiveDownloads(),
 		Uptime:          uptime,
 	}
@@ -81,12 +84,6 @@ func (h *IPCHandler) GetUserList() []ipc.UserStatus {
 		username = u.Username
 	}
 
-	lastPoll := h.daemon.GetLastPollTime()
-	var lastPollPtr *time.Time
-	if !lastPoll.IsZero() {
-		lastPollPtr = &lastPoll
-	}
-
 	sid, _ := ipc.CurrentUserSID()
 	folders, outsideLookback, unchecked := h.daemon.state.GetLeftOut()
 	return []ipc.UserStatus{
@@ -95,8 +92,8 @@ func (h *IPCHandler) GetUserList() []ipc.UserStatus {
 			SID:                     sid,
 			State:                   state,
 			DownloadFolder:          h.daemon.cfg.DownloadDir,
-			LastScanTime:            lastPollPtr,
-			JobsDownloaded:          h.daemon.GetDownloadedCount(),
+			LastScanTime:            h.lastPoll(),
+			JobsDownloaded:          h.daemon.state.GetDownloadedCount(),
 			JobsHeldElsewhere:       h.daemon.state.GetHeldElsewhere(),
 			WorkspaceFoldersSkipped: folders,
 			JobsOutsideLookback:     outsideLookback,
