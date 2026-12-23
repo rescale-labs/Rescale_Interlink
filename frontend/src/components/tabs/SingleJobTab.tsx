@@ -20,7 +20,7 @@ import clsx from 'clsx'
 import { useJobStore, useConfigStore } from '../../stores'
 import type { JobSpec } from '../../stores'
 import { useSingleJobStore } from '../../stores/singleJobStore'
-import { useRunStore } from '../../stores/runStore'
+import { isCompletedRow, useRunStore } from '../../stores/runStore'
 import { isTerminalRunState, NO_RESULT } from '../../types/run'
 import { TemplateBuilder, QueuedRunBar, StoppingRunBar, RemoteFilePicker, JobsTable, SelectedFilesList } from '../widgets'
 import { normalizeJobSpec } from '../../utils/jobs'
@@ -916,10 +916,15 @@ export function SingleJobTab() {
 
     // Completed
     if (state === 'completed') {
+      // A job that was only to be created gets no event that says so, just the
+      // run's last rows, which are read once it is over.
+      const row = run?.jobRows[0]
+      const heading = row?.submitStatus === 'skipped' ? 'Job Created, Not Submitted'
+        : row && isCompletedRow(row) ? 'Job Submitted Successfully!' : 'Job Complete'
       return (
         <div className="flex flex-col items-center justify-center h-full">
           <CheckCircleIcon className="w-16 h-16 text-green-500 mb-4" />
-          <h3 className="text-lg font-semibold mb-2">Job Submitted Successfully!</h3>
+          <h3 className="text-lg font-semibold mb-2">{heading}</h3>
           {submittedJobId && (
             <p className="text-gray-600 dark:text-gray-400 mb-6">
               Job ID: <code className="bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded">{submittedJobId}</code>

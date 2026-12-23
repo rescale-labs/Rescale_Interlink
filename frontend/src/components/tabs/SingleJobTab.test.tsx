@@ -158,6 +158,20 @@ describe('SingleJobTab with an unconfirmed creation', () => {
     expect(screen.queryByText(/could not be confirmed as created/)).toBeNull()
   })
 
+  it('does not call a job submitted that was only to be created', () => {
+    singleRun('completed', [row({ submitStatus: 'pending' })]) // until the run's last rows are read
+    const { unmount } = render(<SingleJobTab />)
+    expect(screen.getByText('Job Complete')).toBeInTheDocument()
+    unmount()
+
+    singleRun('completed', [row({ submitStatus: 'skipped' })])
+    render(<SingleJobTab />)
+
+    expect(screen.getByText('Job Created, Not Submitted')).toBeInTheDocument()
+    expect(screen.getByText('job-123')).toBeInTheDocument()
+    expect(screen.queryByText('Job Submitted Successfully!')).toBeNull()
+  })
+
   it('still waits while the run is active', () => {
     singleRun('active', [row({ submitStatus: 'pending', status: 'running', jobId: '' })])
 
