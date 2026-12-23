@@ -267,9 +267,6 @@ func processJobs(ctx context.Context, statuses map[string]string, terminal map[s
 
 // allTerminal returns true if every tracked job has reached a terminal status.
 func allTerminal(terminal map[string]bool, statuses map[string]string) bool {
-	if len(statuses) == 0 {
-		return true
-	}
 	for id := range statuses {
 		if !terminal[id] {
 			return false
