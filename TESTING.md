@@ -98,7 +98,7 @@ Go tests sit beside the packages they test, under `internal/`, `installer/` and
 
 | Package | Key Coverage |
 |---------|--------------|
-| `internal/cli` | Command parsing, arguments a command does not read, flag aliases, config commands, daemon commands, file deletion, job-file decode, conflict resolution, job monitoring, folder-upload abort/failure paths, download helper (incl. the skip-existing size gate), download scenarios, shortcut concurrency |
+| `internal/cli` | Command parsing, arguments a command does not read, words that are no subcommand, examples in the help texts, flag aliases, config commands, daemon commands, file deletion, job-file decode, conflict resolution, job monitoring, folder-upload abort/failure paths (incl. a local folder that cannot be read), download helper (incl. the skip-existing size gate), download scenarios, shortcut concurrency |
 | `internal/cli/compat` | Compat mode detection, arg normalization, commands, execution, JSON output, submit, sync, parity, skip-existing size gate, download scenarios |
 
 #### Core Infrastructure
@@ -106,9 +106,9 @@ Go tests sit beside the packages they test, under `internal/`, `installer/` and
 | Package | Key Coverage |
 |---------|--------------|
 | `internal/api` | Client, retry policy and budget, pagination |
-| `internal/core` | Engine pipeline orchestration, upload-progress reporting, settings that change whole and the API client built from them |
+| `internal/core` | Engine pipeline orchestration, upload-progress reporting, settings that change whole, the API client they ask for until they have it, a run refused without it |
 | `internal/events` | EventBus pub/sub, ring buffer |
-| `internal/config` | CSV config and how it is saved, a proxy address from the environment, API config, jobs CSV and how it is saved, daemon config, platforms (incl. internal- and production-tagged variants), proxy features (FIPS / non-FIPS), token ACL on Windows |
+| `internal/config` | CSV config and jobs CSV, how each is saved and what a refused save says, a proxy address from the environment, API config, daemon config, platforms (incl. internal- and production-tagged variants), proxy features (FIPS / non-FIPS), token ACL on Windows |
 | `internal/models` | Job serialization, including the SSH access fields |
 | `internal/pathutil` | Path resolution, `~` expansion, download-folder write checks |
 | `internal/validation` | File-name rules per operating system, ID and download-path checks |
@@ -122,12 +122,11 @@ Go tests sit beside the packages they test, under `internal/`, `installer/` and
 | `internal/cloud/download` | Corrupt-file quarantine, downloaded-size verification |
 | `internal/cloud/providers/s3` | S3 upload progress reader, provider behavior, pre-encrypt part-count plan and short-upload refusal, refused-signature diagnosis, the single request that replaces ranges whose header was changed |
 | `internal/cloud/providers/azure` | Azure client, SAS token lookup, pre-encrypt block-count plan and short-upload refusal |
-| `internal/cloud/state` | Resume state serialization |
-| `internal/cloud/storage` | Disk-full and quota errors, as the downloads recognise them |
+| `internal/cloud/state` | Resume state serialization, upload lock refusals (incl. a full disk) |
 | `internal/cloud/transfer` | Transfer orchestration, object-format parsing, concurrent chunked download and range-fetch retry |
 | `internal/cloud/upload` | Upload flow, resume, uploads that run without the lock |
-| `internal/transfer` | Batch runs, queue (incl. paginated batch rows), speed window, manager |
-| `internal/transfer/folder` | Folder creation, orchestrator |
+| `internal/transfer` | Batch runs, queue (incl. paginated batch rows, and Retry on a row that stands for no file), speed window, manager |
+| `internal/transfer/folder` | Folder creation, orchestrator, what a cancel leaves in its result |
 | `internal/transfer/scan` | Remote folder scanning |
 | `internal/downloadtest` | No tests of its own: the table of download scenarios that `TestDownloadScenarios` runs in `internal/cli`, `internal/cli/compat`, `internal/wailsapp` and `internal/daemon` (see [Download Scenarios](#download-scenarios)) |
 
@@ -135,7 +134,7 @@ Go tests sit beside the packages they test, under `internal/`, `installer/` and
 
 | Package | Key Coverage |
 |---------|--------------|
-| `internal/wailsapp` | Job bindings, job-status bindings, path helpers, version bindings, daemon bindings, config bindings, API key source bindings, run history, folder downloads, download scenarios, progress + failure-path tests |
+| `internal/wailsapp` | Job bindings, job-status bindings, path helpers, version bindings, daemon bindings, config bindings, API key source bindings, settings while a proxy warms up or an API client cannot be built, run history, folder downloads, folder uploads with a folder that cannot be read, download scenarios, progress + failure-path tests |
 | `internal/services` | Transfer service, incl. a path each for files selected together |
 
 #### PUR (Parallel Upload and Run)
@@ -162,7 +161,7 @@ Go tests sit beside the packages they test, under `internal/`, `installer/` and
 
 | Package | Key Coverage |
 |---------|--------------|
-| `internal/daemon` | Daemon lifecycle, monitor, state pruning, transfer tracker, status snapshot errors, workspace folders, claims between clients, job folder names, download scenarios |
+| `internal/daemon` | Daemon lifecycle, monitor, state pruning, transfer tracker, status snapshot errors, workspace folders, claims between clients, job folder names, download scenarios, the transfer notices in its log and what is held back |
 | `internal/service` | Detection, daemon status and user matching, removal of an earlier version's service |
 | `internal/ipc` | Client/server, messages, per-user pipe names and owner-only pipes, error texts |
 
@@ -171,19 +170,20 @@ Go tests sit beside the packages they test, under `internal/`, `installer/` and
 | Package | Key Coverage |
 |---------|--------------|
 | `internal/crypto` | Encryption, streaming encryption |
-| `internal/reporting` | Error classification, redaction, reportability |
+| `internal/reporting` | Error classification by type and by words, redaction, reportability |
 
 #### Platform & Utilities
 
 | Package | Key Coverage |
 |---------|--------------|
 | `internal/diskspace` | Cross-platform disk space checking, margin-vs-message accuracy, what counts as a full disk |
-| `internal/localfs` | Directory browser, WalkStream, entries a walk leaves out |
-| `internal/launch` | The CLI-or-GUI choice from the command line |
+| `internal/localfs` | Directory browser, WalkStream, entries a walk leaves out and folders it cannot read |
+| `internal/launch` | The CLI-or-GUI choice from the command line, what the CLI gets of it |
 | `internal/logging` | TeeWriter (log → EventBus), colour only on a terminal |
 | `internal/platform` | Sleep prevention |
 | `internal/progress` | Bar-safe log sink |
 | `internal/resources` | Thread pool, memory management, upload plan geometry and shared memory budget |
+| `internal/startup` | What a front end sets up: where log lines and notices go, their redaction, a shared rate limit only when asked for, the memory limit unless `GOMEMLIMIT` is set |
 | `internal/watch` | Job watch engine |
 | `internal/util/analysis` | Analysis utilities |
 | `internal/util/buffers` | Buffer pooling |
@@ -206,15 +206,17 @@ Go tests sit beside the packages they test, under `internal/`, `installer/` and
 
 | File | Key Coverage |
 |------|--------------|
-| `stores/transferStore.test.ts` | Poll scheduling (no overlapping ticks, expanded-batch page refresh cadence), local-vs-daemon fetch namespaces, daemon rows mapped field by field, error classification, enumeration reconciliation |
+| `stores/transferStore.test.ts` | Poll scheduling (no overlapping ticks, expanded-batch refresh cadence), a refresh of every row on screen, local-vs-daemon fetch namespaces, daemon rows mapped field by field, the rows of an expanded daemon batch, error classification, enumeration reconciliation |
 | `stores/fileBrowserStore.test.ts` | Local directory load (errors, slow path, stale responses), Trash browser, My Library search pagination, Legacy Files owner filter and sorting, per-mode setter scoping |
-| `stores/runStore.test.ts` | `mergePolledJobRow` — a polled row must not downgrade an in-progress upload, but must accept terminal updates |
+| `stores/runStart.test.ts` | Every way to start a run, a queued run included, waits for the last settings save, and is refused when the settings were not accepted |
+| `stores/runStore.test.ts` | `mergePolledJobRow` — a polled row must not downgrade an in-progress upload, but must accept terminal updates; the job numbers in a window that reconnects to a run |
 | `stores/errorReportStore.test.ts` | Report modal open/dismiss, duplicate suppression cooldown |
 | `components/tabs/JobStatusTab.test.tsx` | Fetch on tab activation, "Load next" paging, Refresh disabled during a page load, recovery when a tab-switch refresh supersedes an in-flight page |
-| `components/tabs/FileBrowserTab.test.tsx` | Upload gating (job output folders, in-flight and failed folder loads) and destination resolution — the confirmation dialog names the folder the current view resolved, not the previous one; uploads into an existing folder; refused folder downloads |
-| `components/tabs/TransfersTab.test.tsx` | Auto-download rows: file counts, the disk space banner, Retry |
+| `components/tabs/FileBrowserTab.test.tsx` | Upload gating (job output folders, in-flight and failed folder loads) and destination resolution — the confirmation dialog names the folder the current view resolved, not the previous one; uploads into an existing folder; folder uploads and downloads that are refused; folders of one selection with the same name |
+| `components/tabs/TransfersTab.test.tsx` | Auto-download batches: their files, file counts, the header's count, the disk space banner, Retry; why a Retry did nothing; long batch names |
+| `components/tabs/ActivityTab.test.tsx` | A run from disk that cannot be read: the reason, and trying again |
 | `components/widgets/TemplateBuilder.test.tsx` | License UX — CUSTOM/RLM preset auto-switch and its hint lifecycle |
-| `components/widgets/RemoteFilePicker.test.tsx` | Workspace invalidation on API key change, discarding stale listings, failed listings, the notice that only a first page is listed |
+| `components/widgets/RemoteFilePicker.test.tsx` | Workspace invalidation on API key change, discarding stale listings, failed listings, the notice for a listing cut short in each view |
 | `components/widgets/PipelineLogPanel.test.tsx` | Error and warning colours |
 
 Also: `jobStore`, the PUR, Setup and Single Job tabs, and the `ErrorSummary`,
@@ -280,11 +282,11 @@ ln -s v4.9.9/darwin-arm64/rescale-int ./bin/rescale-cli
 ./bin/rescale-cli status -j JOB_ID
 env -u RESCALE_API_KEY ./bin/rescale-cli --profile PROFILE status -j JOB_ID
 
-# Test argument normalization
-./bin/rescale-cli upload -f file1.txt file2.txt file3.txt  # multi-value -f
+# Test argument normalization: -f with several values
+./bin/rescale-cli upload -f file1.txt file2.txt file3.txt
 
-# Test exit code convention
-./bin/rescale-cli status -j NONEXISTENT; echo "Exit code: $?"  # should be 33
+# Test exit code convention: the exit code should be 33
+./bin/rescale-cli status -j NONEXISTENT; echo "Exit code: $?"
 ```
 
 ### Jobs Watch Testing
@@ -384,7 +386,7 @@ RESCALE_ALLOW_NON_FIPS=true wails generate module
 
 2. **PUR Tab**
    - Load/Save job settings (CSV, JSON, SGE formats)
-   - Pipeline Settings (workers, tar options)
+   - Pipeline Settings (workers, tar options); a run started right after an edit uses the new value, and settings the app does not accept stop the start with the reason
    - Scan to Create Jobs workflow
    - Monitor active run / Prepare new run choice screen
    - Queue run when another run is active
@@ -408,6 +410,8 @@ RESCALE_ALLOW_NON_FIPS=true wails generate module
    - Search within My Library / My Jobs; owner filter and column sorting on Legacy
    - A search or listing failure shows an error, not an empty library
    - Upload and download operations
+   - Two folders with the same name downloaded together land in two local folders, each with its folder ID in the name
+   - A folder upload with a local folder that cannot be read shows a failed row for it and uploads the rest
    - Delete operations with confirmation; restore/purge from Trash
 
 6. **Transfers Tab**
@@ -416,7 +420,8 @@ RESCALE_ALLOW_NON_FIPS=true wails generate module
    - Cancel and retry operations; a cancelled batch reads as cancelled, not completed
    - Storage retry notices appear in the batch rows and the Activity log
    - Disk space error banner
-   - Daemon auto-download rows with per-row Cancel/Retry via IPC; Retry on one file retries all the job's failed files
+   - Daemon auto-download batches that expand to their files, with per-row Cancel/Retry via IPC; Retry on one file retries all the job's failed files
+   - A Retry that cannot be carried out says why above the list
 
 7. **Activity Logs Tab**
    - Log display with level filtering
