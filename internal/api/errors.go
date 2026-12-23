@@ -11,38 +11,10 @@ import (
 // This error is returned when attempting to upload a file that would create a duplicate.
 var ErrFileAlreadyExists = errors.New("file already exists")
 
-// IsFileExistsError checks if an error indicates a duplicate file: it wraps
-// ErrFileAlreadyExists, or its message holds one of the phrases below.
-func IsFileExistsError(err error) bool {
-	if err == nil {
-		return false
-	}
-
-	// Check for wrapped ErrFileAlreadyExists
-	if errors.Is(err, ErrFileAlreadyExists) {
-		return true
-	}
-
-	// Check error message for common patterns
-	errStr := strings.ToLower(err.Error())
-
-	// Common patterns indicating duplicate file
-	conflictIndicators := []string{
-		"already exists",
-		"duplicate",
-		"conflict",
-		"file exists",
-		"name already in use",
-	}
-
-	for _, indicator := range conflictIndicators {
-		if strings.Contains(errStr, indicator) {
-			return true
-		}
-	}
-
-	return false
-}
+// IsFileExistsError reports whether err is the platform's refusal of a file for
+// its name, as RegisterFile returns it. Nothing else the error says counts: a
+// file's name or folder there can hold the refusal's words.
+func IsFileExistsError(err error) bool { return errors.Is(err, ErrFileAlreadyExists) }
 
 // IsFolderNameTakenError reports whether err is the platform's refusal of a new
 // folder whose name its parent already holds, as nameTakenAnswer reads it. A

@@ -341,3 +341,21 @@ func TestUploadDirSaysThatTheRemoteCopyIsGone(t *testing.T) {
 		t.Errorf("the command returned %v and printed\n%s\nwant a failure and %q", e.err, e.printed, want)
 	}
 }
+
+// An upload that failed for another reason deletes nothing, also when the file's
+// own name reads like the refusal of a name that is taken.
+func TestUploadDirDeletesNothingForAnotherRefusal(t *testing.T) {
+	overwriteEverything(t)
+	uploadFileFn = func(_ context.Context, p upload.UploadParams) (*models.CloudFile, error) {
+		return nil, fmt.Errorf("failed to register file %s: register file failed: status 400: refused", filepath.Base(p.LocalPath))
+	}
+	useDeletingAPI(t, func(id string) int {
+		t.Errorf("%s was deleted", id)
+		return http.StatusNoContent
+	}, "conflict.dat")
+	e := transferRun{}.runCommand(t, "rescale-int folders upload-dir", newFoldersUploadDirCmd(),
+		treeWithModes(t, []string{"conflict.dat"}, nil), "--parent-id", "lib", "--sequential", "--continue-on-error")
+	if want := "  - conflict.dat: failed to register file conflict.dat: register file failed: status 400: refused\n"; e.err == nil || !strings.Contains(e.printed, want) {
+		t.Errorf("the command returned %v and printed\n%s\nwant a failure and %q", e.err, e.printed, want)
+	}
+}
