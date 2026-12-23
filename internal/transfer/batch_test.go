@@ -161,35 +161,19 @@ func TestRunBatch_ComputedWorkers(t *testing.T) {
 }
 
 // TestRunBatch_Concurrency pins the observed parallelism: never above
-// MaxWorkers, and exactly one at a time under ForceSequential.
+// MaxWorkers.
 func TestRunBatch_Concurrency(t *testing.T) {
-	tests := []struct {
-		name           string
-		maxWorkers     int
-		items          int
-		sequential     bool
-		wantPeakAtMost int32
-	}{
-		{name: "force sequential", maxWorkers: 10, items: 5, sequential: true, wantPeakAtMost: 1},
-		{name: "never exceeds max workers", maxWorkers: 3, items: 50, wantPeakAtMost: 3},
+	const maxWorkers, items = 3, 50
+
+	var peak atomic.Int32
+	result := RunBatch(context.Background(), sizedItems(items, 1024), batchCfg(maxWorkers, "TEST"),
+		trackConcurrency(&peak))
+
+	if result.Completed != items {
+		t.Errorf("Completed = %d, want %d", result.Completed, items)
 	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			cfg := batchCfg(tc.maxWorkers, "TEST")
-			cfg.ForceSequential = tc.sequential
-
-			var peak atomic.Int32
-			result := RunBatch(context.Background(), sizedItems(tc.items, 1024), cfg,
-				trackConcurrency(&peak))
-
-			if result.Completed != tc.items {
-				t.Errorf("Completed = %d, want %d", result.Completed, tc.items)
-			}
-			if peak.Load() > tc.wantPeakAtMost {
-				t.Errorf("peak concurrency %d, want <= %d", peak.Load(), tc.wantPeakAtMost)
-			}
-		})
+	if peak.Load() > maxWorkers {
+		t.Errorf("peak concurrency %d, want <= %d", peak.Load(), maxWorkers)
 	}
 }
 
@@ -272,18 +256,6 @@ func TestRunBatchFromChannel(t *testing.T) {
 				return nil, func(t *testing.T) {
 					if checks.Load() < 1 {
 						t.Errorf("expected at least 1 scale check, got %d", checks.Load())
-					}
-				}
-			},
-		},
-		{
-			name: "force sequential", maxWorkers: 10, label: "TEST", items: 5, size: 1024,
-			setup: func(_ *testing.T, cfg *BatchConfig) (func(context.Context, testItem) error, func(*testing.T)) {
-				cfg.ForceSequential = true
-				var peak atomic.Int32
-				return trackConcurrency(&peak), func(t *testing.T) {
-					if peak.Load() != 1 {
-						t.Errorf("ForceSequential should allow max 1 concurrent, got %d", peak.Load())
 					}
 				}
 			},

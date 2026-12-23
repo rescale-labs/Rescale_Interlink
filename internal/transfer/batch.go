@@ -28,9 +28,6 @@ type BatchConfig struct {
 	// Label for logging ("UPLOAD", "DOWNLOAD").
 	Label string
 
-	// ForceSequential forces 1 worker (daemon mode).
-	ForceSequential bool
-
 	// ScaleCheckHook is called after each scaling decision in RunBatchFromChannel.
 	// Tests can use this to force deterministic scaling checks instead of relying
 	// on item-count thresholds that race with goroutine scheduling.
@@ -47,7 +44,6 @@ type BatchConfig struct {
 type BatchResult struct {
 	Completed int
 	Failed    int
-	Skipped   int
 	Errors    []error
 }
 
@@ -162,9 +158,6 @@ func RunBatchFromChannel[T WorkItem](ctx context.Context, ch <-chan T, cfg Batch
 	}
 
 	initialWorkers := constants.DefaultMaxConcurrent
-	if cfg.ForceSequential {
-		initialWorkers = 1
-	}
 	if initialWorkers > maxWorkers {
 		initialWorkers = maxWorkers
 	}
@@ -257,11 +250,8 @@ func RunBatchFromChannel[T WorkItem](ctx context.Context, ch <-chan T, cfg Batch
 	)
 
 	// spawnMore adds additional workers up to the given target.
-	// No-op in ForceSequential mode or once spawning has stopped.
+	// No-op once spawning has stopped.
 	spawnMore := func(target int) {
-		if cfg.ForceSequential {
-			return
-		}
 		spawnMu.Lock()
 		defer spawnMu.Unlock()
 		if spawnStopped {
@@ -403,8 +393,7 @@ func RunBatchFromChannel[T WorkItem](ctx context.Context, ch <-chan T, cfg Batch
 	}, adaptive
 }
 
-// CollectErrors drains an error channel into a slice.
-// Replaces 4+ inline patterns across the codebase.
+// CollectErrors drains a closed error channel into a slice, dropping nils.
 func CollectErrors(errChan <-chan error) []error {
 	var errs []error
 	for err := range errChan {
@@ -417,10 +406,6 @@ func CollectErrors(errChan <-chan error) []error {
 
 // computeWorkers computes the adaptive worker count for a known set of items.
 func computeWorkers[T WorkItem](items []T, cfg BatchConfig) int {
-	if cfg.ForceSequential {
-		return 1
-	}
-
 	maxWorkers := cfg.MaxWorkers
 	if maxWorkers <= 0 {
 		maxWorkers = constants.MaxMaxConcurrent
