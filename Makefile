@@ -80,11 +80,13 @@ build-darwin-arm64:
 	@echo "✅ Built: $(DARWIN_ARM64_DIR)/$(BINARY_NAME) [FIPS 140-3]"
 
 # Build macOS Intel binary (FIPS 140-3 compliant)
+# CGO_ENABLED=1: Go turns cgo off when it builds for another architecture, and
+# the macOS sleep prevention in internal/platform needs it.
 .PHONY: build-darwin-amd64
 build-darwin-amd64:
 	@echo "Building macOS Intel binary [FIPS 140-3]..."
 	@mkdir -p $(DARWIN_AMD64_DIR)
-	@$(CGO_LDFLAGS_MACOS) $(GOFIPS) GOOS=darwin GOARCH=amd64 go build -trimpath $(FIPS_BUILD_TAGS) $(LDFLAGS) -o $(DARWIN_AMD64_DIR)/$(BINARY_NAME) ./cmd/rescale-int
+	@$(CGO_LDFLAGS_MACOS) $(GOFIPS) CGO_ENABLED=1 GOOS=darwin GOARCH=amd64 go build -trimpath $(FIPS_BUILD_TAGS) $(LDFLAGS) -o $(DARWIN_AMD64_DIR)/$(BINARY_NAME) ./cmd/rescale-int
 	@echo "✅ Built: $(DARWIN_AMD64_DIR)/$(BINARY_NAME) [FIPS 140-3]"
 
 # Build Linux binary (FIPS 140-3 compliant)
