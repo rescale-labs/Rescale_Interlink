@@ -183,6 +183,36 @@ func TestDownloadJob_LabelsRepeatAttempts(t *testing.T) {
 	}
 }
 
+// The job's file listing carries all a download needs to know of a file. Asking
+// for each file's details again costs a rate-limited request per file, which
+// for a job of a thousand files is minutes before its last download can start.
+func TestDownloadJob_UsesTheDetailsTheListingGave(t *testing.T) {
+	const jobID = "details1"
+	files := []models.JobFile{
+		{ID: "f1", Name: "a.txt", DecryptedSize: 1},
+		{ID: "f2", Name: "b.txt", DecryptedSize: 1},
+		{ID: "f3", Name: "c.txt", DecryptedSize: 1},
+	}
+	p := newPlatform(t, &fakeJob{id: jobID, files: files})
+	d := p.daemon(t.TempDir(), EligibilityConfig{})
+
+	// The platform refuses the credentials every download asks for first, so
+	// the job fails, with each file's download under way.
+	if outcome := runDownloadJob(t, d, &CompletedJob{ID: jobID, Name: "job"}, 60*time.Second); outcome != OutcomePartialFailure {
+		t.Fatalf("outcome = %q, want %q", outcome, OutcomePartialFailure)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.fileInfos) != 0 {
+		t.Errorf("asked for the details of %v again after listing them", p.fileInfos)
+	}
+	for _, f := range files {
+		if p.fetches[storagePath(f.ID)] == 0 {
+			t.Errorf("%s was not fetched from where the listing says it is; fetched %v", f.Name, p.fetches)
+		}
+	}
+}
+
 // The shared queue never removes terminal tasks, so a daemon polling for weeks
 // would keep one task per downloaded file forever. Finished batches beyond the
 // most recent daemonBatchHistoryLimit are retired; the recent ones stay so the
@@ -230,7 +260,8 @@ func TestDownloadJob_RetryDoesNotInheritEarlierFailures(t *testing.T) {
 	const jobID = "stuvwx"
 	dir := t.TempDir()
 
-	// Not on disk, and file info 404s, so the dispatched download fails fast.
+	// Not on disk, and its storage credentials 404, so the dispatched download
+	// fails fast.
 	files := []models.JobFile{{ID: "f1", Name: "out1.txt", DecryptedSize: 9}}
 	d := newPlatform(t, &fakeJob{id: jobID, files: files}).daemon(dir, EligibilityConfig{})
 
@@ -327,8 +358,8 @@ func TestDownloadJob_ReDownloadsAnExistingFileThatFailsItsChecksum(t *testing.T)
 		t.Fatalf("write: %v", err)
 	}
 
-	// File info 404s, so the re-download this must trigger fails fast — and a
-	// failure is itself the proof that the file was not adopted.
+	// Its storage credentials 404, so the re-download this must trigger fails
+	// fast — and a failure is itself the proof that the file was not adopted.
 	outcome := runDownloadJob(t, d, &CompletedJob{ID: jobID, Name: "job"}, 60*time.Second)
 	if outcome != OutcomePartialFailure {
 		t.Fatalf("outcome = %q, want %q: the wrong-content file was adopted instead of re-downloaded",

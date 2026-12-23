@@ -1122,6 +1122,7 @@ func (d *Daemon) downloadJob(ctx context.Context, job *CompletedJob, baseDir str
 				SourceLabel: services.SourceLabelDaemon,
 				BatchID:     batchID,
 				BatchLabel:  batchLabel,
+				FileInfo:    f.ToCloudFile(),
 			}
 			// Check the cancel first: select picks at random among ready cases,
 			// and a request handed over after the cancel may never be registered.

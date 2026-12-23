@@ -3,6 +3,7 @@ package daemon
 import (
 	"cmp"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -64,10 +65,12 @@ type platform struct {
 	tagWrites  []string       // "+tag" for a tag put on, "-tag" for one taken off, in order
 	fieldReads int            // reads of a job's custom fields
 	listings   map[string]int // file listings, a download's first step, by client
+	fileInfos  []string       // the files whose details were asked for one by one, in order
+	fetches    map[string]int // requests for the credentials to fetch a file, by its path in storage
 }
 
 func newPlatform(t *testing.T, jobs ...*fakeJob) *platform {
-	return &platform{t: t, jobs: jobs, readsBy: map[string]int{}, listings: map[string]int{}}
+	return &platform{t: t, jobs: jobs, readsBy: map[string]int{}, listings: map[string]int{}, fetches: map[string]int{}}
 }
 
 // url starts a server through which client reaches the platform.
@@ -162,6 +165,12 @@ func (p *platform) serve(client string, w http.ResponseWriter, r *http.Request) 
 		if j != nil {
 			files = slices.Clone(j.files)
 		}
+		for i := range files {
+			f := &files[i]
+			f.EncodedEncryptionKey = base64.StdEncoding.EncodeToString(make([]byte, 32))
+			f.Storage = &models.CloudFileStorage{ID: "storage1", StorageType: "S3Storage"}
+			f.PathParts = &models.CloudFilePathParts{Container: "bucket", Path: storagePath(f.ID)}
+		}
 		p.mu.Unlock()
 		time.Sleep(delay)
 		if fail || j == nil {
@@ -171,9 +180,20 @@ func (p *platform) serve(client string, w http.ResponseWriter, r *http.Request) 
 		body = map[string]any{"results": files}
 	case strings.HasPrefix(path, "/api/v3/files/"):
 		p.mu.Lock()
-		onFetch := p.onFetch
+		p.fileInfos = append(p.fileInfos, strings.Trim(strings.TrimPrefix(path, "/api/v3/files/"), "/"))
 		p.mu.Unlock()
-		if onFetch == nil {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	case path == "/api/v3/credentials/":
+		var asked models.CredentialsRequest // names no path for the default storage's
+		_ = json.NewDecoder(r.Body).Decode(&asked)
+		p.mu.Lock()
+		onFetch := p.onFetch
+		for _, file := range asked.Paths {
+			p.fetches[file.PathParts.Path]++
+		}
+		p.mu.Unlock()
+		if onFetch == nil || len(asked.Paths) == 0 {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
@@ -187,6 +207,9 @@ func (p *platform) serve(client string, w http.ResponseWriter, r *http.Request) 
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(body)
 }
+
+// storagePath is where the fake platform says a file lies in its storage.
+func storagePath(fileID string) string { return "user/out/" + fileID }
 
 // listing lists the user's own jobs, or those under the shared root.
 func (p *platform) listing(shared bool) any {
