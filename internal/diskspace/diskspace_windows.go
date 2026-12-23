@@ -6,7 +6,15 @@ import (
 	"path/filepath"
 	"syscall"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
+
+// diskFullErrnos are the error numbers of a full disk and of a used-up quota.
+// An installation without the English messages words them in its own language.
+var diskFullErrnos = []error{
+	windows.ERROR_DISK_FULL, windows.ERROR_HANDLE_DISK_FULL, windows.ERROR_DISK_QUOTA_EXCEEDED,
+}
 
 var (
 	kernel32            = syscall.NewLazyDLL("kernel32.dll")

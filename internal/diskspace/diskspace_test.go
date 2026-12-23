@@ -1,9 +1,12 @@
 package diskspace
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -143,6 +146,36 @@ func TestIsInsufficientSpaceError(t *testing.T) {
 	// Test with nil
 	if IsInsufficientSpaceError(nil) {
 		t.Error("Expected IsInsufficientSpaceError to return false for nil")
+	}
+}
+
+func TestIsDiskFull(t *testing.T) {
+	onFile := func(path string, err error) error {
+		return fmt.Errorf("failed to write file: %w", &fs.PathError{Op: "write", Path: path, Err: err})
+	}
+	for _, tt := range []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"nil", nil, false},
+		{"full disk", onFile("/data/out.dat", syscall.ENOSPC), true},
+		{"used-up quota", onFile("/data/out.dat", syscall.EDQUOT), true},
+		{"Interlink's own refusal, wrapped", fmt.Errorf("download failed: %w", &InsufficientSpaceError{Path: "/data/out.dat"}), true},
+		{"another file error, whatever the path says", onFile("/data/disk full/enospc/out.dat", syscall.EACCES), false},
+		// Errors that arrive as text only.
+		{"Linux and macOS", errors.New("write /data/out.dat: no space left on device"), true},
+		{"Windows", errors.New(`write C:\data\out.dat: There is not enough space on the disk.`), true},
+		{"error name", errors.New("pwrite: ENOSPC"), true},
+		{"full disk in words", errors.New("the target volume is disk full"), true},
+		{"out of space in words", errors.New("The disk is out of disk space."), true},
+		{"Linux quota", errors.New("write /data/out.dat: disk quota exceeded"), true},
+		{"macOS quota", errors.New("write /data/out.dat: Disc quota exceeded"), true},
+		{"unrelated", errors.New("connection reset by peer"), false},
+	} {
+		if got := IsDiskFull(tt.err); got != tt.want {
+			t.Errorf("%s: IsDiskFull(%v) = %v, want %v", tt.name, tt.err, got, tt.want)
+		}
 	}
 }
 

@@ -2,7 +2,13 @@
 // across different operating systems and file systems.
 package diskspace
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"slices"
+	"strings"
+)
 
 // InsufficientSpaceError indicates that there is not enough disk space available.
 type InsufficientSpaceError struct {
@@ -22,4 +28,36 @@ func (e *InsufficientSpaceError) Error() string {
 func IsInsufficientSpaceError(err error) bool {
 	_, ok := err.(*InsufficientSpaceError)
 	return ok
+}
+
+// diskFullWords are how Linux, macOS, Windows and InsufficientSpaceError word a
+// full disk or a used-up quota, which macOS spells "disc quota".
+var diskFullWords = []string{
+	"no space left", "disk full", "out of disk space", "insufficient disk space",
+	"not enough space", "enospc", "disk quota", "disc quota",
+}
+
+// IsDiskFull reports whether err says that a disk is full or its quota used up:
+// the one such check, for the downloads and the error reports. The type decides,
+// InsufficientSpaceError's or the system's error number. Words are read only for
+// an error that has reached here as text, and never those of a file's path.
+func IsDiskFull(err error) bool {
+	if err == nil {
+		return false
+	}
+	var insufficient *InsufficientSpaceError
+	if errors.As(err, &insufficient) {
+		return true
+	}
+	for _, errno := range diskFullErrnos {
+		if errors.Is(err, errno) {
+			return true
+		}
+	}
+	var fileErr *fs.PathError
+	if errors.As(err, &fileErr) {
+		err = fileErr.Err
+	}
+	text := strings.ToLower(err.Error())
+	return slices.ContainsFunc(diskFullWords, func(words string) bool { return strings.Contains(text, words) })
 }

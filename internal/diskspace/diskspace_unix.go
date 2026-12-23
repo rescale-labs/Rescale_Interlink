@@ -7,6 +7,9 @@ import (
 	"syscall"
 )
 
+// diskFullErrnos are the error numbers of a full disk and of a used-up quota.
+var diskFullErrnos = []error{syscall.ENOSPC, syscall.EDQUOT}
+
 // CheckAvailableSpace checks if there is sufficient disk space available for a file operation.
 // It checks the disk/filesystem where the target path will be created.
 //

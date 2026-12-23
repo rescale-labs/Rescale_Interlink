@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/rescale/rescale-int/internal/cloud/state"
+	"github.com/rescale/rescale-int/internal/diskspace"
 )
 
 // ErrorCategory classifies the domain of an error.
@@ -177,7 +178,7 @@ func ClassifyErrorClass(err error) ErrorClass {
 		return ClassLocalFS
 	}
 	status, response := StatusOf(err)
-	return classifyMessage(err.Error(), status, response)
+	return classifyMessage(err, status, response)
 }
 
 // StatusOf returns the HTTP status of the response err reports (0 for none)
@@ -298,9 +299,9 @@ func httpStatus(msg string) int {
 	return 0
 }
 
-// classifyMessage maps an error message, the HTTP status of the response it
-// reports (0 for none) and the text reporting that response to an ErrorClass.
-func classifyMessage(msg string, status int, response string) ErrorClass {
+// classifyMessage maps an error by its message, the HTTP status of the response
+// it reports (0 for none) and the text reporting that response to an ErrorClass.
+func classifyMessage(err error, status int, response string) ErrorClass {
 	// Whether the response says it timed out: its own words run from the status
 	// its text states, so a path, name or URL ahead of that never counts.
 	said := strings.ToLower(response)
@@ -326,21 +327,16 @@ func classifyMessage(msg string, status int, response string) ErrorClass {
 		return ClassInternal
 	}
 
-	lower := strings.ToLower(msg)
+	lower := strings.ToLower(err.Error())
 	switch {
 	// A proxy refusing its credentials (a 407 to the CONNECT, which carries no
 	// status of its own) is a setting the user can correct, like a wrong key.
 	case strings.Contains(lower, "unauthorized") || strings.Contains(lower, "forbidden") ||
 		strings.Contains(lower, "proxy authentication required"):
 		return ClassAuth
-	// The local file system's words come before the network and timeout
+	// The local file system's errors come before the network and timeout
 	// words, which a path can hold: ".../timeout_study/in.dat: permission denied".
-	// "disc quota" is the macOS/BSD spelling of EDQUOT; Linux says "disk quota".
-	// "insufficient disk space" is diskspace.InsufficientSpaceError, which a
-	// download returns when the file will not fit.
-	case strings.Contains(lower, "no space left") || strings.Contains(lower, "disk quota") ||
-		strings.Contains(lower, "disc quota") || strings.Contains(lower, "not enough space on the disk") ||
-		strings.Contains(lower, "insufficient disk space"):
+	case diskspace.IsDiskFull(err):
 		return ClassDiskSpace
 	// Local filesystem refusals, in Unix wording and then Windows'. These come
 	// from the user's own machine — a directory macOS privacy protection guards,

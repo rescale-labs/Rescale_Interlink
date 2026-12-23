@@ -97,6 +97,7 @@ func TestClassifyErrorClass(t *testing.T) {
 		// exceeded" on macOS/BSD. Both are the user's disk, not a Rescale failure.
 		{"write /net/home/f.dat: disk quota exceeded", ClassDiskSpace},
 		{"write /net/home/f.dat: disc quota exceeded", ClassDiskSpace},
+		{"pwrite: ENOSPC", ClassDiskSpace},
 		{"HTTP 400 Bad Request", ClassClientError},
 		{"status 404: not found", ClassClientError},
 		{"HTTP 500 Internal Server Error", ClassServerError},
