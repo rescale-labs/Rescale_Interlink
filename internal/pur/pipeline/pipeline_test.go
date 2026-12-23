@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -30,62 +31,27 @@ func (m *mockAnalysisResolver) GetAnalyses(ctx context.Context) ([]models.Analys
 	return m.analyses, nil
 }
 
-func TestPipeline_PathNormalization(t *testing.T) {
-	// Create jobs with relative paths
-	jobs := []models.JobSpec{
-		{
-			JobName:         "test_1",
-			Directory:       "relative/path/Run_1",
-			AnalysisCode:    "user_included",
-			AnalysisVersion: "1.0",
-			Command:         "./run.sh",
-			CoreType:        "emerald",
-			CoresPerSlot:    4,
-			Slots:           1,
-			WalltimeHours:   1.0,
-		},
-		{
-			JobName:         "test_2",
-			Directory:       filepath.Join(t.TempDir(), "Run_2"), // "/absolute/..." has no drive on Windows
-			AnalysisCode:    "user_included",
-			AnalysisVersion: "1.0",
-			Command:         "./run.sh",
-			CoreType:        "emerald",
-			CoresPerSlot:    4,
-			Slots:           1,
-			WalltimeHours:   1.0,
-		},
-	}
+// A job's folder and files are read after the pipeline is built, so NewPipeline
+// makes both absolute. A job without a folder is left without one.
+func TestNewPipeline_MakesJobPathsAbsolute(t *testing.T) {
+	root := namespaceTestRoot(t)
+	t.Chdir(root)
+	absolute := filepath.Join(root, "b", "Run_2")
 
-	// Make a copy to check normalization
-	origDir0 := jobs[0].Directory
-	origDir1 := jobs[1].Directory
+	p := newPipelineWith(t, []models.JobSpec{
+		{JobName: "run_1", Directory: filepath.Join("a", "Run_1")},
+		{JobName: "run_2", Directory: absolute},
+		{JobName: "run_3", LocalInputFiles: []string{filepath.Join("c", "in", "x.dat"), filepath.Join(absolute, "y.dat")}},
+	}, PipelineOptions{})
 
-	// NewPipeline normalizes relative paths at ingress.
-	// We can't actually create a pipeline here because cfg/apiClient are nil,
-	// but we can verify the normalization logic directly.
-
-	// Simulate the normalization that happens in NewPipeline
-	for i := range jobs {
-		if jobs[i].Directory != "" && !filepath.IsAbs(jobs[i].Directory) {
-			// This is a relative path - it should get normalized
-			abs, err := filepath.Abs(jobs[i].Directory)
-			if err == nil {
-				jobs[i].Directory = abs
-			}
+	for i, want := range []string{filepath.Join(root, "a", "Run_1"), absolute, ""} {
+		if got := p.jobs[i].Directory; got != want {
+			t.Errorf("job %d: directory %q, want %q", i+1, got, want)
 		}
 	}
-
-	// Verify: relative path was normalized to absolute
-	if !filepath.IsAbs(jobs[0].Directory) {
-		t.Errorf("Expected relative path %q to be normalized to absolute, got %q",
-			origDir0, jobs[0].Directory)
-	}
-
-	// Verify: absolute path was NOT changed
-	if jobs[1].Directory != origDir1 {
-		t.Errorf("Expected absolute path %q to remain unchanged, got %q",
-			origDir1, jobs[1].Directory)
+	want := []string{filepath.Join(root, "c", "in", "x.dat"), filepath.Join(absolute, "y.dat")}
+	if got := p.jobs[2].LocalInputFiles; !slices.Equal(got, want) {
+		t.Errorf("files %q, want %q", got, want)
 	}
 }
 
