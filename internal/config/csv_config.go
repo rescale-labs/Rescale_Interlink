@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -523,21 +524,33 @@ func (c *Config) MergeWithFlagsAndTokenFile(apiKey, tokenFilePath, apiBaseURL st
 	}
 }
 
+// reHostAndBadPort matches a host, an IPv6 one with its brackets, with one port
+// after it, whatever that holds, and then nothing or a path.
+var reHostAndBadPort = regexp.MustCompile(`^(\[[\da-fA-F:.]+\]|[\w\pL.-]+):[^:/?#]*(?:[/?#]|$)`)
+
 // parseProxyURL takes the host and port from HTTPS_PROXY, a URL or host:port.
 // System mode, which the address switches on, reads the variable itself.
 func (c *Config) parseProxyURL(proxyURL string) {
 	if !strings.Contains(proxyURL, "://") {
 		proxyURL = "http://" + proxyURL
 	}
-	// An "@" that was not read as part of a login, as for a "/" or "#" before it
-	// that is not percent-encoded, means the address was not read as intended.
+	// An "@" behind the host means that the address was not read as intended,
+	// as for a "/" or "#" before it that is not percent-encoded.
 	u, err := url.Parse(proxyURL)
-	misread := err != nil || (u.User == nil && strings.Contains(proxyURL, "@"))
-	if !misread {
+	misread := err != nil || strings.Contains(u.Opaque+u.Path+u.RawQuery+u.Fragment, "@")
+	switch {
+	case !misread:
 		// An IPv6 address keeps its brackets: proxy_host is joined to the port as it is.
 		c.ProxyHost = strings.TrimSuffix(u.Host, ":"+u.Port())
 		if port, err := strconv.Atoi(u.Port()); err == nil {
 			c.ProxyPort = port
+		}
+	case !strings.Contains(strings.ReplaceAll(proxyURL, "%40", "@"), "@"):
+		// There is no login in it. Where only the port cannot be read the host is
+		// known, and basic and ntlm mode go to it at the configured port.
+		_, address, _ := strings.Cut(proxyURL, "://")
+		if m := reHostAndBadPort.FindStringSubmatch(address); m != nil {
+			c.ProxyHost = m[1]
 		}
 	}
 	if (misread || c.ProxyHost != "") && c.ProxyMode == "no-proxy" {

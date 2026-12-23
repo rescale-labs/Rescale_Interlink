@@ -540,6 +540,13 @@ func TestProxyAddressFromEnvironment(t *testing.T) {
 		{"http://user:SEC%RET@proxy.example.com:3128", "", 0},
 		{"http://user:12#SECRET@proxy.example.com:3128", "", 0},
 		{"http://user:12/SECRET@proxy.example.com:3128", "", 0},
+		{"http://user:12@SECRET/34@proxy.example.com:3128", "", 0},
+		{"http://user:12@SECRET#34@proxy.example.com:3128", "", 0},
+		{"user:SEC://RET@proxy.example.com:3128", "", 0},
+		{"http://user%3ASECRET%40proxy.example.com:3128", "", 0},
+		{"http://user:SECRET%40proxy.example.com", "", 0},
+		{"http://proxy east.example.com:3128", "", 0},
+		{"2001:db8::1:port", "", 0},
 	} {
 		t.Setenv("HTTPS_PROXY", tt.address)
 		cfg := &Config{ProxyMode: "no-proxy"}
@@ -558,6 +565,33 @@ func TestProxyAddressFromEnvironment(t *testing.T) {
 		}
 		if said != wantSaid {
 			t.Errorf("%s: printed %q, want %q", tt.address, said, wantSaid)
+		}
+	}
+}
+
+// Without a login in it, an HTTPS_PROXY whose port cannot be read still gives
+// the proxy's host, which basic and ntlm mode connect to at the configured
+// port. The line on standard error says that the address needs correcting.
+func TestProxyHostWhereThePortCannotBeRead(t *testing.T) {
+	home := t.TempDir()
+	for _, env := range []string{"HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA"} {
+		t.Setenv(env, home)
+	}
+	for address, host := range map[string]string{
+		"http://proxy.example.com:port":  "proxy.example.com",
+		"http://proxy.example.com:$PORT": "proxy.example.com",
+		"proxy.example.com:3128;":        "proxy.example.com",
+		"proxy.example.com:3128 # ours":  "proxy.example.com",
+		"http://[2001:db8::1]:port/":     "[2001:db8::1]",
+	} {
+		t.Setenv("HTTPS_PROXY", address)
+		cfg := &Config{ProxyMode: "basic", ProxyPort: 8888}
+		said := captureStderr(t, func() { cfg.MergeWithFlagsAndTokenFile("", "", "") })
+		if cfg.ProxyHost != host || cfg.ProxyPort != 8888 || cfg.ProxyMode != "basic" {
+			t.Errorf("%s: host %q, port %d, mode %q; want %q, 8888, basic", address, cfg.ProxyHost, cfg.ProxyPort, cfg.ProxyMode, host)
+		}
+		if !strings.Contains(said, "HTTPS_PROXY could not be read as a proxy address") {
+			t.Errorf("%s: printed %q, want the line on how to write it", address, said)
 		}
 	}
 }
