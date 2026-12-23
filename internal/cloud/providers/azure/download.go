@@ -128,7 +128,7 @@ func rangeReaderWithETag(azureClient *AzureClient, remotePath string) transfer.O
 		// (issue #22) can mangle ETag headers into spurious 412s.
 		// Comparing the ETag that comes back detects the same replacement
 		// without putting a condition on the wire.
-		resp, err := azureClient.DownloadRangeOnce(attemptCtx, remotePath, offset, length, "")
+		resp, err := azureClient.DownloadRangeOnce(attemptCtx, remotePath, offset, length)
 		if err != nil {
 			return nil, "", err
 		}

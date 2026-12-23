@@ -20,9 +20,7 @@ import (
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	azlog "github.com/Azure/azure-sdk-for-go/sdk/azcore/log"
-	"github.com/Azure/azure-sdk-for-go/sdk/azcore/to"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob"
-	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/blob"
 
 	"github.com/rescale/rescale-int/internal/api"
 	"github.com/rescale/rescale-int/internal/cloud"
@@ -493,15 +491,7 @@ func (c *AzureClient) DownloadStream(ctx context.Context, blobPath string, read 
 // DownloadRangeOnce downloads a range of bytes WITHOUT retry (for use in provider-level retry).
 // This allows the provider to wrap the full request+read+close cycle in a single
 // retry loop, so a mid-transfer failure retries the whole cycle.
-//
-// A non-empty ifMatch pins the request to that ETag, so a download made of many
-// ranges fails outright if the blob is replaced part way through instead of
-// returning a file stitched from two versions. Azure answers a mismatch with
-// 412, which the retry classifier treats as fatal.
-// ifMatch is accepted but currently always passed empty by callers
-// (intercepting proxies can turn a per-request If-Match into a spurious 412;
-// issue #22).
-func (c *AzureClient) DownloadRangeOnce(ctx context.Context, blobPath string, offset, count int64, ifMatch string) (azblob.DownloadStreamResponse, error) {
+func (c *AzureClient) DownloadRangeOnce(ctx context.Context, blobPath string, offset, count int64) (azblob.DownloadStreamResponse, error) {
 	c.clientMu.Lock()
 	client := c.client
 	c.clientMu.Unlock()
@@ -511,13 +501,6 @@ func (c *AzureClient) DownloadRangeOnce(ctx context.Context, blobPath string, of
 			Offset: offset,
 			Count:  count,
 		},
-	}
-	if ifMatch != "" {
-		options.AccessConditions = &blob.AccessConditions{
-			ModifiedAccessConditions: &blob.ModifiedAccessConditions{
-				IfMatch: to.Ptr(azcore.ETag(ifMatch)),
-			},
-		}
 	}
 
 	blobClient := client.ServiceClient().NewContainerClient(c.Container()).NewBlobClient(blobPath)

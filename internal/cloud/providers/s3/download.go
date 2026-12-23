@@ -267,7 +267,7 @@ func rangeReaderWithETag(s3Client *S3Client, objectKey string) transfer.OpenRang
 		// (issue #22) can mangle ETag headers into spurious 412s.
 		// Comparing the ETag that comes back detects the same replacement
 		// without putting a condition on the wire.
-		resp, err := s3Client.GetObjectRangeOnce(attemptCtx, objectKey, offset, offset+length-1, "")
+		resp, err := s3Client.GetObjectRangeOnce(attemptCtx, objectKey, offset, offset+length-1)
 		if err != nil {
 			return nil, "", err
 		}

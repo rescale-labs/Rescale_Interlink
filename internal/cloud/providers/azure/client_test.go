@@ -347,14 +347,14 @@ func TestTransportErrorsCarryNoSAS(t *testing.T) {
 	var respErr *azcore.ResponseError
 	block := azureClient.Client().ServiceClient().NewContainerClient(testContainer).NewBlockBlobClient("user/job/staged.bin")
 	_, stagedErr := block.StageBlock(ctx, "YmxvY2stMDAwMDAw", streaming.NopCloser(strings.NewReader("data")), nil)
-	_, rewrittenErr := azureClient.DownloadRangeOnce(ctx, "user/job/rewritten.bin", 0, 1, "")
+	_, rewrittenErr := azureClient.DownloadRangeOnce(ctx, "user/job/rewritten.bin", 0, 1)
 	for _, err := range []error{stagedErr, rewrittenErr} {
 		if !errors.As(err, &respErr) || respErr.StatusCode/100 != 2 || strings.Contains(err.Error(), "SECRETSIGNATURE") {
 			t.Errorf("a page refusing the request with a success status returned %v, want the SDK's error without the SAS", err)
 		}
 	}
 	var keptRaw, wholeRaw *nethttp.Response // what the SDK holds of each answer
-	kept, err := azureClient.DownloadRangeOnce(policy.WithCaptureResponse(ctx, &keptRaw), "user/job/kept.bin", 0, int64(len(content)), "")
+	kept, err := azureClient.DownloadRangeOnce(policy.WithCaptureResponse(ctx, &keptRaw), "user/job/kept.bin", 0, int64(len(content)))
 	if err != nil || blob.Len() != len(content) {
 		t.Fatalf("DownloadRangeOnce: %v, with %d of the blob's bytes read before its caller asked", err, len(content)-blob.Len())
 	}
@@ -362,20 +362,20 @@ func TestTransportErrorsCarryNoSAS(t *testing.T) {
 		t.Errorf("downloaded %q (%v), want the blob's bytes %q", got, err, content)
 	}
 	// The SDK logs these answers' reason phrases.
-	_, wholeErr := azureClient.DownloadRangeOnce(policy.WithCaptureResponse(ctx, &wholeRaw), "user/job/whole.bin", 0, 4, "")
+	_, wholeErr := azureClient.DownloadRangeOnce(policy.WithCaptureResponse(ctx, &wholeRaw), "user/job/whole.bin", 0, 4)
 	for _, raw := range []*nethttp.Response{keptRaw, wholeRaw} {
 		if wholeErr != nil || raw == nil || !strings.Contains(raw.Status, "&sig=REDACTED&") {
 			t.Errorf("a download's answer reached the SDK as %+v (%v), want its reason phrase without the SAS", raw, wholeErr)
 		}
 	}
 	// The whole text goes, and what the retry classifier reads stays.
-	_, movedErr := azureClient.DownloadRangeOnce(ctx, "user/job/moved.bin", 0, 1, "")
+	_, movedErr := azureClient.DownloadRangeOnce(ctx, "user/job/moved.bin", 0, 1)
 	if movedErr == nil || strings.Contains(movedErr.Error(), "SECRETSIGNATURE") || !strings.Contains(movedErr.Error(), "&sig=REDACTED&") {
 		t.Errorf("a redirect to a signed URL it could not parse returned %v, want it without the SAS", movedErr)
 	}
 	var netErr net.Error
 	for _, name := range []string{"slow.bin", "cut.bin"} {
-		_, err := azureClient.DownloadRangeOnce(ctx, "user/job/"+name, 0, 1, "")
+		_, err := azureClient.DownloadRangeOnce(ctx, "user/job/"+name, 0, 1)
 		if !errors.Is(err, context.DeadlineExceeded) || !errors.As(err, &netErr) || !netErr.Timeout() ||
 			strings.Contains(err.Error(), "SECRETSIGNATURE") {
 			t.Errorf("%s: a timed-out request returned %v, want a timeout that errors.Is finds, without the SAS", name, err)
@@ -394,7 +394,7 @@ func TestTransportErrorsCarryNoSAS(t *testing.T) {
 		"key.json":    "secret_key=REDACTED",
 		"key.xml":     "<Error><Message>AccountKey=REDACTED</Message><Code>AuthorizationFailure</Code></Error>",
 	} {
-		_, err := azureClient.DownloadRangeOnce(stallCtx, "user/job/"+name, 0, 1, "")
+		_, err := azureClient.DownloadRangeOnce(stallCtx, "user/job/"+name, 0, 1)
 		if !errors.As(err, &respErr) || respErr.StatusCode != 403 || respErr.ErrorCode != "AuthorizationFailure" ||
 			len(err.Error()) > 1<<20+1<<10 || strings.Contains(err.Error(), "SECRETSIGNATURE") || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: a refusal returned %.400v, want a 403 AuthorizationFailure without its credentials, in a MiB", name, err)
