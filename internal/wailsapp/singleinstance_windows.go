@@ -30,9 +30,6 @@ const (
 	SW_RESTORE = 9
 )
 
-// singleInstanceMutex holds the mutex handle (kept alive for process lifetime)
-var singleInstanceMutex uintptr
-
 // EnsureSingleInstance checks if another instance is already running.
 // Returns true if this is the first instance, false if another instance exists.
 // On Windows, if another instance exists, it will be brought to foreground.
@@ -57,8 +54,7 @@ func EnsureSingleInstance() bool {
 		return false
 	}
 
-	// Keep the mutex handle alive for the process lifetime
-	singleInstanceMutex = handle
+	// The handle is never closed, so the mutex exists as long as this process.
 	return true
 }
 
