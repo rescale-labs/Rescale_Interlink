@@ -42,7 +42,7 @@ func TestGetCoreTypesRaw_PreservesAllFields(t *testing.T) {
 	defer server.Close()
 
 	client := newTestClient(t, server.URL)
-	results, err := client.GetCoreTypesRaw(context.Background(), false)
+	results, err := client.GetCoreTypesRaw(context.Background())
 	if err != nil {
 		t.Fatalf("GetCoreTypesRaw() error = %v", err)
 	}

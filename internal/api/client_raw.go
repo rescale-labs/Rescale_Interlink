@@ -58,15 +58,12 @@ func (c *Client) paginateRaw(ctx context.Context, startURL string) ([]json.RawMe
 	return all, nil
 }
 
-// GetCoreTypesRaw returns core types as raw JSON, preserving all API fields.
+// GetCoreTypesRaw returns the active core types as raw JSON, preserving all API
+// fields.
 // Uses v2 endpoint which includes price/lowPriorityPrice/walltimeRequired fields
 // absent from v3. Only called from compat-mode list-info.
-func (c *Client) GetCoreTypesRaw(ctx context.Context, includeInactive bool) ([]json.RawMessage, error) {
-	url := "/api/v2/coretypes/"
-	if !includeInactive {
-		url = "/api/v2/coretypes/?isActive=true"
-	}
-	return c.paginateRaw(ctx, url)
+func (c *Client) GetCoreTypesRaw(ctx context.Context) ([]json.RawMessage, error) {
+	return c.paginateRaw(ctx, "/api/v2/coretypes/?isActive=true")
 }
 
 // GetAnalysesRaw returns analyses as raw JSON, preserving all API fields.

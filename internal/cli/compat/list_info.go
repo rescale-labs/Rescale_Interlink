@@ -37,7 +37,7 @@ func newListInfoCmd() *cobra.Command {
 			ctx := cmd.Context()
 
 			if coreTypes {
-				items, err := client.GetCoreTypesRaw(ctx, false)
+				items, err := client.GetCoreTypesRaw(ctx)
 				if err != nil {
 					return fmt.Errorf("failed to list core types: %w", err)
 				}
