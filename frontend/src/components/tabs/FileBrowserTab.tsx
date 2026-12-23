@@ -144,6 +144,9 @@ function withLocalNames(folders: wailsapp.FileItemDTO[]): FolderDownload[] {
 // How StartFolderUpload begins its answer when the folder to upload into is the problem
 const DESTINATION_REFUSED = 'Destination folder not found or inaccessible'
 
+// How many items a dialog names before it counts the others
+const MAX_NAMES = 20
+
 export function FileBrowserTab() {
   const {
     local,
@@ -332,7 +335,10 @@ export function FileBrowserTab() {
         if (result.error) {
           console.error(`Folder upload error for ${folder.name}:`, result.error)
           if (result.error.startsWith(DESTINATION_REFUSED)) {
-            refused.push(result.error, 'Select another destination and upload the rest again.')
+            const rest = [...folders.slice(folders.indexOf(folder)), ...files].map(item => item.name)
+            const more = rest.length > MAX_NAMES ? ` and ${rest.length - MAX_NAMES} more` : ''
+            refused.push(result.error, `Not uploaded: ${rest.slice(0, MAX_NAMES).join(', ')}${more}.`,
+              'Select another destination and upload them there.')
             filesToStart = []
             break
           }

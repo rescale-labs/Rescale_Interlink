@@ -251,9 +251,9 @@ describe('FileBrowserTab folder upload', () => {
 
   // It can go, or refuse the user, after the check that precedes the upload.
   it.each([
-    ['at once', [], 'Not uploaded: 3 folder(s) and 1 file(s).', 4],
-    ['after a folder has started', ['/home/user/a'], 'Upload started: 1 folder(s). Not uploaded: 2 folder(s) and 1 file(s).', 0],
-  ])('stops when the destination is refused %s, and says so once', async (_, accepted, status, stillSelected) => {
+    ['at once', [], 'Not uploaded: 3 folder(s) and 1 file(s).', 'a, b, c, a.txt', 4],
+    ['after a folder has started', ['/home/user/a'], 'Upload started: 1 folder(s). Not uploaded: 2 folder(s) and 1 file(s).', 'b, c, a.txt', 0],
+  ])('stops when the destination is refused %s, and says so once, with the names of the rest', async (_, accepted, status, rest, stillSelected) => {
     select('a', 'b', 'c')
     const refusal = 'Destination folder not found or inaccessible: FAKE: 403'
     vi.mocked(App.StartFolderUpload).mockImplementation(async (path) =>
@@ -265,10 +265,24 @@ describe('FileBrowserTab folder upload', () => {
 
     expect(await screen.findByText(status)).toBeInTheDocument()
     expect(screen.getByText(/inaccessible/).textContent).toBe(
-      `${refusal}\n\nSelect another destination and upload the rest again.`)
+      `${refusal}\n\nNot uploaded: ${rest}.\n\nSelect another destination and upload them there.`)
     expect(App.StartFolderUpload).toHaveBeenCalledTimes(accepted.length + 1)
     expect(App.StartTransfers).not.toHaveBeenCalled()
     expect(useFileBrowserStore.getState().local.selection.selectedIds.size).toBe(stillSelected)
+  })
+
+  it('names the first twenty of what a refused destination left behind', async () => {
+    const names = Array.from({ length: 22 }, (_, i) => `run_${i + 1}`)
+    select(...names)
+    vi.mocked(App.StartFolderUpload).mockResolvedValueOnce(
+      wailsapp.FolderUploadResultDTO.createFrom({ error: 'Destination folder not found or inaccessible: FAKE: 404' }))
+
+    render(<FileBrowserTab />)
+    fireEvent.click(uploadButton())
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Upload' })) })
+
+    expect((await screen.findByText(/inaccessible/)).textContent).toContain(
+      `Not uploaded: ${names.slice(0, 20).join(', ')} and 3 more.`)
   })
 
   it('uploads nothing to a destination that is gone', async () => {
