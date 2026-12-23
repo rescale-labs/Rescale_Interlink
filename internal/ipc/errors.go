@@ -53,15 +53,6 @@ const (
 	// function until a workspace administrator adds it.
 	CodeWorkspaceMissingField ErrorCode = "workspace_missing_field"
 
-	// CodeWorkspaceFieldWrongType indicates the "Auto Download" custom field
-	// exists but is not a select-list (the only type the daemon understands).
-	CodeWorkspaceFieldWrongType ErrorCode = "workspace_field_wrong_type"
-
-	// CodeWorkspaceFieldMissingOptions indicates the "Auto Download" custom
-	// field exists and is a select-list, but is missing one or more required
-	// option values (Enabled / Disabled / Conditional).
-	CodeWorkspaceFieldMissingOptions ErrorCode = "workspace_field_missing_options"
-
 	// CodeNoTokenFile indicates the GUI has an API key in memory but the
 	// token file on disk is missing or out of sync. Distinct from
 	// CodeNoAPIKey: the user has entered a key, the persistence layer did
@@ -78,38 +69,34 @@ const (
 // Every exported code MUST have an entry. Wording may evolve; the code is the
 // stable identifier.
 var CanonicalText = map[ErrorCode]string{
-	CodeNoAPIKey:                     "No API key configured",
-	CodeDownloadFolderInaccessible:   "Download folder is not accessible",
-	CodeIPCNotResponding:             "Auto-download is not responding",
-	CodeCLINotFound:                  "Interlink CLI not found",
-	CodeServiceAlreadyRunning:        "Auto-download is already running",
-	CodePermissionDenied:             "Permission denied",
-	CodeTransientTimeout:             "Auto-download is taking longer than expected to respond",
-	CodeConfigInvalid:                "Configuration is invalid",
-	CodeWorkspaceMissingField:        "Workspace is missing the 'Auto Download' custom field",
-	CodeWorkspaceFieldWrongType:      "Workspace 'Auto Download' custom field has the wrong type",
-	CodeWorkspaceFieldMissingOptions: "Workspace 'Auto Download' custom field is missing required options",
-	CodeNoTokenFile:                  "API key is configured in the GUI but has not been written to disk",
-	CodeScanFailed:                   "The most recent job scan failed",
+	CodeNoAPIKey:                   "No API key configured",
+	CodeDownloadFolderInaccessible: "Download folder is not accessible",
+	CodeIPCNotResponding:           "Auto-download is not responding",
+	CodeCLINotFound:                "Interlink CLI not found",
+	CodeServiceAlreadyRunning:      "Auto-download is already running",
+	CodePermissionDenied:           "Permission denied",
+	CodeTransientTimeout:           "Auto-download is taking longer than expected to respond",
+	CodeConfigInvalid:              "Configuration is invalid",
+	CodeWorkspaceMissingField:      "Workspace is missing the 'Auto Download' custom field",
+	CodeNoTokenFile:                "API key is configured in the GUI but has not been written to disk",
+	CodeScanFailed:                 "The most recent job scan failed",
 }
 
 // hintText is the actionable hint shown alongside the canonical error text.
 // Not every code needs one — some errors speak for themselves. Returning an
 // empty string means "no hint needed."
 var hintText = map[ErrorCode]string{
-	CodeNoAPIKey:                     "Set your API key in API Configuration and run Test Connection.",
-	CodeDownloadFolderInaccessible:   "Choose a folder you can create and write to.",
-	CodeIPCNotResponding:             "Run 'rescale-int daemon stop', which stops the daemon or says how to end its process, then start auto-download from the Interlink app.",
-	CodeCLINotFound:                  "Reinstall Interlink or verify rescale-int.exe is next to the GUI binary.",
-	CodeServiceAlreadyRunning:        "",
-	CodePermissionDenied:             "Check that security software is not blocking rescale-int.exe, then try again.",
-	CodeTransientTimeout:             "If this persists, click Retry, or Open Logs to see the daemon's startup log.",
-	CodeConfigInvalid:                "Review the Setup tab for fields highlighted as invalid.",
-	CodeWorkspaceMissingField:        "A workspace administrator must add an 'Auto Download' custom field (select-list with Enabled/Disabled/Conditional options) in Rescale workspace settings.",
-	CodeWorkspaceFieldWrongType:      "A workspace administrator must change the 'Auto Download' custom field to a select-list with Enabled/Disabled/Conditional options.",
-	CodeWorkspaceFieldMissingOptions: "A workspace administrator must add the missing Enabled/Disabled/Conditional options to the 'Auto Download' custom field.",
-	CodeNoTokenFile:                  "Save your configuration and retry. The daemon reads the API key from a token file that the GUI writes on save.",
-	CodeScanFailed:                   "Open Logs for the scan error. The daemon retries on the next poll; a repeating failure usually means an API key, network, or proxy problem.",
+	CodeNoAPIKey:                   "Set your API key in API Configuration and run Test Connection.",
+	CodeDownloadFolderInaccessible: "Choose a folder you can create and write to.",
+	CodeIPCNotResponding:           "Run 'rescale-int daemon stop', which stops the daemon or says how to end its process, then start auto-download from the Interlink app.",
+	CodeCLINotFound:                "Reinstall Interlink or verify rescale-int.exe is next to the GUI binary.",
+	CodeServiceAlreadyRunning:      "",
+	CodePermissionDenied:           "Check that security software is not blocking rescale-int.exe, then try again.",
+	CodeTransientTimeout:           "If this persists, click Retry, or Open Logs to see the daemon's startup log.",
+	CodeConfigInvalid:              "Review the Setup tab for fields highlighted as invalid.",
+	CodeWorkspaceMissingField:      "A workspace administrator must add an 'Auto Download' custom field (select-list with Enabled/Disabled/Conditional options) in Rescale workspace settings.",
+	CodeNoTokenFile:                "Save your configuration and retry. The daemon reads the API key from a token file that the GUI writes on save.",
+	CodeScanFailed:                 "Open Logs for the scan error. The daemon retries on the next poll; a repeating failure usually means an API key, network, or proxy problem.",
 }
 
 // HintFor returns an actionable hint for an ErrorCode, or an empty string if

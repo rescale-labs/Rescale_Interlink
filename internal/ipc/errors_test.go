@@ -19,8 +19,6 @@ var allCodes = []ErrorCode{
 	CodeTransientTimeout,
 	CodeConfigInvalid,
 	CodeWorkspaceMissingField,
-	CodeWorkspaceFieldWrongType,
-	CodeWorkspaceFieldMissingOptions,
 	CodeNoTokenFile,
 	CodeScanFailed,
 }
