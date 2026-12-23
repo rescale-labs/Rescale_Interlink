@@ -81,7 +81,7 @@ $goResult = cmd /c "go version 2>&1"
 Write-Host $goResult
 
 # =============================================================================
-# Step 2: Install .NET SDK (for WiX v4)
+# Step 2: Install .NET SDK (for WiX 6)
 # =============================================================================
 Write-Host ""
 Write-Host "[2/7] Installing .NET SDK..."
@@ -111,7 +111,7 @@ $dotnetResult = cmd /c "dotnet --version 2>&1"
 Write-Host $dotnetResult
 
 # =============================================================================
-# Step 3: Install WiX Toolset v4
+# Step 3: Install WiX Toolset 6
 # =============================================================================
 Write-Host ""
 Write-Host "[3/7] Installing WiX Toolset v4..."

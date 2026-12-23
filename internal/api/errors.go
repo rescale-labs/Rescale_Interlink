@@ -1,4 +1,3 @@
-// Package api provides error types for Rescale API responses.
 package api
 
 import (

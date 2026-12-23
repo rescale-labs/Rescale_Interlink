@@ -107,7 +107,7 @@ func (c *Client) ListFolderContentsAll(ctx context.Context, folderID string) (*F
 				pageCount-1, len(contents.Folders)+len(contents.Files))
 		}
 
-		// Use page_size=1000 (API max) to reduce pagination calls
+		// A large page size reduces the calls; the platform may serve smaller pages
 		page, err := c.ListFolderContentsPage(ctx, folderID, nextURL, 1000)
 		if err != nil {
 			return nil, err

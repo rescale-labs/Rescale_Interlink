@@ -18,7 +18,7 @@ import (
 // --- Streaming scan regression tests ---
 
 // folderContentsJSON builds a folder contents API response.
-// Loosely follows the format from api/client_test.go:folderContentsPage,
+// Loosely follows the format from api/folder_contents_test.go:folderContentsPage,
 // with simplified file items for scan tests.
 func folderContentsJSON(folders []map[string]string, files []map[string]interface{}, nextURL string) []byte {
 	results := make([]map[string]interface{}, 0, len(folders)+len(files))

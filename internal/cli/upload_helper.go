@@ -68,7 +68,7 @@ func cancelledTransferError(ctx context.Context, what string, notStarted int, er
 var uploadFilesWithIDsFn = UploadFilesWithIDs
 
 // cliUploadItem wraps a file for upload with index info.
-// Implements transfer.WorkItem for BatchExecutor.
+// Implements transfer.WorkItem for transfer.RunBatch.
 type cliUploadItem struct {
 	idx  int
 	path string
@@ -408,7 +408,7 @@ func UploadFilesWithIDs(
 	}
 	numWorkers := transfer.ComputedWorkers(items, cfg)
 
-	// Upload each file concurrently via BatchExecutor
+	// Upload each file concurrently via transfer.RunBatch
 	batchResult := transfer.RunBatch(ctx, items, cfg, func(ctx context.Context, item cliUploadItem) error {
 		fPath := item.path
 

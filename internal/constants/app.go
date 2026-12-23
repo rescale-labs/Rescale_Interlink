@@ -414,7 +414,7 @@ const (
 // Channel Buffer Sizes
 const (
 	// DispatchChannelBuffer - buffer for high-throughput streaming dispatch channels.
-	// Used in: BatchExecutor dispatch, TransferService pre-reg dispatch, folder scan.
+	// Used in: transfer.RunBatch dispatch, TransferService pre-reg dispatch, folder scan.
 	DispatchChannelBuffer = 256
 
 	// WorkChannelBuffer - buffer for bounded worker pool work channels.

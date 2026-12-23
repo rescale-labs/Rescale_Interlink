@@ -305,7 +305,7 @@ func DownloadFolderRecursive(
 	}
 	cliTransferMgr := transfer.NewManager(resourceMgr)
 
-	// Build work items for BatchExecutor. A refused entry fails here: it is
+	// Build work items for transfer.RunBatch. A refused entry fails here: it is
 	// known before any transfer starts, so it stops nothing else, with or
 	// without --continue-on-error.
 	items := make([]folderDownloadWorkItem, 0, len(allFiles))
@@ -546,7 +546,7 @@ func scanRemoteFolder(ctx context.Context, apiClient *api.Client, folderID strin
 }
 
 // folderDownloadWorkItem wraps scan.RemoteFileTask with its index and where it
-// goes for BatchExecutor. Implements transfer.WorkItem.
+// goes for transfer.RunBatch. Implements transfer.WorkItem.
 type folderDownloadWorkItem struct {
 	idx  int
 	file paths.FileForDownload

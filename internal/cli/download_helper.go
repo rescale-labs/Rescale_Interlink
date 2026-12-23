@@ -43,7 +43,7 @@ var (
 )
 
 // cliDownloadItem wraps a file for download with index info.
-// Implements transfer.WorkItem for BatchExecutor.
+// Implements transfer.WorkItem for transfer.RunBatch.
 type cliDownloadItem struct {
 	idx       int    // 0-based index in the batch
 	fileID    string // Rescale file ID
@@ -378,7 +378,7 @@ const skipChecksumUsage = "Warn instead of failing when the checksum does not ma
 // the closing summary — is the same for every download, and lives in
 // runDownloadBatch.
 type downloadBatchOptions struct {
-	label         string // BatchExecutor label for the batch log line
+	label         string // names the batch in its log line
 	jobID         string // job downloads only; empty leaves job context out of errors and logs
 	maxConcurrent int
 	skipChecksum  bool
@@ -526,7 +526,7 @@ func runDownloadBatch(ctx context.Context, items []cliDownloadItem, opts downloa
 	}
 	numWorkers := transfer.ComputedWorkers(items, cfg)
 
-	// Download each file concurrently via BatchExecutor
+	// Download each file concurrently via transfer.RunBatch
 	batchResult := transfer.RunBatch(ctx, items, cfg, func(ctx context.Context, item cliDownloadItem) error {
 		if opts.makeParentDirs {
 			// Ensure directory exists

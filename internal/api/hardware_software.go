@@ -12,9 +12,8 @@ import (
 )
 
 // GetCoreTypes retrieves available hardware core types from the Rescale API.
-// This is used for validation to ensure jobs use valid core types.
-// By default (includeInactive=false), only returns active core types.
-// Set includeInactive=true to include deprecated/inactive types (for validation).
+// Without includeInactive it returns only the active ones, the only core types
+// the platform creates a job on.
 // Handles pagination to retrieve all core types.
 func (c *Client) GetCoreTypes(ctx context.Context, includeInactive bool) ([]models.CoreType, error) {
 	var allCoreTypes []models.CoreType

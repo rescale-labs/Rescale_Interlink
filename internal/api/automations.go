@@ -1,4 +1,3 @@
-// Package api provides automation-related API methods.
 package api
 
 import (

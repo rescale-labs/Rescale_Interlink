@@ -1,3 +1,5 @@
+// Package api is the client of the Rescale platform's REST API: its requests,
+// their retries and paging, and what they answer.
 package api
 
 import (
