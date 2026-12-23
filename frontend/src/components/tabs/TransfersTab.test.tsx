@@ -123,6 +123,14 @@ describe('TransfersTab names', () => {
     expect(await alwaysShown('process_output_from_a_run_AbCdEf.log')).toBe('AbCdEf.log')
   })
 
+  // Few characters, and wider than the column.
+  it.each([
+    'WINGTIP_RUN_AbCdEf', 'MOTOR_HOUSING_ABCD', 'MOTOR_RUN_ABCDEF', '20260101_00000000',
+  ])('keep their end in wide letters too: %s', async (name) => {
+    showDaemon({ batches: [daemonBatch({ batchLabel: name })] })
+    expect(await alwaysShown(name)).toBe(name.slice(-10))
+  })
+
   it('are the job\'s in an auto-download row, with the attempt on the line below', async () => {
     showDaemon({ batches: ['Auto: wing-section-optimization (attempt 2)', 'Auto: wingtip-vortex-study-b'].map(
       batchLabel => daemonBatch({ batchId: batchLabel, batchLabel })) })
@@ -135,8 +143,8 @@ describe('TransfersTab names', () => {
 
   // Cut in two, letters written from right to left would change places.
   it.each([
-    ['short', 'wingtip_run_AbCdEf'],
-    ['short, in wide letters', '解析ケース_AbCdEf'],
+    ['short', 'results_2026.dat'],
+    ['short, in wide letters', '解析ケース.dat'],
     ['in Arabic', 'نتائج محاكاة الهواء حول الجناح_AbCdEf'],
     ['in Hebrew', 'תוצאות סימולציה של כנף המטוס_AbCdEf'],
   ])('are one text when %s', async (_, name) => {

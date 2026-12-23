@@ -35,9 +35,11 @@ const NAME_END = 10
 // Letters written from right to left, whose order on screen a cut would change
 const RTL_LETTER = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/
 
-// Whether a name fits the first column, where Asian letters take two places each
+// Whether a name is sure to fit the first column. Capitals, m, w and other
+// scripts count twice, since they can be nearly twice as wide; a name that fits
+// loses nothing by being counted as too long.
 function isShort(name: string): boolean {
-  return name.length + (name.match(/[\u1100-\uffff]/g)?.length ?? 0) <= 18
+  return name.length + (name.match(/[^a-ln-vx-z0-9 ._()+-]/g)?.length ?? 0) <= 16
 }
 
 // The two parts of a cut name are two lines to the browser, for a copy as for
