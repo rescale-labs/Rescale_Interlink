@@ -123,12 +123,6 @@ func (eb *EventBridge) forwardLoop() {
 
 func (eb *EventBridge) forwardEvent(event events.Event) {
 	switch e := event.(type) {
-	case *events.ProgressEvent:
-		if eb.shouldThrottle(e.JobName) {
-			return
-		}
-		eventsEmit(eb.ctx, "interlink:progress", progressEventToDTO(e))
-
 	case *events.LogEvent:
 		dto := logEventToDTO(e)
 		writeLogEvent(e, dto)
@@ -136,9 +130,6 @@ func (eb *EventBridge) forwardEvent(event events.Event) {
 
 	case *events.StateChangeEvent:
 		eventsEmit(eb.ctx, "interlink:state_change", stateChangeEventToDTO(e))
-
-	case *events.ErrorEvent:
-		eventsEmit(eb.ctx, "interlink:error", errorEventToDTO(e))
 
 	case *events.CompleteEvent:
 		eventsEmit(eb.ctx, "interlink:complete", completeEventToDTO(e))
@@ -192,33 +183,6 @@ func (eb *EventBridge) shouldThrottle(key string) bool {
 
 // DTO conversion functions for JSON-safe serialization
 
-// ProgressEventDTO is the JSON-safe version of events.ProgressEvent.
-type ProgressEventDTO struct {
-	Timestamp    string  `json:"timestamp"`
-	JobName      string  `json:"jobName"`
-	Stage        string  `json:"stage"`
-	Progress     float64 `json:"progress"`
-	BytesCurrent int64   `json:"bytesCurrent"`
-	BytesTotal   int64   `json:"bytesTotal"`
-	Message      string  `json:"message"`
-	RateBytes    float64 `json:"rateBytes"`
-	ETAMs        int64   `json:"etaMs"`
-}
-
-func progressEventToDTO(e *events.ProgressEvent) ProgressEventDTO {
-	return ProgressEventDTO{
-		Timestamp:    e.Timestamp().Format(time.RFC3339Nano),
-		JobName:      e.JobName,
-		Stage:        e.Stage,
-		Progress:     e.Progress,
-		BytesCurrent: e.BytesCurrent,
-		BytesTotal:   e.BytesTotal,
-		Message:      e.Message,
-		RateBytes:    e.Rate,
-		ETAMs:        e.ETA.Milliseconds(),
-	}
-}
-
 // LogEventDTO is the JSON-safe version of events.LogEvent.
 type LogEventDTO struct {
 	Timestamp string `json:"timestamp"`
@@ -265,27 +229,6 @@ func stateChangeEventToDTO(e *events.StateChangeEvent) StateChangeEventDTO {
 		JobID:          e.JobID,
 		ErrorMessage:   reporting.RedactSecrets(e.ErrorMessage),
 		UploadProgress: e.UploadProgress,
-	}
-}
-
-// ErrorEventDTO is the JSON-safe version of events.ErrorEvent.
-type ErrorEventDTO struct {
-	Timestamp string `json:"timestamp"`
-	JobName   string `json:"jobName"`
-	Stage     string `json:"stage"`
-	Message   string `json:"message"`
-}
-
-func errorEventToDTO(e *events.ErrorEvent) ErrorEventDTO {
-	msg := ""
-	if e.Error != nil {
-		msg = reporting.RedactSecrets(e.Error.Error())
-	}
-	return ErrorEventDTO{
-		Timestamp: e.Timestamp().Format(time.RFC3339Nano),
-		JobName:   e.JobName,
-		Stage:     e.Stage,
-		Message:   msg,
 	}
 }
 

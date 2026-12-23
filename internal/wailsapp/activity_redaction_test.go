@@ -77,7 +77,6 @@ func TestGUICarriesNoCredentials(t *testing.T) {
 		logged := logEventToDTO(&events.LogEvent{Message: "upload failed: " + text, Error: cause})
 		shown = append(shown, logged.Message, logged.Error, transferEventToDTO(&events.TransferEvent{Error: cause}).Error,
 			stateChangeEventToDTO(&events.StateChangeEvent{ErrorMessage: text}).ErrorMessage,
-			errorEventToDTO(&events.ErrorEvent{Error: cause}).Message,
 			transferTaskToDTO(services.TransferTask{Error: cause}).Error,
 			enumerationEventToDTO(&events.EnumerationEvent{Error: text}).Error,
 			scanProgressEventToDTO(&events.ScanProgressEvent{Error: text}).Error)
