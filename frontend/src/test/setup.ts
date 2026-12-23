@@ -149,6 +149,7 @@ vi.mock('../../wailsjs/go/wailsapp/App', () => ({
   })),
   GetJobRows: vi.fn(() => Promise.resolve([])),
   ResetRun: vi.fn(() => Promise.resolve()),
+  CancelRun: vi.fn(() => Promise.resolve()),
 
   // Job-spec metadata (reachable via jobStore when TemplateBuilder opens)
   GetCoreTypes: vi.fn(() => Promise.resolve([])),

@@ -309,25 +309,6 @@ export function SingleJobTab() {
     await submitJob()
   }, [isInputsValid, queueJob, submitJob, isRunActive])
 
-  // Guard: only cancel if the active run is actually a single-job run that's still active.
-  // After cancel, only force failed state if the run was actually cancelled (not if it already completed).
-  const handleCancel = useCallback(async () => {
-    const currentRun = useRunStore.getState().activeRun
-    if (!currentRun || currentRun.runType !== 'single' || currentRun.status !== 'active') return
-
-    try {
-      await cancelRun()
-      const updatedRun = useRunStore.getState().activeRun
-      if (!updatedRun || updatedRun.status === 'cancelled') {
-        setState('failed')
-        setError('Job cancelled by user')
-      }
-      // If run already completed/failed, the effect above handles the state transition
-    } catch (err) {
-      console.error('Failed to cancel job:', err)
-    }
-  }, [cancelRun, setState, setError])
-
   // Guard: only clear activeRun if it's a terminal single-job run — never kill an active PUR run.
   const handleStartOver = useCallback(async () => {
     if (activeRun && activeRun.runType === 'single' && isTerminalRunState(activeRun.status)) {
@@ -898,7 +879,7 @@ export function SingleJobTab() {
           )}
           {runStatus === 'active' && (
             <button
-              onClick={handleCancel}
+              onClick={cancelRun}
               className="flex items-center gap-2 px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600"
             >
               <StopIcon className="w-5 h-5" />
@@ -943,18 +924,20 @@ export function SingleJobTab() {
     // Failed, or over with nothing to say how
     if (state === 'failed') {
       const noResult = runStatus === 'interrupted'
-      const reason = noResult ? NO_RESULT : error
+      const reason = noResult ? NO_RESULT
+        : runStatus === 'cancelled' ? 'Job cancelled by user'
+        : error || run?.jobRows[0]?.error
       return (
         <div className="flex flex-col items-center justify-center h-full">
           <XCircleIcon className="w-16 h-16 text-red-500 mb-4" />
           <h3 className="text-lg font-semibold text-red-600 mb-2">{noResult ? 'Job Ended without a Result' : 'Job Submission Failed'}</h3>
           {reason && (
-            <div className="max-w-md mb-6 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded text-red-700 dark:text-red-400 text-sm">
+            <div className="max-w-md mb-6 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded text-red-700 dark:text-red-400 text-sm break-words">
               {reason}
             </div>
           )}
           <button
-            onClick={handleStartOver}
+            onClick={() => setState('inputsReady')}
             className="flex items-center gap-2 px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
           >
             <ArrowPathIcon className="w-5 h-5" />

@@ -214,6 +214,40 @@ describe('SingleJobTab after a submit', () => {
     setStatus('failed')
     expect(screen.getByText('Job Submission Failed')).toBeInTheDocument()
   })
+
+  it('says why its job failed, also once a queued run has begun, and goes back to it with Try Again', async () => {
+    submit()
+    await vi.waitFor(() => expect(useRunStore.getState().activeRun?.runId).toBe('single_1'))
+    act(() => useRunStore.setState((s) => ({
+      activeRun: { ...s.activeRun!, runId: 'run_3', runType: 'pur' },
+      completedRuns: [{
+        ...s.activeRun!, finalStatus: 'failed', jobRows: [row({ submitStatus: 'failed', jobId: '', error: 'FAKE: create rejected' })],
+      }],
+    })))
+    expect(screen.getByText('Job Submission Failed')).toBeInTheDocument()
+    expect(screen.getByText('FAKE: create rejected')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }))
+    expect(screen.getByText('Review and Submit')).toBeInTheDocument()
+    expect(screen.getByText('/scratch/Sim_B')).toBeInTheDocument()
+  })
+
+  // Cancel waits five seconds for the backend's completion event.
+  it('says that its job was cancelled, and stays on the review step after Try Again', async () => {
+    vi.useFakeTimers()
+    try {
+      singleRun('active', [row({ submitStatus: 'pending', jobId: '' })])
+      render(<SingleJobTab />)
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      expect(screen.getByText('Job cancelled by user')).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Try Again' }))
+      await act(() => vi.advanceTimersByTimeAsync(6000))
+      expect(screen.getByText('Review and Submit')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 it('SingleJobTab names a queued job that was refused, on any step', () => {
