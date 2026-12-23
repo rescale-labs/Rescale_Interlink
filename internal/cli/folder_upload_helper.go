@@ -39,6 +39,10 @@ type UploadResult struct {
 	// Aborted is set when the user chose Abort at a conflict or error prompt.
 	// Callers must treat it as a failure: files were left unprocessed on purpose.
 	Aborted bool
+
+	// Cancelled is what a run that a signal cut short ends with, nil when it
+	// got to every file. The files it never started leave no error in Errors.
+	Cancelled error
 }
 
 // UploadError tracks failed uploads
@@ -109,7 +113,7 @@ func uploadDirOutcome(result *UploadResult) error {
 	if errs := result.reportableErrors(); len(errs) > 0 {
 		return fmt.Errorf("%d file(s) failed to upload", len(errs))
 	}
-	return nil
+	return result.Cancelled
 }
 
 // warmUploadCredentials pre-warms the credential caches. No client, nothing to warm
@@ -247,10 +251,11 @@ func uploadDirectoryPipelined(
 
 	// Start RunBatchFromChannel consumer (unchanged from pre-2b)
 	var batchWg sync.WaitGroup
+	var batch *transfer.BatchResult
 	batchWg.Add(1)
 	go func() {
 		defer batchWg.Done()
-		transfer.RunBatchFromChannel(uploadCtx, batchCh, batchCfg,
+		batch, _ = transfer.RunBatchFromChannel(uploadCtx, batchCh, batchCfg,
 			func(ctx context.Context, item cliPipelinedUploadItem) error {
 				fpath := item.fpath
 				remoteFolderID := item.remoteFolderID
@@ -347,6 +352,9 @@ func uploadDirectoryPipelined(
 			})
 	}()
 
+	unmapped := 0 // files below a folder the user chose to skip
+	orchestratorDone := make(chan struct{})
+
 	// rootPath is already resolved by caller (folders.go) — no need to double-resolve.
 	dispatchDone, orchResult := folder.RunOrchestrator(uploadCtx,
 		folder.OrchestratorConfig{
@@ -374,7 +382,7 @@ func uploadDirectoryPipelined(
 				resultMutex.Unlock()
 			},
 			OnFolderReady:      nil, // CLI: no folder progress events
-			OnOrchestratorDone: nil, // CLI: waits synchronously via <-dispatchDone
+			OnOrchestratorDone: func(*folder.OrchestratorResult) { close(orchestratorDone) },
 			BuildItem: func(file localfs.FileEntry, remoteFolderID, rootPath string) cliPipelinedUploadItem {
 				relativePath, relErr := filepath.Rel(rootPath, filepath.Dir(file.Path))
 				if relErr != nil {
@@ -391,14 +399,18 @@ func uploadDirectoryPipelined(
 				}
 			},
 			OnUnmappedFiles: func(parentDir string, count int) {
+				unmapped += count
 				logger.Warn().Int("count", count).Str("dir", parentDir).Msg("Skipping files in unmapped folder")
 			},
 		},
 		batchCh,
 	)
 
-	// Wait for orchestrator + dispatcher to finish sending all items to batchCh
+	// Wait for orchestrator + dispatcher to finish sending all items to batchCh.
+	// After a cancel the dispatcher does not wait for the orchestrator, which
+	// may still be writing orchResult.
 	<-dispatchDone
+	<-orchestratorDone
 
 	// Scan and folder-creation failures are operation-wide: record them so the
 	// command exits non-zero instead of printing a summary of what it skipped.
@@ -421,6 +433,16 @@ func uploadDirectoryPipelined(
 
 	// Wait for RunBatchFromChannel to finish all uploads
 	batchWg.Wait()
+
+	// Every file the batch started counts as completed: its worker returns nil.
+	notStarted := orchResult.DiscoveredFiles - unmapped - batch.Completed
+	switch {
+	case ctx.Err() == nil:
+	case orchResult.Cancelled: // not every file was found, so there is no count to give
+		result.Cancelled = cancelledTransferError(ctx, "upload", 0, nil, nil)
+	case notStarted > 0:
+		result.Cancelled = cancelledTransferError(ctx, "upload", notStarted, nil, nil)
+	}
 
 	return result, foldersCreated, nil
 }
@@ -529,9 +551,9 @@ func uploadFiles(
 	}
 	adaptiveWorkers := transfer.ComputedWorkers(items, batchCfg)
 
-	// Note: We do NOT rely on BatchResult.Completed — many nil returns are
-	// skips/conflicts. All real outcomes are tracked by manual counters.
-	transfer.RunBatch(batchCtx, items, batchCfg, func(ctx context.Context, item cliUploadWorkItem) error {
+	// BatchResult.Completed counts the files started, not uploaded: many nil
+	// returns are skips/conflicts. All real outcomes are tracked by manual counters.
+	batch := transfer.RunBatch(batchCtx, items, batchCfg, func(ctx context.Context, item cliUploadWorkItem) error {
 		fpath := item.fpath
 
 		// Get parent directory
@@ -792,6 +814,9 @@ func uploadFiles(
 		resultMutex.Unlock()
 		return nil
 	})
+	if notStarted := len(items) - batch.Completed; ctx.Err() != nil && notStarted > 0 {
+		result.Cancelled = cancelledTransferError(ctx, "upload", notStarted, nil, nil)
+	}
 
 	return result, nil
 }

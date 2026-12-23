@@ -32,6 +32,7 @@ type folderTreeAPI struct {
 	mu       sync.Mutex
 	children map[string][]string
 	refusals map[string]string
+	onCreate func(name string) // called with each folder's name before it is created; may be nil
 }
 
 func (f *folderTreeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -48,6 +49,9 @@ func (f *folderTreeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case isFolder && r.Method == http.MethodPost:
 		var body struct{ Name string }
 		_ = json.NewDecoder(r.Body).Decode(&body)
+		if f.onCreate != nil {
+			f.onCreate(body.Name)
+		}
 		if refusal, ok := f.refusals[body.Name]; ok {
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = io.WriteString(w, refusal)

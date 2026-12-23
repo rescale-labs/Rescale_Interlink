@@ -19,6 +19,7 @@ import (
 	"github.com/rescale/rescale-int/internal/cloud/download"
 	"github.com/rescale/rescale-int/internal/cloud/upload"
 	"github.com/rescale/rescale-int/internal/config"
+	"github.com/rescale/rescale-int/internal/logging"
 	"github.com/rescale/rescale-int/internal/models"
 	"github.com/rescale/rescale-int/internal/reporting"
 )
@@ -93,6 +94,30 @@ func (r transferRun) upload(t *testing.T) ended {
 		args = append(args, writeUploadFixture(t, name, 1))
 	}
 	return r.runCommand(t, "rescale-int files upload", newFilesUploadCmd(), args...)
+}
+
+// uploadDir uploads one folder holding r's files, given by their paths in it.
+// A step named after a subfolder runs as that folder is created. The logger
+// writes nowhere: a cancel leaves the folder creation to end by itself, and a
+// console logger it writes to then reads os.Stdout, which run swaps back.
+func (r transferRun) uploadDir(t *testing.T) ended {
+	useFolderTreeAPI(t, &folderTreeAPI{children: map[string][]string{}, onCreate: func(name string) { _ = r.step(context.Background(), name) }})
+	defer func(l *logging.Logger, u func(context.Context, upload.UploadParams) (*models.CloudFile, error)) {
+		logger, uploadFileFn = l, u
+	}(logger, uploadFileFn)
+	logger = logging.NewLoggerWithWriter(io.Discard)
+	uploadFileFn = func(ctx context.Context, p upload.UploadParams) (*models.CloudFile, error) {
+		return &models.CloudFile{ID: "FAKEID"}, r.step(ctx, p.LocalPath)
+	}
+	root := t.TempDir()
+	for _, name := range r.files {
+		path := filepath.Join(root, name)
+		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, []byte("x"), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return r.runCommand(t, "rescale-int folders upload-dir", newFoldersUploadDirCmd(),
+		append([]string{root, "--parent-id", "lib", "--max-concurrent", fmt.Sprint(max(r.workers, 1))}, r.flags...)...)
 }
 
 func (r transferRun) jobsDownload(t *testing.T) ended {
@@ -285,6 +310,21 @@ func TestCancelledTransfersSayHowTheyEnded(t *testing.T) {
 				"f1.dat → My Library: unexpected response from storage\n",
 				"f2.dat → My Library: S3Storage transfer failed: context canceled\n"},
 			unstarted: four[3:], report: true},
+
+		{name: "upload-dir, cancel as a file finishes",
+			end:  transferRun{files: three, steps: map[string]transferStep{"f1.dat": stepFinishesAsCancelled}}.uploadDir,
+			want: "upload cancelled…: context canceled", printed: []string{"Files uploaded:     2\n"}, unstarted: three[2:]},
+		{name: "upload-dir, cancel while it creates a folder",
+			end:  transferRun{files: []string{"sub/f0.dat"}, steps: map[string]transferStep{"sub": stepFinishesAsCancelled}}.uploadDir,
+			want: "upload cancelled: context canceled", printed: []string{"Files uploaded:     0\n"}, unstarted: []string{"f0.dat"}},
+		{name: "upload-dir --sequential, cancel as a file finishes",
+			end: transferRun{files: three, steps: map[string]transferStep{"f1.dat": stepFinishesAsCancelled},
+				flags: []string{"--sequential"}}.uploadDir,
+			want: "upload cancelled: 1 file(s) not started: context canceled", printed: []string{"Files uploaded:     2\n"}, unstarted: three[2:]},
+		{name: "upload-dir --sequential, cancel as its last file finishes",
+			end: transferRun{files: three, steps: map[string]transferStep{"f2.dat": stepFinishesAsCancelled},
+				flags: []string{"--sequential"}}.uploadDir,
+			printed: []string{"✓ Upload completed successfully\n"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if strings.Contains(tc.name, "terminal") && IsTerminal() {
@@ -326,6 +366,25 @@ func TestCancelledTransfersSayHowTheyEnded(t *testing.T) {
 				t.Logf("printed:\n%s", said)
 			}
 		})
+	}
+}
+
+// upload-dir looks for files while it uploads, so a cancel stops both. One that
+// lands as the folder's last file finishes changes nothing, provided the search
+// had ended; the wait before it grows until it had.
+func TestUploadDirCancelledAsItsLastFileFinishesSucceeds(t *testing.T) {
+	for wait := 20 * time.Millisecond; ; wait *= 4 {
+		e := transferRun{files: []string{"f0.dat"}, steps: map[string]transferStep{"f0.dat": func(_ context.Context, cancel func()) error {
+			time.Sleep(wait)
+			cancel()
+			return nil
+		}}}.uploadDir(t)
+		if e.err == nil {
+			return
+		}
+		if wait > 2*time.Second {
+			t.Fatalf("upload-dir cancelled %v into its last file returned %v after printing\n%s", wait, e.err, e.printed)
+		}
 	}
 }
 
