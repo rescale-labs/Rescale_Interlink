@@ -183,7 +183,7 @@ func executeFileUploadWithDuplicateCheck(
 	case UploadDuplicateModeSkipAll:
 		conflictMode = UploadSkipAll
 	case UploadDuplicateModeUploadAll:
-		conflictMode = UploadOverwriteAll
+		conflictMode = UploadAnywayAll
 	default:
 		conflictMode = UploadSkipOnce // Will prompt
 	}
@@ -199,7 +199,7 @@ func executeFileUploadWithDuplicateCheck(
 
 		// File exists - handle based on mode
 		action := conflictMode
-		if action == UploadSkipOnce || action == UploadOverwriteOnce {
+		if action == UploadSkipOnce || action == UploadAnywayOnce {
 			// Need to prompt for this file
 			action, err = promptUploadConflict(fileName)
 			if err != nil {
@@ -207,7 +207,7 @@ func executeFileUploadWithDuplicateCheck(
 			}
 
 			// Update mode if user chose "for all"
-			if action == UploadSkipAll || action == UploadOverwriteAll {
+			if action == UploadSkipAll || action == UploadAnywayAll {
 				conflictMode = action
 			}
 		}
@@ -216,7 +216,7 @@ func executeFileUploadWithDuplicateCheck(
 		case UploadSkipOnce, UploadSkipAll:
 			fmt.Printf("⊘ Skipping duplicate: %s\n", fileName)
 			filesSkipped++
-		case UploadOverwriteOnce, UploadOverwriteAll:
+		case UploadAnywayOnce, UploadAnywayAll:
 			fmt.Printf("⊕ Uploading duplicate: %s\n", fileName)
 			filesToUpload = append(filesToUpload, filePath)
 		case UploadAbort:

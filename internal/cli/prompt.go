@@ -16,12 +16,13 @@ import (
 
 // The prompts below offer these answers to a conflict or an error:
 //
-//   - Skip:      Don't process this item
-//   - Overwrite: Replace the existing item; 'files upload' uploads beside it
-//   - Merge:     For folders only - use existing folder, process contents
-//   - Resume:    For downloads only - continue interrupted transfer
-//   - Continue:  For errors only - skip the error and proceed
-//   - Abort:     Stop the entire operation
+//   - Skip:          Don't process this item
+//   - Overwrite:     Replace the existing item
+//   - Upload anyway: For 'files upload' only - add a second file of the same name
+//   - Merge:         For folders only - use existing folder, process contents
+//   - Resume:        For downloads only - continue interrupted transfer
+//   - Continue:      For errors only - skip the error and proceed
+//   - Abort:         Stop the entire operation
 //
 // Suffixes:
 //   - Once: Apply to this item only, prompt again for next conflict
@@ -358,28 +359,34 @@ type UploadConflictAction int
 const (
 	UploadSkipOnce UploadConflictAction = iota
 	UploadSkipAll
-	UploadOverwriteOnce
-	UploadOverwriteAll
+	UploadAnywayOnce
+	UploadAnywayAll
 	UploadAbort
 )
 
-// promptUploadConflict asks user what to do when a file already exists in the destination
+// promptUploadConflict asks user what to do when a file already exists in the
+// destination. No choice replaces that file: the platform keeps two files of one
+// name in a folder.
 func promptUploadConflict(fileName string) (UploadConflictAction, error) {
 	if !IsTerminal() {
 		return UploadAbort, errPromptNeedsTerminal("a duplicate file",
 			"--skip-duplicates or --allow-duplicates")
 	}
+	return askUploadConflict(os.Stdin, fileName)
+}
 
+// askUploadConflict is promptUploadConflict with the terminal checked.
+func askUploadConflict(in io.Reader, fileName string) (UploadConflictAction, error) {
 	promptf("\n⚠️  File '%s' already exists in destination.\n", fileName)
 	promptf("What would you like to do?\n")
 	promptf("  1. Skip (once) - Don't upload this file\n")
 	promptf("  2. Skip (for all) - Skip all duplicates\n")
-	promptf("  3. Overwrite (once) - Replace existing file\n")
-	promptf("  4. Overwrite (for all) - Replace all duplicates\n")
+	promptf("  3. Upload anyway (once) - Keep both files\n")
+	promptf("  4. Upload anyway (for all) - Keep both for every duplicate\n")
 	promptf("  5. Abort - Stop upload\n")
 	promptf("Choose [1-5]: ")
 
-	reader := bufio.NewReader(os.Stdin)
+	reader := bufio.NewReader(in)
 	input, err := reader.ReadString('\n')
 	if err != nil {
 		return UploadAbort, err
@@ -392,14 +399,14 @@ func promptUploadConflict(fileName string) (UploadConflictAction, error) {
 	case "2":
 		return UploadSkipAll, nil
 	case "3":
-		return UploadOverwriteOnce, nil
+		return UploadAnywayOnce, nil
 	case "4":
-		return UploadOverwriteAll, nil
+		return UploadAnywayAll, nil
 	case "5":
 		return UploadAbort, nil
 	default:
 		promptf("Invalid choice, please try again.\n")
-		return promptUploadConflict(fileName)
+		return askUploadConflict(in, fileName)
 	}
 }
 

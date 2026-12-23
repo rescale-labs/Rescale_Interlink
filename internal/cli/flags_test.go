@@ -336,6 +336,26 @@ func TestPromptsRefuseWithoutTerminal(t *testing.T) {
 	}
 }
 
+// The question about a file already in the destination promises only what the
+// upload does: a file uploaded anyway is a second one, and nothing is replaced.
+func TestUploadConflictPromptOffersNoReplacement(t *testing.T) {
+	for key, want := range map[string]UploadConflictAction{
+		"1": UploadSkipOnce, "2": UploadSkipAll, "3": UploadAnywayOnce, "4": UploadAnywayAll, "5": UploadAbort,
+	} {
+		var got UploadConflictAction
+		var err error
+		asked := captureStdout(t, func() { got, err = askUploadConflict(strings.NewReader(key+"\n"), "a.dat") })
+		if got != want || err != nil {
+			t.Errorf("choice %s: %v, %v; want action %v", key, got, err, want)
+		}
+		if lower := strings.ToLower(asked); strings.Contains(lower, "overwrit") || strings.Contains(lower, "replac") ||
+			!strings.Contains(asked, "  3. Upload anyway (once) - Keep both files\n") ||
+			!strings.Contains(asked, "  4. Upload anyway (for all) - Keep both for every duplicate\n") {
+			t.Fatalf("the prompt reads\n%s\nwant 3 and 4 to upload a second file and none to replace one", asked)
+		}
+	}
+}
+
 var errFake = fakeErr("upload failed")
 
 type fakeErr string
