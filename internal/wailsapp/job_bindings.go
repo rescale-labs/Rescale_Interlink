@@ -357,7 +357,8 @@ func (a *App) GetCoreTypes() CoreTypesResultDTO {
 	ctx, cancel := context.WithTimeout(context.Background(), constants.PaginatedAPITimeout)
 	defer cancel()
 
-	coreTypes, err := a.engine.API().GetCoreTypes(ctx, true)
+	client := a.engine.API()
+	coreTypes, err := client.GetCoreTypes(ctx, true)
 	if err != nil {
 		errMsg := fmt.Sprintf("failed to fetch core types: %v", err)
 		a.emitScanProgress("hardware", 0, true, false, errMsg)
@@ -375,9 +376,7 @@ func (a *App) GetCoreTypes() CoreTypesResultDTO {
 		}
 	}
 
-	a.catalogCacheMu.Lock()
-	a.cachedCoreTypes = dtos
-	a.catalogCacheMu.Unlock()
+	a.keepCatalog(client, func() { a.cachedCoreTypes = dtos })
 
 	// Emit scan complete event
 	a.emitScanProgress("hardware", len(dtos), true, false, "")
@@ -410,7 +409,8 @@ func (a *App) GetAnalysisCodes(search string) AnalysisCodesResultDTO {
 	ctx, cancel := context.WithTimeout(context.Background(), constants.PaginatedAPITimeout)
 	defer cancel()
 
-	analyses, err := a.engine.GetAnalyses(ctx)
+	client := a.engine.API()
+	analyses, err := client.GetAnalyses(ctx)
 	if err != nil {
 		errMsg := fmt.Sprintf("failed to fetch analysis codes: %v", err)
 		a.emitScanProgress("software", 0, true, false, errMsg)
@@ -439,9 +439,7 @@ func (a *App) GetAnalysisCodes(search string) AnalysisCodesResultDTO {
 		}
 	}
 
-	a.catalogCacheMu.Lock()
-	a.cachedAnalyses = allDtos
-	a.catalogCacheMu.Unlock()
+	a.keepCatalog(client, func() { a.cachedAnalyses = allDtos })
 
 	// Emit scan complete event
 	a.emitScanProgress("software", len(allDtos), true, false, "")

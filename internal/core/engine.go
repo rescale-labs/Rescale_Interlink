@@ -287,11 +287,6 @@ func (e *Engine) FileService() *services.FileService {
 	return e.fileService
 }
 
-// GetAnalyses retrieves all available software analyses from Rescale API
-func (e *Engine) GetAnalyses(ctx context.Context) ([]models.Analysis, error) {
-	return e.API().GetAnalyses(ctx)
-}
-
 // reDirNumber matches the first run of digits in a run directory's base name.
 var reDirNumber = regexp.MustCompile(`\d+`)
 

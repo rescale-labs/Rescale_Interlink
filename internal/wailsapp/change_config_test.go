@@ -65,6 +65,41 @@ func TestTheProxyErrorNamesTheHost(t *testing.T) {
 	}
 }
 
+// A new client can belong to another account, also when it retries a rebuild
+// that failed and brings no new key. It clears the cached lists, and a list the
+// client before it still answers is shown to who asked but not cached.
+func TestANewClientClearsTheCatalogCache(t *testing.T) {
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusProxyAuthRequired)
+	}))
+	defer proxy.Close()
+	a, eng := appWithEngine(t)
+	before := eng.API()
+	keep := func() {
+		a.cachedCoreTypes, a.cachedAnalyses = []CoreTypeDTO{{Code: "emerald"}}, []AnalysisCodeDTO{{Code: "user_included"}}
+	}
+	cached := func() int {
+		a.catalogCacheMu.RLock()
+		defer a.catalogCacheMu.RUnlock()
+		return len(a.cachedCoreTypes) + len(a.cachedAnalyses)
+	}
+	if a.keepCatalog(before, keep); cached() != 2 {
+		t.Fatal("the lists of the client in use were not cached")
+	}
+
+	a.changeConfig(func(cfg *config.Config) {
+		cfg.ProxyMode, cfg.ProxyHost, cfg.ProxyPort = "basic", "127.0.0.1", proxy.Listener.Addr().(*net.TCPAddr).Port
+	})
+	for end := time.Now().Add(20 * time.Second); cached() > 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the lists of the earlier client are still cached")
+		}
+	}
+	if a.keepCatalog(before, keep); cached() != 0 {
+		t.Error("a list the earlier client answered was cached")
+	}
+}
+
 // The client for a new key is built in the background. A run asked for before
 // it is in place would go to the account before, so it is refused at once.
 func TestNoRunBeforeTheNewClientIsInPlace(t *testing.T) {

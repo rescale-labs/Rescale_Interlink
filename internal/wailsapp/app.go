@@ -118,9 +118,10 @@ func (a *App) changeConfig(change func(cfg *config.Config)) {
 				a.logError("config", fmt.Sprintf("The new connection settings are not in use yet: %s. Apply the settings again to retry.", cause))
 				return
 			}
-			// The earlier client served until now, so a list fetched meanwhile
+			// The earlier client served until now, so a list cached meanwhile
 			// may be the earlier account's. A retry of a rebuild that failed
 			// switches accounts although its own change brought no new key.
+			// After this, keepCatalog leaves out what that client still answers.
 			a.clearCatalogCache()
 		}()
 	}
@@ -242,6 +243,16 @@ func (a *App) clearCatalogCache() {
 	defer a.catalogCacheMu.Unlock()
 	a.cachedCoreTypes = nil
 	a.cachedAnalyses = nil
+}
+
+// keepCatalog caches a list that client gave, unless the engine uses another
+// client by then: the list may be the earlier account's.
+func (a *App) keepCatalog(client *api.Client, keep func()) {
+	a.catalogCacheMu.Lock()
+	defer a.catalogCacheMu.Unlock()
+	if a.engine.API() == client {
+		keep()
+	}
 }
 
 // startup is called when the app starts. The context is saved
