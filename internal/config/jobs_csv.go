@@ -234,15 +234,14 @@ func ParseLicenseJSON(licenseJSON string) (map[string]string, error) {
 	return result, nil
 }
 
-// SaveJobsCSV writes job specifications to a CSV file
+// SaveJobsCSV writes job specifications to a CSV file, whole or not at all: a
+// save that fails, on a full disk for example, keeps the file that was there.
 func SaveJobsCSV(path string, jobs []models.JobSpec) error {
-	// Checked before the file is created, so a refusal leaves an existing CSV
-	// intact rather than truncated. Each list column is one ";"-separated field
-	// whose entries are sanitized on the way back in, so an entry holding a ";"
-	// reloads as two entries and one holding an invisible character reloads as a
-	// different value — for a path, possibly the same name as another job's,
-	// whose state record it would then share. The loss is only detectable here:
-	// by load time the original is gone.
+	// Each list column is one ";"-separated field whose entries are sanitized on
+	// the way back in, so an entry holding a ";" reloads as two entries and one
+	// holding an invisible character reloads as a different value — for a path,
+	// possibly the same name as another job's, whose state record it would then
+	// share. The loss is only detectable here: by load time the original is gone.
 	for _, job := range jobs {
 		for _, column := range []struct {
 			label   string
@@ -265,29 +264,17 @@ func SaveJobsCSV(path string, jobs []models.JobSpec) error {
 		}
 	}
 
-	file, err := os.Create(path)
-	if err != nil {
-		return fmt.Errorf("failed to create jobs CSV: %w", err)
-	}
-	defer file.Close()
-
-	writer := csv.NewWriter(file)
-	defer writer.Flush()
-
-	header := []string{
+	records := [][]string{{
 		"Directory", "JobName", "AnalysisCode", "AnalysisVersion", "Command",
 		"CoreType", "CoresPerSlot", "WalltimeHours", "Slots", "LicenseSettings",
 		"ExtraInputFileIDs", "OnDemandLicenseSeller", "ProjectID", "OrgCode", "Tags",
 		"NoDecompress", "IsLowPriority", "Submit", "TarSubpath", "LocalInputFiles",
 		"LicenseFeatureName", "LicensesPerJob", "Automations", "InputFiles",
 		"CIDRRule", "PublicKey", "SSHPort",
-	}
-	if err := writer.Write(header); err != nil {
-		return fmt.Errorf("failed to write header: %w", err)
-	}
+	}}
 
 	for _, job := range jobs {
-		row := []string{
+		records = append(records, []string{
 			job.Directory,
 			job.JobName,
 			job.AnalysisCode,
@@ -315,12 +302,14 @@ func SaveJobsCSV(path string, jobs []models.JobSpec) error {
 			job.CIDRRule,
 			job.PublicKey,
 			emptyIfZero(job.SSHPort),
-		}
-		if err := writer.Write(row); err != nil {
-			return fmt.Errorf("failed to write job row: %w", err)
-		}
+		})
 	}
 
+	saveMu.Lock()
+	defer saveMu.Unlock()
+	if err := replaceCSV(path, records); err != nil {
+		return fmt.Errorf("failed to write jobs CSV: %w", err)
+	}
 	return nil
 }
 

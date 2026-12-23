@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"encoding/csv"
 	"fmt"
 	"io"
@@ -331,12 +332,20 @@ func SaveConfigCSV(cfg *Config, path string) error {
 	// Write ALL values unconditionally. A previous filter skipped "0", "false",
 	// and "" values, which silently reverted settings like sort_ascending=false,
 	// max_retries=0, and cleared proxy settings to defaults on reload.
-	//
-	// The file is replaced whole or not at all, so a save that fails keeps the
-	// earlier settings instead of leaving a file that loads as the defaults.
-	// Through a link the file it names is replaced, so the link stays. A new
-	// file gets the mode os.Create gives; an existing one keeps its own, so a
-	// save never widens who can read it.
+	if err := replaceCSV(path, records); err != nil {
+		return fmt.Errorf("failed to write config file: %w", err)
+	}
+	return nil
+}
+
+// replaceCSV writes records to path; the caller holds saveMu.
+//
+// The file is replaced whole or not at all, so a save that fails keeps the
+// earlier file instead of leaving part of the new one. Through a link the file
+// it names is replaced, so the link stays. A new file gets the mode os.Create
+// gives; an existing one keeps its own, so a save never widens who can read it.
+func replaceCSV(path string, records [][]string) error {
+	write := func(w io.Writer) error { return csv.NewWriter(w).WriteAll(records) }
 	if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink != 0 {
 		if target, err := filepath.EvalSymlinks(path); err == nil {
 			path = target
@@ -345,16 +354,23 @@ func SaveConfigCSV(cfg *Config, path string) error {
 	perm := os.FileMode(0o666)
 	info, statErr := os.Stat(path)
 	if statErr == nil {
+		// A device or a pipe takes the data itself: a file renamed over it would
+		// stand in its place.
+		if !info.Mode().IsRegular() {
+			f, err := os.OpenFile(path, os.O_WRONLY, 0)
+			if err != nil {
+				return err
+			}
+			return cmp.Or(write(f), f.Close())
+		}
 		perm = info.Mode().Perm()
 		// A read-only file stays as its owner set it.
 		if perm&0o200 == 0 {
-			return fmt.Errorf("failed to write config file: %s is read-only; make it writable, then save again", path)
+			return fmt.Errorf("%s is read-only; make it writable, then save again", path)
 		}
 	}
-	if err := paths.WriteFileAtomic(path, perm, false, func(w io.Writer) error {
-		return csv.NewWriter(w).WriteAll(records)
-	}); err != nil {
-		return fmt.Errorf("failed to write config file: %w", err)
+	if err := paths.WriteFileAtomic(path, perm, false, write); err != nil {
+		return err
 	}
 	if statErr == nil {
 		// The new file was created under the umask; the one it replaces had
@@ -364,7 +380,7 @@ func SaveConfigCSV(cfg *Config, path string) error {
 	return nil
 }
 
-// saveMu serializes SaveConfigCSV within this process.
+// saveMu serializes SaveConfigCSV and SaveJobsCSV within this process.
 var saveMu sync.Mutex
 
 // sameKey reports whether every non-empty value is identical, i.e. the API key

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -236,5 +237,38 @@ func TestSaveJobsCSV_RejectsUnrepresentableInputFiles(t *testing.T) {
 				t.Errorf("a refused save still rewrote the file: %q", data)
 			}
 		})
+	}
+}
+
+// A save that cannot finish returns its error and leaves the earlier jobs CSV
+// as it was, so no cut-off file is taken for the jobs just saved.
+func TestSaveJobsCSV_FailedSaveKeepsEarlierFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "jobs.csv")
+	if err := SaveJobsCSV(path, []models.JobSpec{{JobName: "Run_1"}}); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A folder where the save stages its file makes the save fail.
+	if err := os.Mkdir(path+".tmp", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveJobsCSV(path, []models.JobSpec{{JobName: "Run_2"}}); err == nil {
+		t.Error("the save reported success")
+	}
+	if after, _ := os.ReadFile(path); !bytes.Equal(after, before) {
+		t.Errorf("the failed save left the file holding:\n%s", after)
+	}
+}
+
+// A device or a pipe given as the output is written to, never replaced by a file.
+func TestSaveJobsCSV_WritesToADevice(t *testing.T) {
+	if err := SaveJobsCSV(os.DevNull, []models.JobSpec{{JobName: "Run_1"}}); err != nil {
+		t.Error(err)
+	}
+	if info, err := os.Stat(os.DevNull); err != nil || info.Mode().IsRegular() {
+		t.Errorf("%s is a regular file after the save (%v)", os.DevNull, err)
 	}
 }
