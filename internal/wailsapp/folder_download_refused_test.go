@@ -153,3 +153,37 @@ func TestFolderDownloadRetriesARenamedFileOnceItsPathIsFree(t *testing.T) {
 		})
 	}
 }
+
+// A folder download whose listing fails part way still downloads what it found,
+// and a failed row says that files are missing: the rows of the files found
+// would alone show a finished download. A listing that finds nothing leaves the
+// row too. A retry of the row, which stands for no single file, says what to do.
+func TestFolderDownloadShowsAListingThatFailed(t *testing.T) {
+	for name, tree := range map[string]map[string][][]map[string]any{
+		"a subfolder": {"root": {{folderEntry("file", "f1", "a.dat"), folderEntry("folder", "gone", "sub")}}},
+		"the folder":  {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, eng := flattenApp(t, tree, nil)
+			if result := a.StartFolderDownload("root", "FOLDER", t.TempDir(), "merge"); result.Error != "" {
+				t.Fatalf("StartFolderDownload: %s", result.Error)
+			}
+			want := 1 + len(tree)
+			tasks := waitForTasks(eng, func(tasks []transfer.TransferTask) bool {
+				row := find(tasks, "")
+				return len(tasks) == want && row != nil && row.State == transfer.TaskFailed
+			})
+			row := find(tasks, "")
+			if len(tasks) != want || row == nil {
+				t.Fatalf("rows %s; want %d, one of them for the listing that failed", describe(tasks), want)
+			}
+			if row.Name != "FOLDER" || row.State != transfer.TaskFailed || row.Error == nil ||
+				!strings.HasPrefix(row.Error.Error(), "files are missing") || !strings.Contains(row.Error.Error(), "failed to list folder") {
+				t.Errorf("the row is %q, %s: %v; want FOLDER failed for the listing", row.Name, row.State, row.Error)
+			}
+			if _, err := a.RetryTransfer(row.ID); err == nil || !strings.Contains(err.Error(), "start the upload or download again") {
+				t.Errorf("a retry of that row gave %v, want it refused with what to do instead", err)
+			}
+		})
+	}
+}

@@ -910,11 +910,12 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 		}
 
 		if scanErr != nil {
+			// A failed row, or the Transfers tab shows the files found as the
+			// whole download, finished. It has no file ID: no retry of one file
+			// brings the rest. The batch's end decides whether to offer a report.
+			ts.RecordRefusedDownload(enumID, displayName, displayName, "", rootOutputDir,
+				fmt.Errorf("files are missing, because the folder could not be listed to its end; download it again to get them: %w", scanErr))
 			emitCompletion(foldersCreated, filesQueued, totalBytes, scanErr.Error())
-			// Report scan failure if no files were queued (total failure)
-			if filesQueued == 0 && a.reporter != nil {
-				a.reporter.Report(scanErr, reporting.CategoryTransfer, "folder_download")
-			}
 			return
 		}
 
