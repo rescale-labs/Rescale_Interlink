@@ -136,9 +136,6 @@ func (h *IPCHandler) GetRecentLogs(userID string, count int) []ipc.LogEntryData 
 	if h.logBuffer == nil {
 		return nil
 	}
-	if count <= 0 {
-		count = 100 // Default to 100 entries
-	}
 	return h.logBuffer.GetRecent(count)
 }
 

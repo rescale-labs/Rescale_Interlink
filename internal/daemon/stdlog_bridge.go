@@ -34,9 +34,6 @@ func (b stdlogBridge) Write(p []byte) (int, error) {
 // Call once, from the daemon process only: the standard logger's output is
 // process-global.
 func RouteStdlibLogTo(logger *logging.Logger) {
-	if logger == nil {
-		return
-	}
 	// Drop the standard logger's own date/time prefix; the daemon logger
 	// timestamps every entry.
 	stdlog.SetFlags(0)

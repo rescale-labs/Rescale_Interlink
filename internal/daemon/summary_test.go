@@ -164,11 +164,6 @@ func TestScanErrorRecordAndClear(t *testing.T) {
 		t.Error("LastScanError timestamp is zero, want the time of the failure")
 	}
 
-	d.recordScanError(nil)
-	if got, _ = d.LastScanError(); got != "list jobs failed: 503" {
-		t.Errorf("a nil error must not clear the recorded failure; got %q", got)
-	}
-
 	d.clearScanError()
 	if got, at = d.LastScanError(); got != "" || !at.IsZero() {
 		t.Errorf("after clearScanError: %q at %v, want none", got, at)

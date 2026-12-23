@@ -277,10 +277,6 @@ func (d *Daemon) hashFile(path string) (string, error) {
 }
 
 func New(appCfg *config.Config, daemonCfg *Config, logger *logging.Logger) (*Daemon, error) {
-	if daemonCfg == nil {
-		daemonCfg = DefaultConfig()
-	}
-
 	// Create API client
 	apiClient, err := api.NewClient(appCfg)
 	if err != nil {
@@ -347,9 +343,6 @@ func (d *Daemon) TransferService() *services.TransferService {
 // the IPC shape. Filters to SourceLabel=Daemon as a defensive guard even
 // though the daemon only ever starts daemon-labeled batches.
 func (d *Daemon) DaemonTransferSnapshot() *ipc.DaemonTransferSnapshot {
-	if d.ts == nil {
-		return &ipc.DaemonTransferSnapshot{}
-	}
 	queue := d.ts.GetQueue()
 	qTasks := queue.GetTasks()
 	tasks := make([]ipc.TransferTaskInfo, 0, len(qTasks))
@@ -459,9 +452,7 @@ func (d *Daemon) Stop() {
 	// task. (The GUI's "Cancel All" button instead iterates the visible batches
 	// and calls CancelBatch per batch.) Partial files are tolerated by the
 	// shared download path on next run.
-	if d.ts != nil {
-		d.ts.CancelAll()
-	}
+	d.ts.CancelAll()
 
 	d.wg.Wait()
 
@@ -863,9 +854,6 @@ func (d *Daemon) emitScanSummary(s *ScanSummary, duration time.Duration, interru
 // that is alive but failing every scan. Without it the only symptom is a
 // LastScan timestamp that silently stops advancing.
 func (d *Daemon) recordScanError(err error) {
-	if err == nil {
-		return
-	}
 	d.scanErrMu.Lock()
 	d.lastScanErr = reporting.RedactSecrets(err.Error())
 	d.lastScanErrAt = time.Now()
@@ -1287,10 +1275,6 @@ func (d *Daemon) fileFailure(batchID string) error {
 // oldest batches instead of clearing on completion keeps recent auto-downloads
 // visible in the Transfers tab.
 func (d *Daemon) retireOldBatches(batchID string) {
-	if batchID == "" || d.ts == nil {
-		return
-	}
-
 	d.batchHistMu.Lock()
 	d.batchHist = append(d.batchHist, batchID)
 	var retire []string
@@ -1588,9 +1572,6 @@ func (d *Daemon) RunOnce(ctx context.Context) error {
 // GetActiveDownloads returns the number of downloads currently in progress,
 // derived from the shared transfer queue; the daemon keeps no count of its own.
 func (d *Daemon) GetActiveDownloads() int {
-	if d.ts == nil {
-		return 0
-	}
 	stats := d.ts.GetStats()
 	return stats.Queued + stats.Initializing + stats.Active
 }

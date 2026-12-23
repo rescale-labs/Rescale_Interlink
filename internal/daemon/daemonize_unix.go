@@ -51,21 +51,11 @@ func endProcess(pid int, force bool) error {
 	return syscall.Kill(pid, syscall.SIGTERM)
 }
 
-// Daemonize re-executes the current process as a daemon.
-// This performs true Unix daemonization:
-// 1. Fork via exec (Go doesn't support fork directly)
-// 2. The child process calls setsid to create a new session
-// 3. Close stdin/stdout/stderr
-// 4. Change to root directory (optional)
-//
-// Returns nil in the parent (after forking), or runs the daemon in the child.
+// Daemonize starts this executable again, with args, as the daemon child
+// process (see IsDaemonChild): in a session of its own, with no standard
+// input, output or error. It then exits this process, so it returns only when
+// the child could not be started.
 func Daemonize(args []string) error {
-	// Check if we're already the daemon (indicated by env var)
-	if os.Getenv("RESCALE_DAEMON_CHILD") == "1" {
-		// We are the daemon child - continue running
-		return nil
-	}
-
 	// Get the current executable
 	executable, err := os.Executable()
 	if err != nil {
