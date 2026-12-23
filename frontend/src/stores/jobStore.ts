@@ -794,7 +794,8 @@ export const useJobStore = create<JobStore>((set, get) => ({
       const runStore = useRunStore.getState()
       runStore.registerRun(runId, 'pur', scannedJobs.length, initialJobRows)
       runStore.startPolling(3000)
-      if (runStore.queuedJob?.source === scannedJobs) runStore.dropQueued()
+      const { queuedJob } = runStore
+      if (queuedJob?.runType === 'pur' && queuedJob.source === scannedJobs) runStore.dropQueued()
 
       return runId
     } catch (error) {

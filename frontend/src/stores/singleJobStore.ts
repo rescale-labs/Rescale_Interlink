@@ -143,17 +143,17 @@ export const useSingleJobStore = create<SingleJobStore>((set, get) => ({
 
     set({ error: null, startError: null, runId: null, state: 'executing' })
 
+    const input = {
+      job,
+      inputMode,
+      directory,
+      localFiles,
+      remoteFileIds,
+    } as wailsapp.SingleJobInputDTO
     let runId = ''
     let refusal = await useConfigStore.getState().waitForSave()
     if (!refusal) {
       try {
-        const input = {
-          job,
-          inputMode,
-          directory,
-          localFiles,
-          remoteFileIds,
-        } as wailsapp.SingleJobInputDTO
         runId = await App.StartSingleJob(input)
       } catch (err) {
         refusal = `The job was not started: ${err instanceof Error ? err.message : String(err)}`
@@ -180,7 +180,11 @@ export const useSingleJobStore = create<SingleJobStore>((set, get) => ({
         runStore.registerRun(runId, 'single', 1, initialJobRows)
         set({ runId })
         runStore.startPolling(1000)
-        if (runStore.queuedJob?.source === job) runStore.dropQueued()
+        // The same settings and the same inputs: the queued job is this one.
+        const { queuedJob } = runStore
+        if (queuedJob?.runType === 'single' && JSON.stringify(queuedJob.input) === JSON.stringify(input)) {
+          runStore.dropQueued()
+        }
 
         return runId
       }
@@ -210,7 +214,6 @@ export const useSingleJobStore = create<SingleJobStore>((set, get) => ({
       const runStore = useRunStore.getState()
       runStore.setQueuedJob({
         runType: 'single',
-        source: job,
         input: inputSnapshot,
       })
       runStore.setQueueStatus('queued')

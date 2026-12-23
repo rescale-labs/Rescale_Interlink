@@ -47,10 +47,10 @@ export interface CompletedRun {
 
 // Discriminated union for type-safe queue. Inputs are deep-copied at queue time
 // to prevent mutation from subsequent UI edits.
-// source is the job or job list on the tab it was queued from, never read, only
+// source is the job list on the tab it was queued from, never read, only
 // compared: starting that from its tab is starting this run.
 export type QueuedJob =
-  | { runType: 'single'; source: wailsapp.JobSpecDTO; input: wailsapp.SingleJobInputDTO }
+  | { runType: 'single'; input: wailsapp.SingleJobInputDTO }
   | { runType: 'pur'; source: wailsapp.JobSpecDTO[]; input: { jobs: wailsapp.JobSpecDTO[]; opts: wailsapp.PURRunOptionsDTO } }
 
 // Minimal info persisted to localStorage for restart recovery

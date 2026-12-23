@@ -81,7 +81,7 @@ const starts = [
   },
   {
     name: 'a queued single job',
-    start: () => startQueued({ runType: 'single', source: job, input: { job } as wailsapp.SingleJobInputDTO }),
+    start: () => startQueued({ runType: 'single', input: { job } as wailsapp.SingleJobInputDTO }),
     call: app.StartSingleJob,
     refusal: () => useRunStore.getState().queueStatus,
     again: () => useRunStore.getState().startQueuedAgain(),
@@ -327,18 +327,40 @@ describe('a queued run that was refused', () => {
 
   // Otherwise the same jobs could be created twice.
   it.each([
-    ['Start Pipeline', starts[0], () => useJobStore.getState().scannedJobs],
-    ['Submit Job', starts[1], () => useSingleJobStore.getState().job],
-  ] as const)('is gone once %s has started the same jobs from their tab', async (_, fromTab, source) => {
+    ['Start Pipeline', starts[0], () => useRunStore.setState({
+      queuedJob: { runType: 'pur', source: useJobStore.getState().scannedJobs } as unknown as QueuedJob,
+    })],
+    ['Submit Job', starts[1], () => useSingleJobStore.getState().queueJob()],
+  ] as const)('is gone once %s has started the same jobs from their tab', async (_, fromTab, queue) => {
     fromTab.call.mockRejectedValueOnce('FAKE: refused')
     fromTab.start()
     await vi.advanceTimersByTimeAsync(0)
-    useRunStore.setState({ queueStatus: 'failed: FAKE: refused', queuedJob: { source: source() } as unknown as QueuedJob })
+    queue()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(useRunStore.getState().queuedJob).not.toBeNull()
     useRunStore.getState().startQueuedAgain()
     fromTab.again()
     await vi.advanceTimersByTimeAsync(10_000)
 
     expect(fromTab.call).toHaveBeenCalledTimes(2)
     expect(useRunStore.getState()).toMatchObject({ queuedJob: null, queueStatus: null })
+  })
+
+  it.each([
+    { directory: '/scratch/b' },
+    { inputMode: 'localFiles', directory: '', localFiles: ['/scratch/b.dat'] },
+    { inputMode: 'remoteFiles', directory: '', remoteFileIds: ['FAKE-1'] },
+  ] as const)('stays when Submit Job starts its job with other inputs: %j', async (inputs) => {
+    useSingleJobStore.setState({ job, inputMode: 'directory', directory: '/scratch/a' })
+    useSingleJobStore.getState().queueJob()
+    await vi.advanceTimersByTimeAsync(0)
+    useRunStore.setState({ queueStatus: 'failed: FAKE: refused' })
+    useSingleJobStore.setState(inputs as Partial<ReturnType<typeof useSingleJobStore.getState>>)
+    await useSingleJobStore.getState().submitJob()
+
+    expect(app.StartSingleJob).toHaveBeenCalledTimes(1)
+    expect(useRunStore.getState()).toMatchObject({
+      queuedJob: { input: { directory: '/scratch/a' } }, queueStatus: 'failed: FAKE: refused',
+    })
   })
 })
