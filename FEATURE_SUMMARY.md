@@ -73,11 +73,12 @@ All production builds are compiled with `GOFIPS140=certified` (the CMVP-validate
 - Chunked/concurrent download for files larger than 100MB
 - Resume from the 32MB chunks already fetched, via HTTP Range requests (`<file>.encrypted.download.resume` sidecar, beside the downloaded ciphertext) — legacy-format objects over 100MB fetched with several threads only. The current v2 CBC format decrypts sequentially into the output file, so an interrupted download restarts from zero
 - When S3 refuses the ranges of a legacy-format object because the Range header was changed on the way, the object is downloaded in one request without that header, with a notice
-- Files of one `files download` or `jobs download` whose local names are the same, or on macOS and Windows differ only in upper and lower case, are saved with their file IDs added to the names
+- Files of one download, except in compat mode, whose local names are the same, or on macOS and Windows differ only in upper and lower case, are saved with their file IDs added to the names, with a notice. The names are the same on every run, so a later merge or attempt finds the files
 - Progress bars during download
 - Names from the platform are checked before they become local paths: an empty or dot-only name or one with a path separator or a control character, and on Windows also a reserved device name or one with a colon, another character Windows forbids, or a trailing dot or space, is refused for that file, or for that folder and everything in it, and the command exits non-zero. A download never writes through a symbolic link or special file at its destination
 - SHA-512 verification, with the algorithm name matched in any spelling; a file whose listed checksums include no SHA-512 is reported as not verified
 - Pre-flight disk space check that reports the requirement it actually enforced, measured on the filesystem holding the output directory — on the legacy path, which stages an encrypted temp file, and for the older v1 format when it is downloaded with one thread. The v2 CBC format writes plaintext straight out and has no pre-flight check
+- A failed download's error names the file, the step and the cause, and also how much had arrived when it broke off, the local file the system refused to open or write, and where a file that failed its checksum was put
 - No file size limit
 
 ### List
@@ -111,15 +112,15 @@ All production builds are compiled with `GOFIPS140=certified` (the CMVP-validate
 - Each unfinished file resumes on a re-run, as a single-file upload does
 - Streaming folder creation (creates remote folders as parent becomes ready)
 - Symbolic links are followed wherever they point; a link that leads back into the folder being uploaded (or a folder containing it), a broken link, and on Windows a link to a folder are skipped, named with the reason, and counted
-- Exits non-zero when any file, directory walk, or folder creation failed
+- Exits non-zero when any file, directory walk, or folder creation failed, and when a cancel stopped it before every file was uploaded, with an error that says so and, once all files are found, how many never started
 
 ### Download Directory
 - Recursive folder download recreating local structure
 - Conflict handling: skip, overwrite, or merge; `--dry-run` previews the plan. Without a terminal, a destination that already holds files needs one of the three
 - Concurrent downloads with adaptive concurrency
-- Streaming scan-to-download (downloads begin within seconds of scan start)
+- The remote folder tree is listed up to eight folders at a time, before the first download starts
 - Checksum verification after download, waivable with `--skip-checksum`
-- A file conflict that cannot be resolved counts as a failed file; without `--continue-on-error` the first failure stops the download, and the command exits non-zero when any file failed
+- A file conflict that cannot be resolved counts as a failed file; without `--continue-on-error` the first failure stops the download, and the command exits non-zero when any file failed, with an error that gives their number and names the first with its reason
 - `--overwrite` replaces existing files even when the size matches
 
 ### Delete Folder
@@ -191,7 +192,8 @@ Compatibility mode implements ten commands from `rescale-cli`, the legacy Java-b
 - Argument normalization (`-fid` → `--file-id`, multi-value `-f` expansion)
 - JSON output modes (`-e` flag)
 - Quiet mode (`-q`)
-- `sync` command: watch and incrementally download job outputs (wraps shared watch engine)
+- `sync` command: watch and incrementally download job outputs (wraps shared watch engine). It exits 33 when a job's last download pass failed
+- Downloads never add a file ID to a name, so two files of one name in one folder go to one local file
 - `submit` reads a job script's directives as rescale-cli writes them (`#RESCALE_NAME=job1`), with rescale-cli's meanings, and refuses one Interlink cannot carry out, naming its line
 
 ### Unsupported Commands
@@ -216,9 +218,9 @@ Background service for automatically downloading completed jobs.
 - **Workspace folders (opt-in)**: with `include_workspace_folders`, jobs in the workspace's shared folders, including other users' jobs, are downloaded too, into a mirror of the folder tree under the download folder, or into the download folder itself with `flatten_folder_structure`. Archived folders are skipped, and `daemon status` counts the folders and out-of-window jobs the last poll left out
 - **Tag-based source of truth**: The `autodownload:done` tag on the Rescale platform is authoritative (`autoDownloaded:true`, applied by earlier versions, counts too). Removing the tag via the Rescale web UI triggers a re-download on the next poll; a tag-apply failure after a successful download is retried without re-downloading the files.
 - **Multi-client coordination**: When several clients poll the same workspace folders, each puts an `autodownload:started:<client>:<time>` tag on a job before downloading it and reads the job's tags back a few seconds later; only the client whose tag is the earliest downloads the job, provided the computers' clocks agree to within a couple of seconds, as automatic time synchronization normally keeps them. The others skip it, logging which tag holds it and until when, and `daemon status` counts such jobs. A client removes its tag when the attempt fails or the daemon stops (so the job is retryable), retrying a removal that fails at the next poll, and replaces it with `autodownload:done` on success. A tag holds its job for 24 hours at most, so a client that crashed does not hold a job for ever.
-- **Shared transfer engine**: Daemon downloads route through the same `TransferService` the GUI uses. Multi-file jobs download in parallel with adaptive concurrency; there is no parallel transfer implementation inside the daemon.
-- **Unified Transfers tab**: Daemon transfers appear alongside GUI transfers with a `Daemon` badge. Per-row Cancel/Retry works on daemon rows, routed via IPC. `Cancel All`, shown while one of the app's own transfers is active, cancels both engines' transfers.
-- **Failures are reported, not just absent**: a scan that throws (expired key, dead network, proxy trouble) records the error, its code, and when it happened. `daemon status` and the Setup tab show it with its age and an actionable hint; the next successful scan clears it.
+- **Shared transfer engine**: Daemon downloads route through the same `TransferService` the GUI uses. Multi-file jobs download in parallel with adaptive concurrency; there is no parallel transfer implementation inside the daemon. The files are downloaded with the details the job's file list gives, without a request for each.
+- **Unified Transfers tab**: Daemon transfers appear alongside GUI transfers with a `Daemon` badge. Per-row Cancel/Retry works on daemon rows, routed via IPC; Retry on a failed file retries every failed file of that job, and a cancelled file has no Retry. `Cancel All`, shown while one of the app's own transfers is active, cancels both engines' transfers.
+- **Failures are reported, not just absent**: a scan that throws (expired key, dead network, proxy trouble) records the error, its code, and when it happened. `daemon status` and the Setup tab show it with its age and an actionable hint; the next successful scan clears it. A job's failure names the first file whose transfer failed and its error (`daemon list --failed`). When a daemon has not answered for ten seconds, the app and the tray show the error until it answers, another is started or auto-download is turned off.
 - **Actions that did not happen say so**: a scan trigger that could not start (stopped, paused, or a poll already running) reports why instead of returning success, and "Save all settings" asks the running daemon to reload and reports the result — writing `daemon.conf` alone leaves a running daemon on its old settings, and a daemon that is downloading keeps them until auto-download is restarted, which the message says. Switching **Enable Auto-Download** off stops a running daemon, as **Stop Auto-Download** does.
 - **Pause takes effect during a poll**: the job being checked or downloaded finishes, no other job is started, and the jobs left wait for the first poll after a resume. `daemon status` counts them as left unchecked.
 - **Pre-flight validates the download folder** with the same write probe the config save uses, so a read-only folder is caught before every download fails.
@@ -275,9 +277,11 @@ Batch job submission pipeline for parallel computational studies.
 ### Additional Commands
 - `make-dirs-csv` — Auto-generate jobs CSV from directory structure
 - `scan-files` — Scan a tree for primary input files plus optional secondary attachments, render each job's command from its own file (`{{file}}`, `{{base}}`, `{{ext}}`, `{{dir}}`, `{{index}}`), and optionally generate a jobs CSV from a template. Each job uploads only its own primary plus secondary files. `--recursive` searches subfolders too, as `**/` in front of the pattern does
-- `plan` — Validate pipeline (dry-run)
+- `plan` — Validate pipeline (dry-run). `--validate-coretype` also checks that each row's core type is one of the platform's active ones
 - `resume` — Resume interrupted pipeline from state file. Failure markers belonging to stages being retried are cleared, so a run that failed at tar and then resumed cleanly reports success instead of the previous run's failures. A job whose tar and upload both succeeded keeps its submit failure, which is a real unretried outcome; a submit that a cancel cut off stays pending, and the next resume submits it
 - `submit-existing` — Submit jobs using previously uploaded files
+
+A jobs CSV that `make-dirs-csv`, `scan-files`, `doe` or the app writes is saved whole or, if the save fails, not at all, and an existing file stays as it was.
 
 ### GUI PUR Tab
 - Guided workflow: choose a source, configure, scan, validate, run
@@ -328,7 +332,9 @@ Behavior that applies across the native CLI rather than to one command.
 `1` covers partial outcomes: a batch that transferred some files and failed others exits
 non-zero, `pur run` fails when any job in the pipeline failed, and choosing **Abort** at a
 prompt stops the batch rather than continuing through the rest of the files. A cancelled
-PUR run, download or `files upload` exits `1`.
+PUR run, download, `files upload` or `folders upload-dir` exits `1`. A command that reads
+only flags refuses any other argument, such as the second name in `--files a.dat b.dat`,
+before it does anything, and says how to give several values.
 
 ### Visible, Bounded Retries
 Transient storage and API failures are retried automatically and reported: an API call
@@ -342,7 +348,9 @@ API calls fail with `retry budget (1m30s) spent after 1m52s elapsed`, quoting th
 and up to 200 bytes of the server's own response so the platform's explanation survives.
 The budget is checked between attempts and cannot cut short an attempt already in flight,
 so one slow attempt can push the reported elapsed time past the budget. `Retry-After`
-values longer than the client's cap are clamped and the discrepancy is reported.
+values longer than the client's cap are clamped and the discrepancy is reported. A local
+file that cannot be read or written ends a transfer without retries, unless its error is a
+timeout, as a network drive's can be.
 
 ### Bar-Safe Diagnostic Output
 While `mpb` is drawing it owns the terminal, so anything written alongside it lands inside
@@ -370,11 +378,11 @@ and says so once per transition, with a matching notice on reconnect.
 Seven tabs, in order:
 
 1. **Setup Tab**: API configuration, proxy settings, logging configuration, auto-download daemon management. Surfaces the daemon's most recent error with its age and an actionable hint.
-2. **Single Job Tab**: Job template builder with three input modes (directory, local files, remote files). Tar options for directory mode. A Back button between step one and step two returns to the first step without losing what was entered. The tag field accepts multiple comma-separated tags, and values typed without blurring are still captured on save and on template reload. Form state persists across tab navigation.
+2. **Single Job Tab**: Job template builder with three input modes (directory, local files, remote files). The remote file picker lists the first page of a folder and says when there is more. Tar options for directory mode. A Back button between step one and step two returns to the first step without losing what was entered. The tag field accepts multiple comma-separated tags, and values typed without blurring are still captured on save and on template reload. Form state persists across tab navigation.
 3. **PUR Tab**: Batch job pipeline with view modes (choice screen, monitoring, configuration), pipeline settings, run queue. Jobs come from a folder scan, a file scan, or a parameter sweep built in the tab with a live case preview
 4. **Job Status Tab**: Paginated listing of your jobs with status badges, an ID, name or status filter, and manual refresh. Pages forward with "Load next"; Refresh is disabled while a page load is in flight, and a tab-switch refresh that supersedes an in-flight page does not wedge the control.
-5. **File Browser Tab**: Two-pane local/remote browser with upload, download, and delete operations. The remote pane offers four browse modes — My Library, My Jobs, Legacy, and Trash. My Library and My Jobs support server-side search within a folder; Legacy adds an owner filter (any / mine / shared with me), server-side sorting by name, size, or created date, and Type / Owner / Created columns. Filters are scoped per mode and cleared on mode switch. A search or listing failure is reported rather than rendered as an empty library. Trash shows soft-deleted entries with restore/purge actions; Upload is disabled in Trash and My Jobs, and the button says why ("N/A in Trash view", "N/A in Jobs view"). An optional setting, **Download jobs without Input/Output split** (`flatten_job_download`), puts a downloaded job folder's files directly under the job folder, as auto-download lays them out.
-6. **Transfers Tab**: Transfer progress with batch grouping (folder ops, PUR, single-job collapse into single rows), cancel/retry, filter chips, disk space error banner. A cancelled batch reads as cancelled end to end rather than as a clean completion, and storage retries surface on the rows and in the Activity log. Daemon auto-download rows appear inline with a `Daemon` badge and support per-row Cancel/Retry via IPC.
+5. **File Browser Tab**: Two-pane local/remote browser with upload, download, and delete operations. The remote pane offers four browse modes — My Library, My Jobs, Legacy, and Trash. My Library and My Jobs support server-side search within a folder; Legacy adds an owner filter (any / mine / shared with me), server-side sorting by name, size, or created date, and Type / Owner / Created columns. Filters are scoped per mode and cleared on mode switch. A search or listing failure is reported rather than rendered as an empty library. Trash shows soft-deleted entries with restore/purge actions; Upload is disabled in Trash and My Jobs, and the button says why ("N/A in Trash view", "N/A in Jobs view"). An optional setting, **Download jobs without Input/Output split** (`flatten_job_download`), puts a downloaded job folder's files directly under the job folder, as auto-download lays them out. A folder download that is refused opens a dialog with the reason, and files that would share a local path get their file IDs in their names, which their rows show.
+6. **Transfers Tab**: Transfer progress with batch grouping (folder ops, PUR, single-job collapse into single rows), cancel/retry, filter chips, disk space error banner. A cancelled batch reads as cancelled end to end rather than as a clean completion, and storage retries surface on the rows and in the Activity log. Daemon auto-download rows appear inline with a `Daemon` badge and their file counts, and support Cancel and Retry via IPC; Retry works on all failed files of a job at once.
 7. **Activity Logs Tab**: Logs with level filtering (DEBUG/INFO/WARN/ERROR), run history with expandable job tables
 
 ### Transfer Grouping
@@ -389,8 +397,9 @@ Bulk operations collapse into single aggregate batch rows instead of showing tho
 ### Run Session Persistence
 - Active runs tracked across tab navigation via `runStore`
 - Job queue: submit becomes "Queue Run"/"Queue Job" when a run is active
-- Restart recovery: localStorage persistence + historical state file loading
+- Restart recovery: localStorage persistence + historical state file loading, with each job shown as it ended
 - Activity tab shows completed runs with expandable job tables
+- A run takes one consistent set of the app's settings: a change made as it starts applies whole or not at all
 
 ### Error Reporting
 - Modal dialog for genuine server-side failures (not user-fixable errors)
@@ -458,7 +467,7 @@ Thread-safe `ConflictResolver[A comparable]` generic type with automatic escalat
 - **TLS**: 1.2+ with FIPS-approved cipher suites
 
 ### Proxy Support
-Modes: `no-proxy`, `system`, `basic`, and `ntlm` where supported. FIPS-tagged builds disable NTLM at build and backend-validation time; FedRAMP platforms also disable NTLM in the GUI. Proxy warmup for authentication. `NO_PROXY` bypass rules fully wired.
+Modes: `no-proxy`, `system`, `basic`, and `ntlm` where supported. FIPS-tagged builds disable NTLM at build and backend-validation time; FedRAMP platforms also disable NTLM in the GUI. Proxy warmup for authentication. `NO_PROXY` bypass rules fully wired. Where no `proxy_host` is set, `HTTPS_PROXY` gives the host and port, from a URL or `host:port`, with or without a login; no part of a login is stored.
 
 ### S3 FIPS Endpoints
 ITAR platforms (`itar.rescale.com`, `itar.rescale-gov.com`) automatically route S3 traffic through AWS FIPS-validated endpoints. No user configuration required.
@@ -467,7 +476,7 @@ ITAR platforms (`itar.rescale.com`, `itar.rescale-gov.com`) automatically route 
 API communication is restricted to the 6 known Rescale platform URLs. Any other address is refused, whether it comes from `config.csv`, the environment or `--api-url`.
 
 ### Error Report Privacy
-Reports redact storage signatures and keys, authorization values, hex tokens, URL params, emails and home paths, and a transfer's timeline entry keeps only the file name; the same credential redaction applies to every error, log line and GUI message. Only server errors (5xx) and unclassified internal errors generate reports — auth, network, timeout, disk space, client-error, local filesystem, cancellation, and rate-limit failures are excluded, as are CLI usage errors and batch roll-ups whose individual failures were already reported. The report directory keeps the newest 500 files.
+Reports redact storage signatures and keys, authorization values, hex tokens, URL params, emails and home paths, and a transfer's timeline entry keeps only the file name; the same credential redaction applies to every error, log line and GUI message. Only server errors (5xx) and unclassified internal errors generate reports — auth, network, timeout, disk space, client-error, local filesystem (on Windows also a file another program has open), cancellation, and rate-limit failures are excluded, as are CLI usage errors and batch roll-ups whose individual failures were already reported. The report directory keeps the newest 500 files.
 
 ### API Key Security
 Token file with `0600` permissions. Keys are redacted from logs and not written to `config.csv`. State files with sensitive data use `0600` permissions.
@@ -488,16 +497,16 @@ Token bucket algorithm with a cross-process coordinator per user (Unix socket / 
 Dynamic scaling based on file size distribution: <100MB → up to 20 workers, 100MB–1GB → up to 10, >1GB → up to 5. Bounded by the command's `--max-concurrent` cap, and validated against thread pool and memory constraints.
 
 ### FileInfo Enrichment
-Folder listings parse full metadata. Downloads skip per-file `GetFileInfo()` API calls. Eliminates hours of overhead for large folders.
+Folder and job file listings parse full metadata. Downloads of folders and jobs, auto-download's included, skip per-file `GetFileInfo()` API calls, and so does a retry of one of their files from the Transfers tab. Eliminates hours of overhead for large folders.
 
 ### Connection Reuse
 HTTP connection pooling across all operations in a batch: 512 total idle connections, 100 idle and 100 total per host.
 
 ### Streaming Scan-to-Download
-GUI folder downloads start downloading within seconds of scan initiation. 8 concurrent subfolder workers emit files to a channel consumed by the download pipeline.
+GUI folder downloads start while the scan is running: 8 concurrent subfolder workers emit files to a channel, and a folder's files are downloaded once it and the folders above it are listed. With `flatten_job_download` on, the downloads start when the scan ends.
 
 ### Page Size Enforcement
-Recursive folder enumeration requests `page_size=1000` (API maximum), reducing pagination calls ~40x. Job listings page by page number — the API accepts `limit`/`offset` and ignores them.
+Recursive folder enumeration requests `page_size=1000` (API maximum), reducing pagination calls ~40x. Job listings page by page number — the API accepts `limit`/`offset` and ignores them. The listings of core types, software and projects ask for 1,000 entries a page too.
 
 ### Folder Caching
 In-memory cache for folder contents during directory uploads, reducing duplicate API calls.
