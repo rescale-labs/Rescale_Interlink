@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/rescale/rescale-int/internal/api"
 	"github.com/rescale/rescale-int/internal/config"
 	"github.com/rescale/rescale-int/internal/pur/pipeline"
 )
@@ -160,6 +162,26 @@ func TestPURSubmitExistingRefusesUnrecognizedSubmitMode(t *testing.T) {
 	err := runPURCommand(t, newSubmitExistingCmd(),
 		"--jobs-csv", writePreflightJobsCSV(t, "maybe"))
 	assertSubmitModeRefused(t, err, "maybe")
+}
+
+// --ids submits jobs that exist and creates none, so an empty one, as from a
+// script's unset variable, does not fall back on the default jobs CSV. With a
+// jobs CSV named beside it the command reads that, as without --ids.
+func TestPURSubmitExistingWithEmptyIDsCreatesNothing(t *testing.T) {
+	usePURConfig(t)
+	t.Chdir(filepath.Dir(writePreflightJobsCSV(t, "yes")))
+	defer func(orig func(*config.Config) (*api.Client, error)) { newPipelineClientFn = orig }(newPipelineClientFn)
+	errReached := errors.New("the pipeline was reached")
+	newPipelineClientFn = func(*config.Config) (*api.Client, error) { return nil, errReached }
+
+	for _, ids := range []string{"", ",", " , "} {
+		if err := runPURCommand(t, newSubmitExistingCmd(), "--ids", ids); err == nil || !strings.Contains(err.Error(), "--ids names no job") {
+			t.Errorf("--ids %q: %v, want it refused", ids, err)
+		}
+	}
+	if err := runPURCommand(t, newSubmitExistingCmd(), "--ids", "", "--jobs-csv", "jobs.csv"); !errors.Is(err, errReached) {
+		t.Errorf("an empty --ids beside --jobs-csv: %v, want the jobs CSV used", err)
+	}
 }
 
 // The gate must accept exactly what the pipeline accepts: a value refused here

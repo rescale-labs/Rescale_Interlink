@@ -4,6 +4,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -24,6 +25,7 @@ import (
 	"github.com/rescale/rescale-int/internal/pur/validation"
 	"github.com/rescale/rescale-int/internal/reporting"
 	"github.com/rescale/rescale-int/internal/transfer/folder"
+	"github.com/rescale/rescale-int/internal/util/filter"
 	"github.com/rescale/rescale-int/internal/util/multipart"
 	"github.com/rescale/rescale-int/internal/util/tags"
 )
@@ -1069,8 +1071,14 @@ Example:
 			if ids != "" && cmd.Flags().Changed("jobs-csv") {
 				return fmt.Errorf("cannot use both --ids and --jobs-csv")
 			}
+			jobIDs := filter.ParsePatternList(ids)
+			// As from a script's unset variable. Going on would create jobs from
+			// the default jobs CSV, which --ids never does.
+			if len(jobIDs) == 0 && cmd.Flags().Changed("ids") && !cmd.Flags().Changed("jobs-csv") {
+				return reporting.UsageError(errors.New("--ids names no job; give the IDs of the jobs to submit, as in --ids XxYyZz,AaBbCc"))
+			}
 
-			if ids != "" {
+			if len(jobIDs) > 0 {
 				cfg, err := loadConfig()
 				if err != nil {
 					return fmt.Errorf("failed to load config: %w", err)
@@ -1082,13 +1090,8 @@ Example:
 				}
 
 				ctx := GetContext()
-				jobIDs := strings.Split(ids, ",")
 				var failed int
 				for _, id := range jobIDs {
-					id = strings.TrimSpace(id)
-					if id == "" {
-						continue
-					}
 					err := apiClient.SubmitJob(ctx, id)
 					if err != nil {
 						fmt.Printf("[SUBMIT] %s -> FAILED: %v\n", id, err)
