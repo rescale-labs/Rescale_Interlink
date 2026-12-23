@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { TransfersTab } from './TransfersTab'
 import { wailsapp } from '../../../wailsjs/go/models'
 import { useTransferStore } from '../../stores'
@@ -11,7 +11,7 @@ vi.mock('../../App', () => ({
 // What the tab polls. Only the daemon has transfers in these tests.
 const app = vi.hoisted(() => ({
   GetTransferBatches: vi.fn(() => Promise.resolve([])),
-  GetUngroupedTransferTasks: vi.fn(() => Promise.resolve([])),
+  GetUngroupedTransferTasks: vi.fn(),
   GetTransferStats: vi.fn(),
   GetDaemonTransferSnapshot: vi.fn(),
   // The app's own queue has none of the daemon's files.
@@ -46,8 +46,10 @@ beforeEach(() => {
   app.GetTransferStats.mockResolvedValue({
     queued: 0, initializing: 0, active: 0, paused: 0, completed: 0, failed: 0, cancelled: 0, total: 0,
   })
+  app.GetUngroupedTransferTasks.mockResolvedValue([])
   useTransferStore.setState({
     tasks: [], batches: [], expandedBatches: new Set(), batchTasks: new Map(), batchStatusFilter: new Map(),
+    retryError: null,
   })
 })
 
@@ -136,6 +138,39 @@ describe('TransfersTab auto-download failures', () => {
 
     expect(app.RetryFailedInDaemonBatch).toHaveBeenCalledWith('daemon-batch')
     expect(app.RetryTransfer).not.toHaveBeenCalled()
+  })
+
+  // A daemon that stopped answering has no rows either, so the reason outlives them.
+  it('says why a Retry did nothing, on a file and on its batch, until the next one works', async () => {
+    showDaemon({ batches: [daemonBatch({ completed: 4, failed: 1 })], tasks: [failedTask('a', 1_790_000_002_000)] })
+    const batchRow = await screen.findByText('job-1')
+    const retryButtons = () => screen.getAllByRole('button', { name: 'Retry' })
+    app.RetryFailedInDaemonBatch.mockRejectedValueOnce('daemon not reachable').mockRejectedValueOnce('FAKE: timed out')
+
+    fireEvent.click(batchRow)
+    fireEvent.click(retryButtons()[1]) // the file's
+    expect(await screen.findByText(
+      'Could not retry a.dat: daemon not reachable. If auto-download is not running, start it in the Setup tab, then try again.',
+    )).toBeInTheDocument()
+    act(() => useTransferStore.setState({ batches: [], tasks: [] }))
+    expect(screen.getByText(/^Could not retry a\.dat/)).toBeInTheDocument()
+
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Retry' }))[0]) // the batch's
+    expect(await screen.findByText(/^Could not retry the failed files of job-1: FAKE: timed out\./)).toBeInTheDocument()
+    fireEvent.click(retryButtons()[0])
+    await waitFor(() => expect(screen.queryByText(/^Could not retry/)).toBeNull())
+  })
+
+  it('says why a Retry of the app\'s own transfer did nothing, until dismissed', async () => {
+    const own = { ...failedTask('own', 0), error: 'FAKE: 500', sourceLabel: 'FileBrowser', batchID: '' }
+    app.GetUngroupedTransferTasks.mockResolvedValue([own])
+    app.RetryTransfer.mockRejectedValueOnce(new Error('FAKE: task not found'))
+    showDaemon({})
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('Could not retry own.dat: FAKE: task not found.')).toBeInTheDocument()
+    fireEvent.click(screen.getByTitle('Dismiss'))
+    expect(screen.queryByText(/^Could not retry/)).toBeNull()
   })
 
   // The daemon's retry leaves cancelled files alone, so the button would do nothing.

@@ -83,6 +83,7 @@ interface TransferStore {
   batchEpochs: Map<string, number> // Epoch counter per batch for stale-response protection
   batchStatusFilter: Map<string, string> // Per-batch status filter ("" = all, "active", "completed", "failed", "cancelled")
   folderCheckStatus: { folderName: string; message: string } | null
+  retryError: string | null // Why the last Retry did nothing, until dismissed or the next one
   isPolling: boolean
 
   // Actions
@@ -107,6 +108,7 @@ interface TransferStore {
   handleEnumerationEvent: (event: EnumerationEventDTO) => void
   handleBatchProgressEvent: (event: BatchProgressEventDTO) => void
   setFolderCheckStatus: (status: { folderName: string; message: string } | null) => void
+  dismissRetryError: () => void
 
   // App-level event listeners (always active, unlike polling which is tab-specific)
   setupEventListeners: () => () => void
@@ -186,6 +188,14 @@ function matchesStatusFilter(state: string, filter: string): boolean {
   return !filter || state === filter
 }
 
+function retryFailure(what: string, error: unknown, sourceLabel?: string): string {
+  const reason = error instanceof Error ? error.message : String(error)
+  const hint = sourceLabel === 'Daemon'
+    ? ' If auto-download is not running, start it in the Setup tab, then try again.'
+    : ''
+  return `Could not retry ${what}: ${reason}.${hint}`
+}
+
 const initialStats: TransferStats = {
   queued: 0,
   initializing: 0,
@@ -208,6 +218,7 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
   batchEpochs: new Map<string, number>(), // Epoch counter per batch for stale-response protection
   batchStatusFilter: new Map<string, string>(),
   folderCheckStatus: null,
+  retryError: null,
   isPolling: false,
   _pollStop: null,
   _appEventListenersSetup: false,
@@ -564,8 +575,10 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
   },
 
   retryTransfer: async (taskId: string) => {
+    set({ retryError: null })
+    const { tasks, batchTasks } = get()
+    const task = [...tasks, ...[...batchTasks.values()].flat()].find(t => t.id === taskId)
     try {
-      const task = get().tasks.find(t => t.id === taskId)
       if (task?.sourceLabel === 'Daemon') {
         // The daemon retries by batch only, so the job's other failed files are
         // retried with this one. The row's Retry button says so.
@@ -578,13 +591,15 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
       return newTaskId
     } catch (error) {
       console.error('Failed to retry transfer:', error)
+      set({ retryError: retryFailure(task?.name || 'the file', error, task?.sourceLabel) })
       return null
     }
   },
 
   retryFailedInBatch: async (batchID: string) => {
+    set({ retryError: null })
+    const batch = get().batches.find(b => b.batchID === batchID)
     try {
-      const batch = get().batches.find(b => b.batchID === batchID)
       if (batch?.sourceLabel === 'Daemon') {
         await App.RetryFailedInDaemonBatch(batchID)
       } else {
@@ -601,6 +616,7 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
       get().fetchDaemonSnapshot()
     } catch (error) {
       console.error('Failed to retry failed in batch:', error)
+      set({ retryError: retryFailure(`the failed files of ${batch?.batchLabel || 'the batch'}`, error, batch?.sourceLabel) })
     }
   },
 
@@ -650,6 +666,7 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
   },
 
   setFolderCheckStatus: (status) => set({ folderCheckStatus: status }),
+  dismissRetryError: () => set({ retryError: null }),
 
   // Clears cached tasks, bumps epoch, and re-fetches page 0 with the new filter.
   setBatchStatusFilter: (batchID: string, filter: string) => {
