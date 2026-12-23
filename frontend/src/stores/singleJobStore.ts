@@ -39,6 +39,7 @@ interface SingleJobStore {
   remoteFileIds: string[]
   error: string | null
   startError: string | null // Why the submit step did not start the job; gone once the step is left
+  runId: string | null // The run of the last submit, from its start on
   fileInfoMap: Record<string, FileInfo>
 
   // UI state
@@ -79,6 +80,7 @@ export const useSingleJobStore = create<SingleJobStore>((set, get) => ({
   remoteFileIds: [],
   error: null,
   startError: null,
+  runId: null,
   fileInfoMap: {},
 
   showTemplateBuilder: false,
@@ -139,7 +141,7 @@ export const useSingleJobStore = create<SingleJobStore>((set, get) => ({
     const { job, inputMode, directory, localFiles, remoteFileIds, isInputsValid } = get()
     if (!isInputsValid()) return null
 
-    set({ error: null, startError: null, state: 'executing' })
+    set({ error: null, startError: null, runId: null, state: 'executing' })
 
     let runId = ''
     let refusal = await useConfigStore.getState().waitForSave()
@@ -176,6 +178,7 @@ export const useSingleJobStore = create<SingleJobStore>((set, get) => ({
         const { useRunStore } = await import('./runStore')
         const runStore = useRunStore.getState()
         runStore.registerRun(runId, 'single', 1, initialJobRows)
+        set({ runId })
         runStore.startPolling(1000)
         if (runStore.queuedJob?.source === job) runStore.dropQueued()
 
@@ -224,6 +227,7 @@ export const useSingleJobStore = create<SingleJobStore>((set, get) => ({
       remoteFileIds: [],
       error: null,
       startError: null,
+      runId: null,
       fileInfoMap: {},
       showTemplateBuilder: false,
       showLoadMenu: false,

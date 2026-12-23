@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { act, render, screen, fireEvent, cleanup } from '@testing-library/react'
 import { SingleJobTab } from './SingleJobTab'
 import { useConfigStore, useRunStore } from '../../stores'
 import { useSingleJobStore } from '../../stores/singleJobStore'
@@ -12,7 +12,8 @@ import { wailsapp } from '../../../wailsjs/go/models'
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
-  useRunStore.setState({ activeRun: null, purViewMode: 'auto', queuedJob: null, queueStatus: null })
+  useRunStore.getState().stopPolling()
+  useRunStore.setState({ activeRun: null, completedRuns: [], purViewMode: 'auto', queuedJob: null, queueStatus: null })
   useSingleJobStore.getState().reset()
 })
 
@@ -33,7 +34,7 @@ const row = (overrides: Partial<JobRow> = {}): JobRow => ({
 
 // A single job run left in a terminal state, as the store finalizes it.
 function singleRun(status: RunState, jobRows: JobRow[]) {
-  useSingleJobStore.setState({ state: 'executing' })
+  useSingleJobStore.setState({ state: 'executing', runId: 'run_1' })
   useRunStore.setState({
     activeRun: {
       runId: 'run_1',
@@ -177,6 +178,33 @@ it('SingleJobTab stays on the review step with its job when the backend refuses 
   expect(await screen.findByText('The job was not started: FAKE: the new connection settings are not in use yet')).toBeInTheDocument()
   expect(screen.getByText('/scratch/Sim_A')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Submit Job' })).toBeInTheDocument()
+})
+
+describe('SingleJobTab after a submit', () => {
+  const submit = () => {
+    useSingleJobStore.setState({ state: 'inputsReady', directory: '/scratch/Sim_B' })
+    render(<SingleJobTab />)
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Job' }))
+  }
+  const registered = () => vi.waitFor(() => expect(useRunStore.getState().activeRun?.runId).toBe('single_2'))
+  const setStatus = (status: RunState) =>
+    act(() => useRunStore.setState((s) => ({ activeRun: { ...s.activeRun!, status } })))
+
+  // The earlier one was started by the queue, which leaves the tab on its step.
+  it.each(['single', 'pur'] as const)('shows that run, not a %s run that is over', async (runType) => {
+    let started!: (runId: string) => void
+    vi.mocked(App.StartSingleJob).mockReturnValueOnce(new Promise((resolve) => { started = resolve }))
+    singleRun('completed', [row()])
+    useRunStore.setState((s) => ({ activeRun: { ...s.activeRun!, runType } }))
+    submit()
+    expect(await screen.findByText('Submitting Job...')).toBeInTheDocument()
+
+    started('single_2')
+    await registered()
+    expect(screen.getByText('Submitting Job...')).toBeInTheDocument()
+    setStatus('failed')
+    expect(screen.getByText('Job Submission Failed')).toBeInTheDocument()
+  })
 })
 
 it('SingleJobTab names a queued job that was refused, on any step', () => {

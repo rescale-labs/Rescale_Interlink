@@ -63,6 +63,7 @@ export function SingleJobTab() {
   const remoteFileIds = useSingleJobStore((s) => s.remoteFileIds)
   const error = useSingleJobStore((s) => s.error)
   const startError = useSingleJobStore((s) => s.startError)
+  const runId = useSingleJobStore((s) => s.runId)
   const fileInfoMap = useSingleJobStore((s) => s.fileInfoMap)
   const showTemplateBuilder = useSingleJobStore((s) => s.showTemplateBuilder)
   const showLoadMenu = useSingleJobStore((s) => s.showLoadMenu)
@@ -89,6 +90,7 @@ export function SingleJobTab() {
   const resetSingleJob = useSingleJobStore((s) => s.reset)
 
   const activeRun = useRunStore((s) => s.activeRun)
+  const completedRuns = useRunStore((s) => s.completedRuns)
   const queuedJob = useRunStore((s) => s.queuedJob)
   const queueStatus = useRunStore((s) => s.queueStatus)
   const cancelRun = useRunStore((s) => s.cancelRun)
@@ -98,6 +100,13 @@ export function SingleJobTab() {
   const isRunActive = activeRun?.status === 'active'
   const queueTaken = isRunActive && queuedJob !== null
 
+  // The run started here, and no other: a queued single job starts without this
+  // tab's submit, and a queued run takes the place of this one once it is over.
+  const current = activeRun?.runId === runId ? activeRun : null
+  const ended = completedRuns.find((r) => r.runId === runId)
+  const run = ended ?? current
+  const runStatus = ended?.finalStatus ?? current?.status
+
   // Load memory on mount
   useEffect(() => {
     loadMemory()
@@ -106,18 +115,16 @@ export function SingleJobTab() {
   // Bridge: submitJob() sets the store's state to 'executing', and nothing in
   // the store moves it on when the run ends. This does.
   useEffect(() => {
-    if (activeRun && activeRun.runType === 'single' &&
-        isTerminalRunState(activeRun.status) &&
-        state === 'executing') {
+    if (runStatus && isTerminalRunState(runStatus) && state === 'executing') {
       // An unconfirmed creation ends the workflow like a completion does; it is
       // the results view, not the step, that says the job may not exist.
-      if (activeRun.status === 'failed' || activeRun.status === 'cancelled') {
+      if (runStatus === 'failed' || runStatus === 'cancelled') {
         setState('failed')
       } else {
         setState('completed')
       }
     }
-  }, [activeRun?.status, state, setState])
+  }, [runStatus, state, setState])
 
   // Get current step index
   const getCurrentStep = () => {
@@ -333,10 +340,7 @@ export function SingleJobTab() {
     resetSingleJob()
   }, [activeRun, clearActiveRun, resetSingleJob])
 
-  // Derive the submitted job ID from runStore's activeRun
-  const submittedJobId = activeRun?.runType === 'single' && activeRun.jobRows[0]?.jobId
-    ? activeRun.jobRows[0].jobId
-    : null
+  const submittedJobId = run?.jobRows[0]?.jobId
 
   // Render step indicator
   const renderStepIndicator = () => {
@@ -845,9 +849,8 @@ export function SingleJobTab() {
     // A single job goes through the same pipeline as a PUR batch, so its run can
     // end with the creation unresolved. That is neither the success view nor the
     // failure view, and it is terminal: no spinner, no Cancel.
-    if (activeRun?.runType === 'single' && activeRun.status === 'unconfirmed' &&
-        (state === 'executing' || state === 'completed')) {
-      const jobName = activeRun.jobRows[0]?.jobName || job.jobName
+    if (run && runStatus === 'unconfirmed' && (state === 'executing' || state === 'completed')) {
+      const jobName = run.jobRows[0]?.jobName || job.jobName
       return (
         <div className="flex flex-col items-center justify-center h-full">
           <ExclamationTriangleIcon className="w-16 h-16 text-yellow-500 mb-4" />
@@ -860,9 +863,9 @@ export function SingleJobTab() {
               own — submit the job again only if it is not there.
             </p>
           </div>
-          {activeRun.jobRows.length > 0 && (
+          {run.jobRows.length > 0 && (
             <div className="w-full max-w-3xl mb-6">
-              <JobsTable jobs={activeRun.jobRows} />
+              <JobsTable jobs={run.jobRows} />
             </div>
           )}
           <button
@@ -878,40 +881,39 @@ export function SingleJobTab() {
 
     // Executing — status-aware: adapts header and buttons when run transitions to terminal state
     if (state === 'executing') {
-      const isTerminal = activeRun && activeRun.runType === 'single' &&
-        isTerminalRunState(activeRun.status)
+      const isTerminal = runStatus && isTerminalRunState(runStatus)
 
       return (
         <div className="flex flex-col items-center justify-center h-full">
           {!isTerminal && (
             <ArrowPathIcon className="w-16 h-16 text-blue-500 animate-spin mb-4" />
           )}
-          {isTerminal && activeRun.status === 'completed' && (
+          {runStatus === 'completed' && (
             <CheckCircleIcon className="w-16 h-16 text-green-500 mb-4" />
           )}
-          {isTerminal && (activeRun.status === 'failed' || activeRun.status === 'cancelled') && (
+          {(runStatus === 'failed' || runStatus === 'cancelled') && (
             <XCircleIcon className="w-16 h-16 text-red-500 mb-4" />
           )}
           <h3 className="text-lg font-semibold mb-2">
-            {!activeRun || activeRun.status === 'active' ? 'Submitting Job...'
-              : activeRun.status === 'completed' ? 'Job Complete'
-              : activeRun.status === 'failed' ? 'Job Failed'
-              : activeRun.status === 'cancelled' ? 'Job Cancelled'
+            {!isTerminal ? 'Submitting Job...'
+              : runStatus === 'completed' ? 'Job Complete'
+              : runStatus === 'failed' ? 'Job Failed'
+              : runStatus === 'cancelled' ? 'Job Cancelled'
               : 'Job Status'}
           </h3>
           <p className="text-gray-600 dark:text-gray-400 mb-6">
             {!isTerminal
               ? 'Please wait while your job is being processed'
-              : activeRun.status === 'completed' ? 'Your job has been submitted successfully'
-              : activeRun.status === 'cancelled' ? 'Job was cancelled by user'
+              : runStatus === 'completed' ? 'Your job has been submitted successfully'
+              : runStatus === 'cancelled' ? 'Job was cancelled by user'
               : 'Job submission encountered an error'}
           </p>
-          {activeRun?.runType === 'single' && activeRun.jobRows.length > 0 && (
+          {run && run.jobRows.length > 0 && (
             <div className="w-full max-w-3xl mb-6">
-              <JobsTable jobs={activeRun.jobRows} />
+              <JobsTable jobs={run.jobRows} />
             </div>
           )}
-          {activeRun?.runType === 'single' && activeRun?.status === 'active' && (
+          {runStatus === 'active' && (
             <button
               onClick={handleCancel}
               className="flex items-center gap-2 px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600"
