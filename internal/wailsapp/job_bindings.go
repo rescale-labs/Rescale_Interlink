@@ -708,7 +708,12 @@ func (a *App) StartSingleJob(input SingleJobInputDTO) (string, error) {
 					return
 				}
 				if info.IsDir() {
-					expandedPaths = append(expandedPaths, filescan.FilesInFolder(localPath)...)
+					files, err := filescan.FilesInFolder(localPath, true)
+					if err != nil {
+						a.failSingleJob(jobSpec.JobName, err)
+						return
+					}
+					expandedPaths = append(expandedPaths, files...)
 				} else {
 					expandedPaths = append(expandedPaths, localPath)
 				}

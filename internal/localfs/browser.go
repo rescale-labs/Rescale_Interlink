@@ -201,15 +201,17 @@ var systemFolders = []string{
 // skipSystemFolder is the reason a walk gives for a system folder it cannot read.
 const skipSystemFolder = "it belongs to the system and cannot be read"
 
-// unreadableSystemFolder reports whether path, at rel below the folder being
-// walked, cannot be read and is a system folder or in one, as another user's
-// part of the recycle bin is.
-func unreadableSystemFolder(path, rel string) bool {
-	if !slices.ContainsFunc(strings.Split(rel, string(filepath.Separator)), func(name string) bool {
+// IsSystemFolder reports whether rel, a folder's path below the one a walk
+// started at, is a system folder or in one, as another user's part of the
+// recycle bin is.
+func IsSystemFolder(rel string) bool {
+	return slices.ContainsFunc(strings.Split(rel, string(filepath.Separator)), func(name string) bool {
 		return slices.Contains(systemFolders, strings.ToLower(name))
-	}) {
-		return false
-	}
+	})
+}
+
+// cannotList reports whether the folder at path is there and cannot be read.
+func cannotList(path string) bool {
 	dir, err := os.Open(path)
 	if err == nil {
 		defer dir.Close()
@@ -529,7 +531,7 @@ func (w walker) walk(dir, shown string, ancestry *ancestryMap, linked bool) erro
 		if !d.IsDir() && state.IsUploadSidecar(path) {
 			return w.emit(FileEntry{Path: shownPath, Name: name, SkipReason: SkipUploadSidecar})
 		}
-		if d.IsDir() && unreadableSystemFolder(path, rel) {
+		if d.IsDir() && IsSystemFolder(rel) && cannotList(path) {
 			_ = w.emit(FileEntry{Path: shownPath, Name: name, IsDir: true, SkipReason: skipSystemFolder})
 			return filepath.SkipDir
 		}

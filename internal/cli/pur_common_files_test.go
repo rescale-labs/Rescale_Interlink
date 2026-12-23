@@ -3,13 +3,16 @@ package cli
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/rescale/rescale-int/internal/api"
 	"github.com/rescale/rescale-int/internal/config"
+	"github.com/rescale/rescale-int/internal/reporting"
 )
 
 // pur run checks --common-input-files, expanding a folder in it, before the run
@@ -44,6 +47,16 @@ func TestPURRunChecksCommonInputFilesFirst(t *testing.T) {
 			!strings.Contains(err.Error(), filepath.Join(common, "model.inp")) {
 			t.Errorf("%s, two common files named model.inp: error %v after %d request(s), want both named before any request",
 				dryRun, err, requests.Load())
+		}
+	}
+
+	if runtime.GOOS != "windows" { // where a mode does not keep a folder from being read
+		inputs := treeWithModes(t, []string{"a.dat", "locked/x"}, map[string]os.FileMode{"locked": 0})
+		err := runPURCommand(t, newRunCmd(), "--jobs-csv", jobsCSV, "--state", "locked.csv", "--folder", "sweeps/x", "--common-input-files", inputs)
+		if want := "cannot read " + filepath.Join(inputs, "locked") + " (permission denied)"; err == nil || requests.Load() != 0 ||
+			!reporting.IsUsageError(err) || !strings.Contains(err.Error(), want) {
+			t.Errorf("a common folder that cannot be read in full: error %v after %d request(s), want a usage error saying %q before any",
+				err, requests.Load(), want)
 		}
 	}
 

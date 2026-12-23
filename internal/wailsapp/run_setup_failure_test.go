@@ -5,7 +5,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -20,11 +22,11 @@ import (
 	"github.com/rescale/rescale-int/internal/reporting"
 )
 
-// The engine refuses a run, or fails to set it up, after the app has started
-// it. The status the GUI reads then says failed, with the reason, and never
-// idle, which the GUI takes for a completed run. One completion event goes out,
-// and no error report: the user can resolve either.
-func TestARunTheEngineDoesNotStartIsShownAsFailed(t *testing.T) {
+// A run is refused, or cannot be set up, after the app has started it. The
+// status the GUI reads then says failed, with the reason, and never idle, which
+// the GUI takes for a completed run. One completion event goes out, and no
+// error report: the user can resolve each of these.
+func TestARunThatDoesNotStartIsShownAsFailed(t *testing.T) {
 	job := JobSpecDTO{JobName: "job1", AnalysisCode: "user_included", Command: "./run.sh",
 		CoreType: "emerald", CoresPerSlot: 1, Slots: 1, WalltimeHours: 1}
 	for name, tc := range map[string]struct {
@@ -54,6 +56,25 @@ func TestARunTheEngineDoesNotStartIsShownAsFailed(t *testing.T) {
 				return a.StartBulkRunWithOptions([]JobSpecDTO{job}, PURRunOptionsDTO{UploadFolderParent: "FAKE", UploadFolder: "../runs"})
 			},
 			want: `failed to resolve upload folder: invalid folder path "../runs"`,
+		},
+		"single job, an input folder that cannot be read in full": {
+			start: func(t *testing.T, a *App) (string, error) {
+				if runtime.GOOS == "windows" {
+					t.Skip("a mode does not keep a folder from being read on Windows")
+				}
+				input := t.TempDir()
+				locked := filepath.Join(input, "locked")
+				writeScanFile(t, input, "model.inp")
+				if err := os.Mkdir(locked, 0); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := os.ReadDir(locked); err == nil {
+					t.Skip("this user reads every folder")
+				}
+				a.engine.TransferService().SetAPIClient(platformForOneUpload(t, func() { t.Error("a file was uploaded") }))
+				return a.StartSingleJob(SingleJobInputDTO{InputMode: "localFiles", LocalFiles: []string{input}, Job: job})
+			},
+			want: "/locked (permission denied), so a job would run without the files in there",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -1,12 +1,15 @@
 package filescan
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/rescale/rescale-int/internal/reporting"
 	"github.com/rescale/rescale-int/internal/validation"
 )
 
@@ -32,9 +35,63 @@ func TestFilesInFolder(t *testing.T) {
 		for _, name := range names {
 			want = append(want, filepath.Join(dir, name))
 		}
-		if got := FilesInFolder(dir); !reflect.DeepEqual(got, want) {
-			t.Errorf("FilesInFolder(%s) = %q, want %q", dir, got, want)
+		if got, err := FilesInFolder(dir, true); err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("FilesInFolder(%s) = %q (%v), want %q", dir, got, err, want)
 		}
+	}
+}
+
+// A folder that cannot be read refuses the inputs it is in, since the job would
+// run without its files. Each is named, up to ten, with the reason. One that is
+// left out anyway refuses nothing: a hidden one among common files, and one the
+// system keeps for itself.
+func TestInputFoldersThatCannotBeRead(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a mode does not keep a folder from being read on Windows")
+	}
+	root := t.TempDir()
+	lock := func(names ...string) {
+		for _, name := range names {
+			dir := filepath.Join(root, name)
+			writeScanFile(t, dir, "x")
+			if err := os.Chmod(dir, 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+			if _, err := os.ReadDir(dir); err == nil {
+				t.Skip("this user reads every folder")
+			}
+		}
+	}
+	writeScanFile(t, root, "a.dat")
+	want := []string{filepath.Join(root, "a.dat")}
+	lock("lost+found")
+	if got, err := FilesInFolder(root, true); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("beside a system folder: %q, %v; want %q", got, err, want)
+	}
+	lock(".cache")
+	if got, err := CommonFiles(root); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("beside a hidden folder, common files: %q, %v; want %q", got, err, want)
+	}
+	if _, err := FilesInFolder(root, true); err == nil || !strings.Contains(err.Error(), filepath.Join(root, ".cache")+" (permission denied)") {
+		t.Errorf("with a hidden folder that belongs to the inputs: %v, want it named", err)
+	}
+	lock("sub/one", "two")
+	for what, list := range map[string]func() ([]string, error){
+		"a folder":       func() ([]string, error) { return FilesInFolder(root, false) },
+		"a common input": func() ([]string, error) { return CommonFiles(root) },
+	} {
+		got, err := list()
+		if err == nil || !reporting.IsUsageError(err) ||
+			!strings.Contains(err.Error(), "cannot read "+filepath.Join(root, "sub", "one")+" (permission denied), "+filepath.Join(root, "two")+" (permission denied), so") {
+			t.Errorf("%s: %q, %v; want a usage error naming sub/one and two with the reason", what, got, err)
+		}
+	}
+	for i := range 11 {
+		lock(fmt.Sprintf("many%02d", i))
+	}
+	if _, err := FilesInFolder(root, false); err == nil || strings.Count(err.Error(), "permission denied") != 10 || !strings.Contains(err.Error(), " and 3 more, so") {
+		t.Errorf("thirteen folders: %v, want ten named and three counted", err)
 	}
 }
 
