@@ -44,6 +44,11 @@ type OrchestratorCallbacks[T any] struct {
 	// and its parent folder's remote ID.
 	BuildItem func(file localfs.FileEntry, remoteFolderID, rootPath string) T
 
+	// OnUnreadableFolder: called for each folder the walk could not read, with
+	// folder.Err saying why. The files in it are missing from the upload, so
+	// callers show it as a failure. It is not among the discovered files.
+	OnUnreadableFolder func(folder localfs.FileEntry)
+
 	// OnUnmappedFiles: called at shutdown for files whose parent was never created.
 	OnUnmappedFiles func(parentDir string, count int)
 
@@ -274,6 +279,12 @@ func RunOrchestrator[T any](
 			case file, ok := <-files:
 				if !ok {
 					files = nil
+					continue
+				}
+				if file.Err != nil {
+					if callbacks.OnUnreadableFolder != nil {
+						callbacks.OnUnreadableFolder(file)
+					}
 					continue
 				}
 				discoveredFiles++

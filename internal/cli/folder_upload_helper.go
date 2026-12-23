@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -399,6 +400,10 @@ func uploadDirectoryPipelined(
 				result.SymlinksSkipped++
 				resultMutex.Unlock()
 			},
+			OnUnreadableFolder: func(dir localfs.FileEntry) {
+				logger.Error().Str("folder", dir.Path).Err(dir.Err).Msg("Failed to read folder")
+				recordError(dir.Path, dir.Err)
+			},
 			OnFolderReady:      nil, // CLI: no folder progress events
 			OnOrchestratorDone: func(*folder.OrchestratorResult) { close(orchestratorDone) },
 			BuildItem: func(file localfs.FileEntry, remoteFolderID, rootPath string) cliPipelinedUploadItem {
@@ -463,8 +468,9 @@ func uploadDirectoryPipelined(
 
 // cliUploadWorkItem implements transfer.WorkItem for uploadFiles RunBatch.
 type cliUploadWorkItem struct {
-	fpath string
-	size  int64
+	fpath  string
+	size   int64
+	folder bool // one the scan could not read, see folder.BuildDirectoryTree
 }
 
 func (u cliUploadWorkItem) FileSize() int64 { return u.size }
@@ -538,7 +544,7 @@ func uploadFiles(
 		switch {
 		case promptErr != nil:
 			logger.Error().Err(promptErr).Msg("Error prompting user")
-			recordError(fpath, promptErr)
+			recordError(fpath, fmt.Errorf("%w; %v", err, promptErr))
 		case action == ErrorAbort:
 			abortByUser()
 		default:
@@ -574,11 +580,10 @@ func uploadFiles(
 
 	items := make([]cliUploadWorkItem, len(files))
 	for i, f := range files {
-		var sz int64
+		items[i].fpath = f
 		if info, statErr := os.Stat(f); statErr == nil {
-			sz = info.Size()
+			items[i].size, items[i].folder = info.Size(), info.IsDir()
 		}
-		items[i] = cliUploadWorkItem{fpath: f, size: sz}
 	}
 
 	batchCfg := transfer.BatchConfig{
@@ -601,6 +606,13 @@ func uploadFiles(
 			result.FilesSkipped++
 			resultMutex.Unlock()
 			logger.Info().Str("file", fpath).Msg("Skipping file (parent folder was skipped)")
+			return nil
+		}
+
+		if item.folder {
+			_, readErr := os.ReadDir(fpath)
+			readErr = cmp.Or(readErr, errors.New("the scan failed to read it"))
+			fail(ctx, fpath, localfs.UnreadableFolder(readErr), "Failed to read folder")
 			return nil
 		}
 

@@ -80,7 +80,9 @@ func (fc *FolderCache) Invalidate(folderID string) {
 }
 
 // BuildDirectoryTree walks a local directory and returns its directories and
-// files, and the links it left out, each with its SkipReason.
+// files, and the links it left out, each with its SkipReason. A folder in it
+// that cannot be read is listed with the files, for the upload to fail as it
+// fails a file that cannot be read; rootPath itself is an error.
 func BuildDirectoryTree(rootPath string, includeHidden bool) ([]string, []string, []localfs.FileEntry, error) {
 	// Use shared localfs.WalkCollect() for core directory walking
 	result, err := localfs.WalkCollect(rootPath, localfs.WalkOptions{IncludeHidden: includeHidden})
@@ -96,6 +98,9 @@ func BuildDirectoryTree(rootPath string, includeHidden bool) ([]string, []string
 
 	files := make([]string, len(result.Files))
 	for i, entry := range result.Files {
+		if entry.Err != nil && entry.Path == rootPath {
+			return nil, nil, nil, entry.Err
+		}
 		files[i] = entry.Path
 	}
 

@@ -49,6 +49,9 @@ func linkTree(t *testing.T) string {
 	return root
 }
 
+// cannotRead marks a folder in a linkWalk that the walk could not read.
+const cannotRead = " (cannot read)"
+
 // linkWalk is one walk's output as sorted root-relative paths, plus each
 // skipped entry's reason keyed by its root-relative path.
 type linkWalk struct {
@@ -62,6 +65,9 @@ func (w *linkWalk) add(root string, list *[]string, e FileEntry) {
 	if list == nil {
 		w.skipped[filepath.ToSlash(rel)] = e.SkipReason
 		return
+	}
+	if e.Err != nil {
+		rel += cannotRead
 	}
 	*list = append(*list, filepath.ToSlash(rel))
 }

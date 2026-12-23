@@ -1,0 +1,105 @@
+package wailsapp
+
+import (
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rescale/rescale-int/internal/api"
+	"github.com/rescale/rescale-int/internal/config"
+	"github.com/rescale/rescale-int/internal/events"
+	"github.com/rescale/rescale-int/internal/reporting"
+	"github.com/rescale/rescale-int/internal/transfer"
+)
+
+// A folder upload shows a folder it cannot read as a failed row with the
+// reason, beside the rows of the files it can, and in the Activity log. It is
+// no reason for an error report, and a retry, which cannot upload a folder,
+// leaves the row as it is. With nothing else to upload, the upload does not
+// pass for one of an empty folder.
+func TestFolderUploadShowsAFolderItCannotRead(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a mode does not keep a folder from being read on Windows")
+	}
+	server := httptest.NewServer(&folderAPI{children: map[string][]string{}})
+	defer server.Close()
+	client := api.NewClientForTest(&config.Config{APIBaseURL: server.URL, APIKey: "test"})
+	defer func(f func(*App) *api.Client) { folderUploadAPI = f }(folderUploadAPI)
+	folderUploadAPI = func(*App) *api.Client { return client }
+
+	for _, tc := range []struct {
+		name, finish string
+		files        int
+	}{
+		{"mixed", "Folder upload finished: mixed — 1 files queued, 1 folder(s) could not be read", 1},
+		{"alone", "Folder upload finished: alone — 0 files queued, 1 folder(s) could not be read", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := filepath.Join(t.TempDir(), tc.name)
+			locked := filepath.Join(root, "locked")
+			if err := os.MkdirAll(locked, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if tc.files > 0 {
+				if err := os.WriteFile(filepath.Join(root, "z.txt"), []byte("x"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Chmod(locked, 0); err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = os.Chmod(locked, 0o755) }()
+			if _, err := os.ReadDir(locked); err == nil {
+				t.Skip("this user reads every folder")
+			}
+			a, eng := appWithEngine(t)
+			eng.TransferService().SetAPIClient(client)
+			scans, logs := eng.Events().Subscribe(events.EventEnumerationCompleted), eng.Events().Subscribe(events.EventLog)
+
+			if result := a.StartFolderUpload(root, "lib", nil); result.Error != "" {
+				t.Fatalf("StartFolderUpload: %s", result.Error)
+			}
+			select {
+			case <-scans: // the last thing the scan does
+			case <-time.After(10 * time.Second):
+				t.Fatal("the folder upload never finished its scan")
+			}
+			tasks := waitForTasks(eng, func(tasks []transfer.TransferTask) bool {
+				batches := a.GetTransferBatches()
+				return len(tasks) == tc.files+1 && len(batches) == 1 && batches[0].Queued+batches[0].Active == 0
+			})
+			var row *transfer.TransferTask
+			for i := range tasks {
+				if tasks[i].Name == "locked" {
+					row = &tasks[i]
+				}
+			}
+			if len(tasks) != tc.files+1 || row == nil || row.State != transfer.TaskFailed {
+				t.Fatalf("rows %s, want a failed one for the folder and %d for files", describe(tasks), tc.files)
+			}
+			for _, want := range []string{"cannot read this folder", locked, "permission denied"} {
+				if !strings.Contains(row.Error.Error(), want) {
+					t.Errorf("the folder's row says %q, want it to say %q", row.Error, want)
+				}
+			}
+			if reporting.IsReportable(row.Error, reporting.CategoryTransfer) {
+				t.Errorf("%q is reportable", row.Error)
+			}
+			if _, err := a.RetryTransfer(row.ID); err == nil {
+				t.Error("a retry of the folder's row was taken")
+			}
+
+			var logged strings.Builder
+			for len(logs) > 0 {
+				logged.WriteString((<-logs).(*events.LogEvent).Message + "\n")
+			}
+			if said := logged.String(); !strings.Contains(said, tc.finish) || !strings.Contains(said, "Folder "+locked+": cannot read this folder") {
+				t.Errorf("the log says\n%s\nwant the folder with the reason, and %q", said, tc.finish)
+			}
+		})
+	}
+}

@@ -22,6 +22,7 @@ import (
 	"github.com/rescale/rescale-int/internal/pathutil"
 	"github.com/rescale/rescale-int/internal/reporting"
 	"github.com/rescale/rescale-int/internal/services"
+	"github.com/rescale/rescale-int/internal/transfer"
 	"github.com/rescale/rescale-int/internal/transfer/folder"
 	"github.com/rescale/rescale-int/internal/transfer/scan"
 	"github.com/rescale/rescale-int/internal/util/paths"
@@ -1292,6 +1293,7 @@ func (a *App) StartFolderUpload(localPath string, destFolderID string, uploadTag
 	// skipDrainWG.Wait() before OnOrchestratorDone guarantees this is the final
 	// count by the time the post-walk decision logic runs.
 	var skipCount atomic.Int64
+	unreadable := 0 // folders; counted and read on the orchestrator's goroutine
 
 	_, _ = folder.RunOrchestrator(uploadCtx,
 		folder.OrchestratorConfig{
@@ -1321,6 +1323,15 @@ func (a *App) StartFolderUpload(localPath string, destFolderID string, uploadTag
 				default:
 					WriteToLogFile("WARN", "folder-upload", msg)
 				}
+			},
+			OnUnreadableFolder: func(dir localfs.FileEntry) {
+				unreadable++
+				a.logError("folder-upload", fmt.Sprintf("Folder %s: %v", dir.Path, dir.Err))
+				// A failed row, as a file that cannot be read gets. It has no
+				// source, since a retry can upload a file but not a folder.
+				queue := ts.GetQueue()
+				task := queue.TrackTransferWithBatch(dir.Name, 0, transfer.TaskTypeUpload, "", "", services.SourceLabelFileBrowser, enumID, displayName)
+				queue.Fail(task.ID, dir.Err)
 			},
 			OnFileDiscovered: func(snap folder.ProgressSnapshot) {
 				// Update discovered totals on every file so the polling path always has an accurate count.
@@ -1386,6 +1397,13 @@ func (a *App) StartFolderUpload(localPath string, destFolderID string, uploadTag
 				// giving customer support an authoritative file-log record of every folder
 				// upload outcome (including skip-only and empty-folder cases).
 				skips := int(skipCount.Load())
+				outcome := fmt.Sprintf("%d files queued", r.DiscoveredFiles)
+				if skips > 0 {
+					outcome += fmt.Sprintf(", %d items skipped", skips)
+				}
+				if unreadable > 0 {
+					outcome += fmt.Sprintf(", %d folder(s) could not be read", unreadable)
+				}
 				switch {
 				case r.Cancelled || uploadCtx.Err() != nil:
 					// Cancelled mid-scan. The counters are partial, so neither the
@@ -1395,21 +1413,14 @@ func (a *App) StartFolderUpload(localPath string, destFolderID string, uploadTag
 					a.logInfo("folder-upload", fmt.Sprintf(
 						"Folder upload cancelled: %s — %d files queued before cancel, %d items skipped",
 						displayName, r.DiscoveredFiles, skips))
-				case r.DiscoveredFiles > 0 && skips > 0:
-					a.logInfo("folder-upload", fmt.Sprintf(
-						"Folder upload finished: %s — %d files queued, %d items skipped",
-						displayName, r.DiscoveredFiles, skips))
-				case r.DiscoveredFiles > 0:
-					a.logInfo("folder-upload", fmt.Sprintf(
-						"Folder upload finished: %s — %d files queued",
-						displayName, r.DiscoveredFiles))
-				case skips > 0:
-					a.logInfo("folder-upload", fmt.Sprintf(
-						"Folder upload finished: %s — 0 files queued, %d items skipped",
-						displayName, skips))
-					// Anchor the batch with a placeholder task so the Transfers row
-					// survives CleanupBatch and the user can see the transaction.
-					ts.RegisterSkipPlaceholderTask(enumID, displayName)
+				case r.DiscoveredFiles > 0 || skips > 0 || unreadable > 0:
+					a.logInfo("folder-upload", fmt.Sprintf("Folder upload finished: %s — %s", displayName, outcome))
+					// Anchor a batch of skips alone with a placeholder task so the
+					// Transfers row survives CleanupBatch and the user can see the
+					// transaction. A folder that could not be read has a row already.
+					if r.DiscoveredFiles == 0 && unreadable == 0 {
+						ts.RegisterSkipPlaceholderTask(enumID, displayName)
+					}
 				default:
 					a.logInfo("folder-upload", fmt.Sprintf(
 						"Folder upload finished: %s — empty folder, no files to upload",

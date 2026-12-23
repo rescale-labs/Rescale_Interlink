@@ -3,6 +3,8 @@ package localfs
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -155,6 +157,10 @@ type FileEntry struct {
 
 	// SkipReason says why a walk that follows links left this entry out.
 	SkipReason string
+
+	// Err says why a walk could not read this folder. What is in it is
+	// missing from the walk, so the upload has to fail it.
+	Err error
 }
 
 // The reasons a walk that follows links gives for one it does not follow.
@@ -163,6 +169,11 @@ const (
 	skipCycle     = "it leads back into a folder that contains it"
 	skipNoDirLink = "links to folders are not followed on Windows"
 )
+
+// UnreadableFolder is the error of a folder whose reading failed with err.
+func UnreadableFolder(err error) error {
+	return fmt.Errorf("cannot read this folder, so files in it are not uploaded: %w (make it readable, then upload again)", err)
+}
 
 // SkipUploadSidecar is the reason a walk, or a file pattern, gives for leaving
 // out an upload's resume record or lock file (state.IsUploadSidecar). Rerunning
@@ -355,6 +366,9 @@ func resolveSymlinksParallel(ctx context.Context, entries []entryInfo, symlinkIn
 // All channels are closed when the walk completes. Errors are sent to errChan
 // (buffered at 1). Context cancellation stops the walk and closes all channels.
 //
+// A folder that cannot be read arrives on fileChan too, with Err set: like a
+// file that cannot be read, it is the upload's to fail.
+//
 // skippedChan receives entries that the walker chose not to descend into and
 // not to emit as a file or directory: links it does not follow (see
 // followLink) and Windows reparse-point junctions. Each entry has
@@ -388,7 +402,8 @@ func WalkStream(ctx context.Context, root string, opts WalkOptions) (
 }
 
 // sendTo is WalkStream's sink: a directory or a file waits for room on its
-// channel, and an entry left out goes through emitSkipped.
+// channel, as does an unreadable folder on the files', and an entry left out
+// goes through emitSkipped.
 func sendTo(ctx context.Context, dirs, files, skipped chan<- FileEntry) func(FileEntry) error {
 	return func(e FileEntry) error {
 		ch := files
@@ -396,7 +411,7 @@ func sendTo(ctx context.Context, dirs, files, skipped chan<- FileEntry) func(Fil
 		case e.SkipReason != "":
 			emitSkipped(ctx, skipped, e)
 			return nil
-		case e.IsDir:
+		case e.IsDir && e.Err == nil:
 			ch = dirs
 		}
 		select {
@@ -411,14 +426,15 @@ func sendTo(ctx context.Context, dirs, files, skipped chan<- FileEntry) func(Fil
 // walker is the one walk behind WalkStream and WalkCollect. It follows links
 // to files and directories wherever they point, except a link to a directory
 // the walk is inside, or to one containing it, which would walk it again; it
-// reports every entry it leaves out, with a SkipReason. Cycle detection uses
-// device+inode ancestry tracking on Unix. On Windows, links to directories are
-// NOT followed (getDirIdentity returns false). Unless opts.IncludeHidden is
-// set, hidden entries are left out and a hidden directory is not walked into.
+// reports every entry it leaves out, with a SkipReason, and every folder it
+// cannot read, with an Err. Cycle detection uses device+inode ancestry tracking
+// on Unix. On Windows, links to directories are NOT followed (getDirIdentity
+// returns false). Unless opts.IncludeHidden is set, hidden entries are left out
+// and a hidden directory is not walked into.
 type walker struct {
 	ctx  context.Context
 	opts WalkOptions
-	emit func(FileEntry) error // a directory, a file, or an entry left out
+	emit func(FileEntry) error // a directory, a file, an unreadable folder, or an entry left out
 }
 
 // walkRoot walks root, whose chain starts with its real path and every
@@ -439,17 +455,21 @@ func (w walker) walkRoot(root string) error {
 // inode numbers.
 func (w walker) walk(dir, shown string, ancestry *ancestryMap, linked bool) error {
 	return filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || path == dir {
-			return nil // Skip inaccessible entries, and dir itself
+		if err == nil && path == dir {
+			return nil // dir itself is the caller's
 		}
 		if err := w.ctx.Err(); err != nil {
 			return err
 		}
-		rel, err := filepath.Rel(dir, path)
-		if err != nil {
+		rel, relErr := filepath.Rel(dir, path)
+		if relErr != nil {
 			return nil
 		}
-		shownPath, name := filepath.Join(shown, rel), d.Name()
+		shownPath := filepath.Join(shown, rel)
+		if err != nil {
+			return w.unreadable(shownPath, err)
+		}
+		name := d.Name()
 
 		if !w.opts.IncludeHidden && IsHiddenName(name) {
 			if d.IsDir() {
@@ -463,8 +483,17 @@ func (w walker) walk(dir, shown string, ancestry *ancestryMap, linked bool) erro
 
 		// Check if symlink using Lstat (doesn't follow symlinks)
 		info, err := os.Lstat(path)
-		if err != nil {
-			return nil // Skip entries we can't stat
+		switch {
+		case err == nil:
+		case d.IsDir():
+			if err := w.unreadable(shownPath, err); err != nil {
+				return err
+			}
+			return filepath.SkipDir
+		case errors.Is(err, fs.ErrNotExist):
+			return nil // removed since its folder was read
+		default:
+			return w.emit(FileEntry{Path: shownPath, Name: name}) // the upload fails it, saying why
 		}
 		depth := strings.Count(rel, string(filepath.Separator)) + 1 // dir is depth 0
 
@@ -512,10 +541,19 @@ func (w walker) walk(dir, shown string, ancestry *ancestryMap, linked bool) erro
 	})
 }
 
+// unreadable reports a folder that reading failed for, unless it was removed
+// since its parent was read.
+func (w walker) unreadable(path string, err error) error {
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return w.emit(FileEntry{Path: path, Name: filepath.Base(path), IsDir: true, Err: UnreadableFolder(err)})
+}
+
 // WalkCollectResult contains the categorized results of WalkCollect.
 type WalkCollectResult struct {
 	Directories []FileEntry // All directories found
-	Files       []FileEntry // All regular files found
+	Files       []FileEntry // All regular files found, and the unreadable folders, each with its Err
 	Symlinks    []FileEntry // The entries the walk left out, each with its SkipReason
 }
 
@@ -538,7 +576,7 @@ func appendTo(result *WalkCollectResult) func(FileEntry) error {
 		switch {
 		case e.SkipReason != "":
 			result.Symlinks = append(result.Symlinks, e)
-		case e.IsDir:
+		case e.IsDir && e.Err == nil:
 			result.Directories = append(result.Directories, e)
 		default:
 			result.Files = append(result.Files, e)
