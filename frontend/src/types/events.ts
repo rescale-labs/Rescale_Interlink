@@ -70,7 +70,7 @@ export interface ReportableErrorEventDTO {
   operation: string;    // "folder_upload", "file_download", etc.
   backend: string;      // "s3", "azure", ""
   errorMessage: string; // Redacted
-  errorClass: string;   // "network", "auth", "disk_space", "client_error", "server_error", "internal", "timeout"
+  errorClass: string;   // "network", "auth", "disk_space", "client_error", "server_error", "internal", "timeout", "local_fs"
   timeline: SanitizedTimelineEntry[];
 }
 

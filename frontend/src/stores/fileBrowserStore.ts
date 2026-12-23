@@ -4,7 +4,7 @@ import { EventsOn } from '../../wailsjs/runtime/runtime'
 import { wailsapp } from '../../wailsjs/go/models'
 import { EVENT_NAMES } from '../types/events'
 
-// Browse mode for remote browser (matching Go BrowseMode)
+// Browse mode for remote browser
 export type BrowseMode = 'library' | 'jobs' | 'legacy' | 'trash'
 
 const PAGE_CACHE_TTL = 5 * 60 * 1000  // 5 minutes

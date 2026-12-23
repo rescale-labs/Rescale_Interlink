@@ -100,8 +100,8 @@ export function SingleJobTab() {
     loadMemory()
   }, [loadMemory])
 
-  // Bridge: the store's state is set to 'executing' by submitJob() but never transitions
-  // to 'completed' on normal run completion — only on cancel. This syncs the gap.
+  // Bridge: submitJob() sets the store's state to 'executing', and nothing in
+  // the store moves it on when the run ends. This does.
   useEffect(() => {
     if (activeRun && activeRun.runType === 'single' &&
         isTerminalRunState(activeRun.status) &&
@@ -316,7 +316,7 @@ export function SingleJobTab() {
         setState('failed')
         setError('Job cancelled by user')
       }
-      // If run already completed/failed, the useEffect sync (Fix 5a) handles the state transition
+      // If run already completed/failed, the effect above handles the state transition
     } catch (err) {
       console.error('Failed to cancel job:', err)
     }

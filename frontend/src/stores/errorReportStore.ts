@@ -29,7 +29,7 @@ interface ErrorReportStore {
   pendingError: ReportableErrorEventDTO | null
   isModalOpen: boolean
   isSaving: boolean
-  lastResult: string | null // "Copied!" or "Saved to <path>"
+  lastResult: string | null // What the last copy or save did, as shown to the user
 
   // Actions
   showError: (error: ReportableErrorEventDTO) => void

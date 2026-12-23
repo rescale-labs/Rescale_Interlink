@@ -3,7 +3,7 @@
 
 import type { wailsapp } from '../../wailsjs/go/models'
 
-// Workflow state enum (matches Go JobsWorkflow)
+// Steps of the PUR tab's workflow
 export type WorkflowState =
   | 'initial'
   | 'pathChosen'

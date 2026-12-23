@@ -254,7 +254,7 @@ export const useRunStore = create<RunStore>((set, get) => ({
       }
     }
 
-    // Wait up to 5s for the interlink:complete event to reconcile
+    // Give the interlink:complete event 5s to reconcile
     await sleep(5000)
 
     // If still in cancelled state (complete event didn't override), force-finalize
@@ -369,7 +369,7 @@ export const useRunStore = create<RunStore>((set, get) => ({
         unconfirmed: unconfirmedCount,
       } = terminalCounts(data, activeRun.jobRows)
 
-      // Determine final status — respect if already set to 'cancelled' (C1)
+      // Determine final status — respect if already set to 'cancelled'
       let finalStatus: CompletedRun['finalStatus']
       if (activeRun.status === 'cancelled') {
         finalStatus = 'cancelled'

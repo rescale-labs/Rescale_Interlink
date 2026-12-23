@@ -3,9 +3,8 @@
 // internal/ipc/errors_ts_parity_test.go — if you change one side, change
 // the other, or the Go test fails in CI.
 //
-// Compare on codes, not on wording. The canonical English text is in Go;
-// the GUI renders whatever the DTO carries and pairs it with the hint
-// returned by HintFor on the Go side.
+// Compare on codes, not on wording. The canonical English text is in Go, hints
+// included; the GUI renders whatever the DTO carries.
 
 export const CodeNoAPIKey = "no_api_key";
 export const CodeDownloadFolderInaccessible = "download_folder_inaccessible";

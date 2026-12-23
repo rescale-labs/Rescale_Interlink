@@ -84,7 +84,6 @@ export function ActivityTab() {
     clearLogs,
     getFilteredLogs,
     exportLogs,
-    // setupEventListeners moved to App.tsx for global event listening
   } = useLogStore();
 
   // Tab.Panel keeps this component mounted for the rest of the session

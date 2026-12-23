@@ -9,7 +9,7 @@ import { formatSize as formatSizeWith } from '../../utils/formatSize'
 export type SortField = 'name' | 'size' | 'modTime' | 'created'
 export type SortDirection = 'asc' | 'desc'
 
-// Pagination constants (matching Fyne GUI behavior)
+// Page sizes. A local listing is already in memory, so its pages are larger.
 const LOCAL_DEFAULT_PAGE_SIZE = 200
 const LOCAL_MAX_PAGE_SIZE = 1000
 const REMOTE_DEFAULT_PAGE_SIZE = 25
@@ -275,7 +275,7 @@ export function FileList({
       // Range selection — use lastSelectedId from ref, not first in Set (which has no stable order)
       const lastSelected = currentLastSelectedId
         ? paginatedItems.find(i => i.id === currentLastSelectedId)
-        : paginatedItems.find(i => currentSelectedIds.has(i.id)) // Fallback for backward compatibility
+        : paginatedItems.find(i => currentSelectedIds.has(i.id)) // No anchor: the first selected row on the page
       if (lastSelected) {
         const lastIdx = paginatedItems.findIndex(i => i.id === lastSelected.id)
         const start = Math.min(lastIdx, index)

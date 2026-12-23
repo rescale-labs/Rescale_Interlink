@@ -402,11 +402,10 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
   },
 
   // One tick at a time: the tick body is awaited in full and the next tick is
-  // armed only once it settles. This used to be a setInterval firing 4 + one
-  // per expanded batch unawaited calls every 500ms with no reentrancy guard, so
-  // whenever a call ran longer than the interval the ticks overlapped and the
-  // pending IPC calls piled up faster than they drained — which is why a newly
-  // queued transfer could take ~10s to appear while a large batch was running.
+  // armed only once it settles. On a fixed interval, a call that outlasts the
+  // interval makes the ticks overlap, and the pending IPC calls pile up faster
+  // than they drain: a newly queued transfer can then take ~10s to appear while
+  // a large batch is running.
   startPolling: (intervalMs = 500) => {
     if (get().isPolling) return
 
@@ -713,9 +712,8 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
         queued: event.queued,
         completed: event.completed,
         failed: event.failed,
-        // Cancelled counts used to be hardcoded 0 here, so a batch cancelled
-        // while the Transfers tab was in the background stayed frozen at 0
-        // cancelled until the next poll.
+        // Taken from the event, not left to the next poll: a batch cancelled
+        // while the Transfers tab is in the background is not polled.
         cancelled: event.cancelled,
         cancelRequested: event.cancelRequested,
         progress: event.progress,

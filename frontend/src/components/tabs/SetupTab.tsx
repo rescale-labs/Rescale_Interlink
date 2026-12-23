@@ -860,7 +860,7 @@ export function SetupTab() {
           {advancedExpanded && (
           <div className="p-4 space-y-6">
 
-        {/* Advanced Settings Section */}
+        {/* Logging Settings Section */}
         <div className="card">
           <h3 className="text-base font-semibold text-gray-900 mb-4">Logging Settings</h3>
           <div className="space-y-4">

@@ -157,7 +157,7 @@ export const useSingleJobStore = create<SingleJobStore>((set, get) => ({
           jobName: job.jobName,
         })]
 
-        // Register with runStore (imported dynamically to avoid circular deps)
+        // Register with runStore
         const { useRunStore } = await import('./runStore')
         const runStore = useRunStore.getState()
         runStore.registerRun(runId, 'single', 1, initialJobRows)
@@ -187,7 +187,6 @@ export const useSingleJobStore = create<SingleJobStore>((set, get) => ({
       remoteFileIds,
     }) as wailsapp.SingleJobInputDTO
 
-    // Dynamically import to avoid circular deps
     import('./runStore').then(({ useRunStore }) => {
       const runStore = useRunStore.getState()
       runStore.setQueuedJob({
