@@ -380,6 +380,25 @@ func TestJobsRejectsBothIDSpellings(t *testing.T) {
 	}
 }
 
+// A command given an empty job ID, as an unset shell variable makes it, asks for
+// the flags it has: --id only where that is another name for --job-id.
+func TestJobsAskOnlyForIDFlagsTheyHave(t *testing.T) {
+	for _, sub := range []string{"get", "stop", "tail", "listfiles", "download"} {
+		cmd := newJobsCmd()
+		target, _, err := cmd.Find([]string{sub})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := "--job-id is required"
+		if target.Flags().Lookup("id") != nil {
+			want = "--job-id (or --id) is required"
+		}
+		if err := runPURCommand(t, cmd, sub, "--job-id", ""); err == nil || err.Error() != want {
+			t.Errorf("jobs %s --job-id \"\": %v, want %q", sub, err, want)
+		}
+	}
+}
+
 // TestRejectBothIDSpellingsIgnoresCommandsWithoutAlias guards the helper against
 // being called on a command that has no --id flag at all.
 func TestRejectBothIDSpellingsIgnoresCommandsWithoutAlias(t *testing.T) {

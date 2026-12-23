@@ -587,7 +587,7 @@ Example:
 			logger := GetLogger()
 
 			if jobID == "" {
-				return fmt.Errorf("--job-id (or --id) is required")
+				return fmt.Errorf("--job-id is required")
 			}
 
 			// Confirmation prompt
@@ -652,7 +652,7 @@ Example:
 			logger := GetLogger()
 
 			if jobID == "" {
-				return fmt.Errorf("--job-id (or --id) is required")
+				return fmt.Errorf("--job-id is required")
 			}
 			// Before the client is built and the first poll goes out:
 			// time.NewTicker panics on a non-positive duration.
@@ -769,7 +769,7 @@ Example:
 			logger := GetLogger()
 
 			if jobID == "" {
-				return fmt.Errorf("--job-id (or --id) is required")
+				return fmt.Errorf("--job-id is required")
 			}
 
 			// Get API client (via the test seam, so a command test can reach RunE)
