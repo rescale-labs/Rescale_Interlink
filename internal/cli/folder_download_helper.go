@@ -31,7 +31,6 @@ type DownloadResult struct {
 	FilesFailed     int
 	FilesNotStarted int // not downloaded because the download stopped: never started, or cut off by an Abort or a failure
 	TotalBytes      int64
-	Errors          []DownloadError
 }
 
 // A folder download's questions at a terminal and its removal of a local file
@@ -72,13 +71,6 @@ func holdsEntries(dir string) bool {
 // before it checks that the download is still going. Only a test sets it.
 var replaceStep = func(context.Context) {}
 
-// DownloadError tracks failed downloads
-type DownloadError struct {
-	FilePath string
-	FileID   string
-	Error    error
-}
-
 // DownloadFolderRecursive recursively downloads a folder and all its contents.
 // folderName: optional name for the downloaded folder. If empty, uses folderID.
 func DownloadFolderRecursive(
@@ -97,9 +89,7 @@ func DownloadFolderRecursive(
 	logger *logging.Logger,
 	resourceMgr *resources.Manager,
 ) (*DownloadResult, error) {
-	result := &DownloadResult{
-		Errors: make([]DownloadError, 0),
-	}
+	result := &DownloadResult{}
 
 	// Use provided folder name, or fall back to folder ID
 	rootFolderName := folderName
@@ -182,7 +172,8 @@ func DownloadFolderRecursive(
 
 	// DRY-RUN MODE: Show what would happen without downloading
 	if dryRun {
-		return performDryRunAnalysis(rootOutputDir, allFolders, allFiles, overwriteAll, skipAll, mergeAll, refusal)
+		performDryRunAnalysis(rootOutputDir, allFolders, allFiles, overwriteAll, skipAll, mergeAll, refusal)
+		return result, nil
 	}
 
 	// Check if root output directory already exists
@@ -276,8 +267,6 @@ func DownloadFolderRecursive(
 
 	var downloadMutex sync.Mutex
 
-	errChan := make(chan DownloadError, len(allFiles))
-
 	// Create cancelable context for stopping on error when !continueOnError.
 	// It is cancelled under downloadMutex, which replace holds.
 	downloadCtx, cancel := context.WithCancel(ctx)
@@ -300,7 +289,7 @@ func DownloadFolderRecursive(
 	for i, fileTask := range allFiles {
 		if fileTask.Err != nil {
 			fmt.Fprintf(downloadUI.Writer(), "✗ %v\n", fileTask.Err)
-			errChan <- DownloadError{FilePath: filepath.Join(rootOutputDir, fileTask.RelativePath), FileID: fileTask.FileID, Error: fileTask.Err}
+			result.FilesFailed++
 			continue
 		}
 		items = append(items, folderDownloadWorkItem{idx: i, task: fileTask})
@@ -314,10 +303,13 @@ func DownloadFolderRecursive(
 	numWorkers := transfer.ComputedWorkers(items, cfg)
 	fmt.Printf("  Workers: %d (adaptive, based on file sizes)\n", numWorkers)
 
-	// fail counts a file that was not downloaded. Without --continue-on-error
-	// the first one stops the rest of the download, and an Abort always does.
-	fail := func(localPath, fileID string, err error, abort bool) error {
-		errChan <- DownloadError{FilePath: localPath, FileID: fileID, Error: err}
+	// fail counts a file that was not downloaded, a conflict it could not settle
+	// included; the caller says why. Without --continue-on-error the first one
+	// stops the rest of the download, and an Abort always does.
+	fail := func(abort bool) error {
+		downloadMutex.Lock()
+		result.FilesFailed++
+		downloadMutex.Unlock()
 		if abort || !continueOnError {
 			cancelDownload()
 		}
@@ -339,7 +331,7 @@ func DownloadFolderRecursive(
 	// the user's cancel) cut off: it did not fail, it was not downloaded.
 	cutOff := func(err error) bool { return isCancellation(err) && downloadCtx.Err() != nil && ctx.Err() == nil }
 
-	batchResult := transfer.RunBatch(downloadCtx, items, cfg, func(ctx context.Context, item folderDownloadWorkItem) error {
+	transfer.RunBatch(downloadCtx, items, cfg, func(ctx context.Context, item folderDownloadWorkItem) error {
 		task := item.task
 
 		if ctx.Err() != nil {
@@ -356,13 +348,13 @@ func DownloadFolderRecursive(
 		}
 		if err != nil {
 			fmt.Fprintf(downloadUI.Writer(), "✗ %v\n", err)
-			return fail(localPath, task.FileID, err, false)
+			return fail(false)
 		}
 
 		if info != nil {
 			// A conflict it cannot settle has no bar to say why it failed.
 			conflictFailed := func(err error, abort bool) error {
-				fail(localPath, task.FileID, err, abort) // stop before a write that can block
+				fail(abort) // stop before a write that can block
 				fmt.Fprintf(downloadUI.Writer(), "✗ %s: %v\n", task.Name, err)
 				return nil
 			}
@@ -457,7 +449,7 @@ func DownloadFolderRecursive(
 			if stopped {
 				return nil // counted with the files the stop left not downloaded
 			}
-			return fail(localPath, task.FileID, err, false)
+			return fail(false)
 		}
 
 		logger.Info().
@@ -473,15 +465,8 @@ func DownloadFolderRecursive(
 		downloadMutex.Unlock()
 		return nil
 	})
-	_ = batchResult // errors collected via errChan for DownloadError tracking
 
-	close(errChan)
-	for downloadErr := range errChan {
-		result.Errors = append(result.Errors, downloadErr)
-	}
-	// Each error is a file that failed, a conflict it could not settle included,
-	// and RunBatch starts no file once the download is cancelled.
-	result.FilesFailed = len(result.Errors)
+	// RunBatch starts no file once the download is cancelled.
 	result.FilesNotStarted = len(allFiles) - result.FilesDownloaded - result.FilesSkipped - result.FilesFailed
 
 	return result, nil
@@ -551,17 +536,13 @@ func performDryRunAnalysis(
 	skipAll bool,
 	mergeAll bool,
 	refusal error,
-) (*DownloadResult, error) {
-	result := &DownloadResult{
-		Errors: make([]DownloadError, 0),
-	}
-
+) {
 	fmt.Println("🔍 DRY-RUN MODE - Analyzing what would happen...")
 	fmt.Println()
 
 	// Track statistics
-	var foldersToCreate, foldersExisting, foldersSkipped int
-	var filesToDownload, filesExisting, filesSkipped, filesToOverwrite int
+	var foldersToCreate, foldersExisting int
+	var filesToDownload, filesSkipped, filesToOverwrite, filesFailing int
 	var totalBytes int64
 
 	// Check root folder
@@ -574,7 +555,7 @@ func performDryRunAnalysis(
 			fmt.Println(strings.Repeat("=", 60))
 			fmt.Println("  Root folder would be skipped - entire download cancelled")
 			fmt.Println(strings.Repeat("=", 60))
-			return result, nil
+			return
 		} else if mergeAll {
 			fmt.Printf("⊕ Would MERGE into root folder: %s\n", rootOutputDir)
 		} else if overwriteAll {
@@ -590,11 +571,6 @@ func performDryRunAnalysis(
 		localPath := filepath.Join(rootOutputDir, folder.RelativePath)
 		if info, err := os.Stat(localPath); err == nil && info.IsDir() {
 			foldersExisting++
-			if skipAll {
-				foldersSkipped++
-				// Don't print every skipped folder, just count them
-			}
-			// Merge/overwrite modes will use existing folder
 		} else {
 			foldersToCreate++
 		}
@@ -604,12 +580,11 @@ func performDryRunAnalysis(
 	for _, file := range allFiles {
 		if file.Err != nil {
 			fmt.Printf("✗ Would fail: %v\n", file.Err)
-			result.Errors = append(result.Errors, DownloadError{FilePath: filepath.Join(rootOutputDir, file.RelativePath), FileID: file.FileID, Error: file.Err})
+			filesFailing++
 			continue
 		}
 		localPath := filepath.Join(rootOutputDir, file.RelativePath)
 		if _, err := os.Stat(localPath); err == nil {
-			filesExisting++
 			if skipAll || mergeAll {
 				filesSkipped++
 			} else if overwriteAll {
@@ -649,8 +624,8 @@ func performDryRunAnalysis(
 	if filesToOverwrite > 0 {
 		fmt.Printf("  Would overwrite:  %d (already exist)\n", filesToOverwrite)
 	}
-	if len(result.Errors) > 0 {
-		fmt.Printf("  Would fail:       %d (the download would exit 1; a dry run exits 0)\n", len(result.Errors))
+	if filesFailing > 0 {
+		fmt.Printf("  Would fail:       %d (the download would exit 1; a dry run exits 0)\n", filesFailing)
 	}
 
 	// Size
@@ -675,13 +650,4 @@ func performDryRunAnalysis(
 	fmt.Println(strings.Repeat("=", 60))
 	fmt.Println("\n✅ Dry-run complete. No files were downloaded.")
 	fmt.Println("   Remove --dry-run to perform the actual download.")
-
-	// Populate result for consistency
-	result.FoldersCreated = foldersToCreate
-	result.FilesDownloaded = 0 // Dry-run doesn't download
-	result.FilesSkipped = filesSkipped
-	result.FilesFailed = len(result.Errors) // predicted, with their reasons in Errors
-	result.TotalBytes = 0
-
-	return result, nil
 }
