@@ -73,6 +73,8 @@ const IN_JOB_OUTPUT: Partial<RemoteBrowserState> = {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.mocked(App.CheckLocalFolderExists).mockResolvedValue(
+    wailsapp.LocalFolderExistsCheckDTO.createFrom({ exists: false }))
 })
 
 afterEach(() => {
@@ -252,23 +254,30 @@ describe('FileBrowserTab folder upload', () => {
 })
 
 describe('FileBrowserTab folder download', () => {
-  const folderItem = (name: string) => ({ ...fileItem(name, name), isFolder: true })
+  const folderItem = (name: string, id = name) => ({ ...fileItem(id, name), isFolder: true })
   const refusal = 'Failed to create root folder: a file named runs is in the way in /home/user'
   const refused = wailsapp.FolderDownloadResultDTO.createFrom({ error: refusal })
 
-  // Selects the folders, confirms the download, and waits for its outcome.
-  async function downloadFolders(...names: string[]) {
+  // Selects the folders and confirms the download.
+  async function confirmFolders(items: wailsapp.FileItemDTO[]) {
     seedStore({
       currentFolderId: 'lib-folder-123',
       breadcrumb: [{ id: 'lib-folder-123', name: 'My Library' }],
-      items: names.map(folderItem),
-      selection: { selectedIds: new Set(names), lastSelectedId: null },
+      items,
+      selection: { selectedIds: new Set(items.map(item => item.id)), lastSelectedId: null },
     })
     render(<FileBrowserTab />)
     fireEvent.click(screen.getByRole('button', { name: /Download \d/ }))
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Download' })) })
+  }
+
+  async function downloadFolders(...names: string[]) {
+    await confirmFolders(names.map(name => folderItem(name)))
     await waitFor(() => expect(App.StartFolderDownload).toHaveBeenCalledTimes(names.length))
   }
+
+  // Which folder went to which local name, in the order they were started.
+  const started = () => vi.mocked(App.StartFolderDownload).mock.calls.map(([id, localName]) => `${id} > ${localName}`)
 
   it('shows a refusal on the tab its dialog is part of, and claims no start', async () => {
     vi.mocked(App.StartFolderDownload).mockResolvedValueOnce(refused)
@@ -286,6 +295,49 @@ describe('FileBrowserTab folder download', () => {
     await downloadFolders('runs', 'mesh')
 
     expect(await screen.findByText('Download started: 1 folder(s). Not downloaded: 1 folder(s).')).toBeInTheDocument()
+  })
+
+  // Two jobs may have one name. In one local folder, files of one would replace
+  // the other's, and Overwrite would delete the first download.
+  it.each([
+    ['the same name', 'cfd-run'],
+    ['a name that differs only in case', 'CFD-Run'],
+  ])('gives folders with %s a local folder each, and says so', async (_, second) => {
+    await confirmFolders([folderItem('cfd-run', 'AbCdEf'), folderItem(second, 'GhIjKl'), folderItem('mesh', 'MnOpQr')])
+
+    expect(await screen.findByText(
+      `Download started: 3 folder(s). Folder IDs were added to folders with the same name: cfd-run_AbCdEf, ${second}_GhIjKl.`,
+    )).toBeInTheDocument()
+    expect(started()).toEqual(['AbCdEf > cfd-run_AbCdEf', `GhIjKl > ${second}_GhIjKl`, 'MnOpQr > mesh'])
+  })
+
+  it('adds the ID again when the name it makes is another folder\'s', async () => {
+    await confirmFolders([folderItem('cfd-run', 'A'), folderItem('cfd-run', 'B'), folderItem('CFD-run_a', 'C')])
+
+    await waitFor(() => expect(started()).toEqual(['A > cfd-run_A_A', 'B > cfd-run_B', 'C > CFD-run_a']))
+  })
+
+  it.each([
+    ['Merge', ['AbCdEf > cfd-run_AbCdEf', 'GhIjKl > cfd-run_GhIjKl'], 'merge'],
+    ['Overwrite', ['AbCdEf > cfd-run_AbCdEf', 'GhIjKl > cfd-run_GhIjKl'], 'overwrite'],
+    ['Skip conflicting', ['GhIjKl > cfd-run_GhIjKl'], 'merge'],
+  ])('asks about the local folder that will be written, then does %s', async (choice, want, mode) => {
+    vi.mocked(App.CheckLocalFolderExists).mockImplementation(async name =>
+      wailsapp.LocalFolderExistsCheckDTO.createFrom({ exists: name === 'cfd-run_AbCdEf' }))
+    await confirmFolders([folderItem('cfd-run', 'AbCdEf'), folderItem('cfd-run', 'GhIjKl')])
+
+    expect(await screen.findByText('The folder "cfd-run_AbCdEf" already exists locally.')).toBeInTheDocument()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${choice}`) })) })
+
+    expect(started()).toEqual(want)
+    expect(vi.mocked(App.StartFolderDownload).mock.calls[0][3]).toBe(mode)
+  })
+
+  it('keeps the plain name of a folder downloaded alone', async () => {
+    await downloadFolders('cfd-run')
+
+    expect(await screen.findByText('Download started: 1 folder(s).')).toBeInTheDocument()
+    expect(started()).toEqual(['cfd-run > cfd-run'])
   })
 })
 

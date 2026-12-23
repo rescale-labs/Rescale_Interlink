@@ -111,6 +111,36 @@ function ErrorDialog({ isOpen, title, message, onClose }: ErrorDialogProps) {
   )
 }
 
+// A folder to download, and the name of the local folder it goes to.
+interface FolderDownload {
+  id: string
+  name: string
+  localName: string
+}
+
+// Folders of one selection with the same name, as the platform allows two jobs
+// to have, would download into one local folder. Each gets its ID added, and
+// again while that is another one's name. Case is ignored on every system, since
+// Windows and macOS do, so a selection gives the same folders everywhere.
+function withLocalNames(folders: wailsapp.FileItemDTO[]): FolderDownload[] {
+  const count = new Map<string, number>()
+  for (const { name } of folders) {
+    const key = name.toLowerCase()
+    count.set(key, (count.get(key) ?? 0) + 1)
+  }
+  const taken = new Set(count.keys())
+  return folders.map(({ id, name }) => {
+    let localName = name
+    if (count.get(name.toLowerCase())! > 1) {
+      do {
+        localName += `_${id}`
+      } while (taken.has(localName.toLowerCase()))
+      taken.add(localName.toLowerCase())
+    }
+    return { id, name, localName }
+  })
+}
+
 export function FileBrowserTab() {
   const {
     local,
@@ -160,8 +190,8 @@ export function FileBrowserTab() {
 
   const [errorDialog, setErrorDialog] = useState<{ title: string; message: string } | null>(null)
   const [folderConflict, setFolderConflict] = useState<{
-    conflictingFolders: string[]  // Names of folders that already exist locally
-    allFolders: wailsapp.FileItemDTO[]
+    conflictingFolders: string[]  // Local names of the folders that already exist
+    allFolders: FolderDownload[]
     files: wailsapp.FileItemDTO[]
     destLocalPath: string
   } | null>(null)
@@ -479,7 +509,7 @@ export function FileBrowserTab() {
     setIsDownloading(true)
 
     const files = downloadConfirm.items.filter(item => !item.isFolder)
-    const folders = downloadConfirm.items.filter(item => item.isFolder)
+    const folders = withLocalNames(downloadConfirm.items.filter(item => item.isFolder))
 
     const totalItems = files.length + folders.length
     setStatus(`Downloading ${totalItems} item(s)...`)
@@ -501,9 +531,9 @@ export function FileBrowserTab() {
       if (folders.length > 0) {
         const conflicting: string[] = []
         for (const folder of folders) {
-          const check = await App.CheckLocalFolderExists(folder.name, destLocalPath)
+          const check = await App.CheckLocalFolderExists(folder.localName, destLocalPath)
           if (check.exists) {
-            conflicting.push(folder.name)
+            conflicting.push(folder.localName)
           }
         }
 
@@ -532,7 +562,7 @@ export function FileBrowserTab() {
   // Execute folder downloads with the given conflict mode.
   // Extracted so both confirmDownload and conflict dialog handlers can call it.
   const startFolderDownloads = useCallback(async (
-    folders: wailsapp.FileItemDTO[],
+    folders: FolderDownload[],
     files: wailsapp.FileItemDTO[],
     destLocalPath: string,
     conflictMode: string,
@@ -547,14 +577,16 @@ export function FileBrowserTab() {
       // Download folders using recursive folder download. A refused folder does
       // not hold back the rest.
       const refused: string[] = []
-      for (const folder of folders) {
-        setStatus(`Scanning folder: ${folder.name}...`)
-        const result = await App.StartFolderDownload(folder.id, folder.name, destLocalPath, conflictMode)
+      const withID: string[] = []
+      for (const { id, name, localName } of folders) {
+        setStatus(`Scanning folder: ${localName}...`)
+        const result = await App.StartFolderDownload(id, localName, destLocalPath, conflictMode)
         if (result.error) {
-          console.error(`Folder download error for ${folder.name}:`, result.error)
-          refused.push(`${folder.name}: ${result.error}`)
+          console.error(`Folder download error for ${localName}:`, result.error)
+          refused.push(`${localName}: ${result.error}`)
         } else {
-          setStatus(`Downloading folder: ${folder.name}...`)
+          setStatus(`Downloading folder: ${localName}...`)
+          if (localName !== name) withID.push(localName)
         }
       }
       if (refused.length > 0) {
@@ -589,6 +621,7 @@ export function FileBrowserTab() {
       if (files.length > 0) startedParts.push(`${files.length} file(s)`)
       const statusParts = []
       if (startedParts.length > 0) statusParts.push(`Download started: ${startedParts.join(' and ')}.`)
+      if (withID.length > 0) statusParts.push(`Folder IDs were added to folders with the same name: ${withID.join(', ')}.`)
       if (refused.length > 0) statusParts.push(`Not downloaded: ${refused.length} folder(s).`)
       setStatus(statusParts.join(' '))
 
@@ -625,7 +658,7 @@ export function FileBrowserTab() {
     const { conflictingFolders, allFolders, files, destLocalPath } = folderConflict
     setFolderConflict(null)
     // Skip conflicting folders, download non-conflicting ones
-    const nonConflicting = allFolders.filter(f => !conflictingFolders.includes(f.name))
+    const nonConflicting = allFolders.filter(f => !conflictingFolders.includes(f.localName))
     if (nonConflicting.length > 0 || files.length > 0) {
       startFolderDownloads(nonConflicting, files, destLocalPath, 'merge')
     } else {
