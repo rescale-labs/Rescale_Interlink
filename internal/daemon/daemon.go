@@ -169,6 +169,11 @@ type Daemon struct {
 	// implementation. Per-daemon instance; no cross-process sharing.
 	ts *services.TransferService
 
+	// The bus ts publishes on, and a channel closed once logNotices has logged
+	// all that was on it; see finishNotices.
+	bus           *events.EventBus
+	noticesLogged chan struct{}
+
 	// Files this daemon has already checksummed against their remote file,
 	// keyed by local path. A poll happens every few minutes over output
 	// directories that run to many gigabytes, so hashing every adopted file on
@@ -315,23 +320,38 @@ func newDaemon(appCfg *config.Config, cfg *Config, apiClient *api.Client, state 
 	monitor.flatten = cfg.FlattenFolderStructure
 
 	// Daemon-scoped EventBus + TransferService. EventBus drives the shared
-	// transfer.Queue; IPC serializes from that queue on demand. No external
-	// subscribers — the bus exists so the shared transfer path works.
+	// transfer.Queue; IPC serializes from that queue on demand. What the
+	// transfer path has to tell the user, it publishes there too, and the
+	// daemon has only its log to tell it in.
 	eventBus := events.NewEventBus(0) // default buffer
+	notices, noticesLogged := eventBus.Subscribe(events.EventLog), make(chan struct{})
+	go func() {
+		defer close(noticesLogged)
+		logNotices(notices, logger)
+	}()
 	ts := services.NewTransferService(apiClient, eventBus, services.TransferServiceConfig{
 		MaxConcurrent: cfg.MaxConcurrent,
 	})
 
 	return &Daemon{
-		cfg:       cfg,
-		appCfg:    appCfg,
-		apiClient: apiClient,
-		state:     state,
-		monitor:   monitor,
-		logger:    logger,
-		stopChan:  make(chan struct{}),
-		ts:        ts,
+		cfg:           cfg,
+		appCfg:        appCfg,
+		apiClient:     apiClient,
+		state:         state,
+		monitor:       monitor,
+		logger:        logger,
+		stopChan:      make(chan struct{}),
+		ts:            ts,
+		bus:           eventBus,
+		noticesLogged: noticesLogged,
 	}
+}
+
+// finishNotices waits until the transfer notices published so far are in the
+// log. Later ones are dropped: the daemon is about to end.
+func (d *Daemon) finishNotices() {
+	d.bus.Close()
+	<-d.noticesLogged
 }
 
 // TransferService returns the daemon-scoped TransferService. Used by IPC
@@ -456,6 +476,7 @@ func (d *Daemon) Stop() {
 	d.ts.CancelAll()
 
 	d.wg.Wait()
+	d.finishNotices()
 
 	// Save final state
 	if err := d.state.Save(); err != nil {
@@ -1596,6 +1617,7 @@ func resolvePathWithSymlinks(path string) string {
 func (d *Daemon) RunOnce(ctx context.Context) error {
 	d.logger.Info().Msg("Running single poll cycle")
 	d.poll(ctx)
+	d.finishNotices()
 	if err := d.state.Save(); err != nil {
 		return fmt.Errorf("failed to save state: %w", err)
 	}
