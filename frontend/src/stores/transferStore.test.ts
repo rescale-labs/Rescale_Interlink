@@ -255,6 +255,27 @@ describe('transferStore fetch namespaces', () => {
     expect(useTransferStore.getState().batches.map(b => b.batchID)).toEqual(['local-batch', 'daemon-batch'])
   })
 
+  it('maps a daemon batch onto every field of a row, its start time in seconds', async () => {
+    vi.mocked(App.GetDaemonTransferSnapshot).mockResolvedValue(wailsapp.DaemonTransferSnapshotDTO.createFrom({
+      tasks: [],
+      batches: [{
+        batchId: 'daemon-batch', batchLabel: 'job-1', direction: 'download', sourceLabel: 'Daemon',
+        total: 5, queued: 1, active: 1, completed: 2, failed: 1, cancelled: 0,
+        totalBytes: 5120, progress: 0.4, speed: 100, totalKnown: true, startedAt: 1_790_000_000_500,
+      }],
+    }))
+
+    await useTransferStore.getState().fetchDaemonSnapshot()
+
+    expect(useTransferStore.getState().batches).toEqual([{
+      batchID: 'daemon-batch', batchLabel: 'job-1', direction: 'download', sourceLabel: 'Daemon',
+      total: 5, queued: 1, active: 1, completed: 2, failed: 1, cancelled: 0,
+      totalBytes: 5120, progress: 0.4, speed: 100, totalKnown: true, startedAtUnix: 1_790_000_000,
+      discoveredTotal: 5, discoveredBytes: 5120, filesPerSec: 0, etaSeconds: -1,
+      skipped: 0, cancelRequested: false,
+    }])
+  })
+
   it('a full poll tick leaves both namespaces populated', async () => {
     vi.mocked(App.GetUngroupedTransferTasks).mockResolvedValue([taskDTO({ id: 'local-task' })])
     vi.mocked(App.GetTransferBatches).mockResolvedValue([batchDTO({ batchID: 'local-batch' })])

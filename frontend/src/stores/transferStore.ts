@@ -297,7 +297,7 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
         return enhanceTask(base)
       })
 
-      const daemonBatches: TransferBatch[] = (snapshot.batches || []).map((b) => ({
+      const daemonBatches = (snapshot.batches || []).map((b): TransferBatch => ({
         batchID: b.batchId,
         batchLabel: b.batchLabel,
         direction: b.direction,
@@ -312,8 +312,17 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
         progress: b.progress,
         speed: b.speed,
         totalKnown: b.totalKnown,
-        startedAt: b.startedAt || 0,
-      } as unknown as TransferBatch))
+        startedAtUnix: Math.floor((b.startedAt || 0) / 1000), // sent in milliseconds
+        // The daemon sends none of the rest. What it has registered is what it
+        // is known to have found: 0 here would make a finished one-file job
+        // read "No files to download".
+        discoveredTotal: b.total,
+        discoveredBytes: b.totalBytes,
+        filesPerSec: 0,
+        etaSeconds: -1, // unknown
+        skipped: 0,
+        cancelRequested: false,
+      }))
 
       set(state => {
         // Remove any existing Daemon-labeled entries, then append fresh.
