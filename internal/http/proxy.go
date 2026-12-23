@@ -177,6 +177,21 @@ func BuildProxyURL(cfg *config.Config) *url.URL {
 	return proxyURL
 }
 
+// hostError is a failed request's error that names the proxy by the host name in
+// its Host setting.
+type hostError struct {
+	error
+	typed string
+}
+
+func (e hostError) Error() string { return strings.ReplaceAll(e.error.Error(), e.typed, "") }
+func (e hostError) Unwrap() error { return e.error }
+
+// namingHost returns err, of a request through cfg's proxy, as a hostError.
+func namingHost(cfg *config.Config, err error) error {
+	return hostError{err, cfg.ProxyHost[:strings.LastIndex(cfg.ProxyHost, "@")+1]}
+}
+
 // warmupProxy performs a warmup request to establish proxy connection.
 func warmupProxy(client *nethttp.Client, cfg *config.Config) error {
 	// Use a lightweight endpoint for warmup
@@ -195,7 +210,7 @@ func warmupProxy(client *nethttp.Client, cfg *config.Config) error {
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("warmup request failed: %w", err)
+		return fmt.Errorf("warmup request failed: %w", namingHost(cfg, err))
 	}
 	defer resp.Body.Close()
 
@@ -257,7 +272,7 @@ func WarmupProxyConnection(ctx context.Context, cfg *config.Config) error {
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("per-upload proxy warmup failed: %w", err)
+		return fmt.Errorf("per-upload proxy warmup failed: %w", namingHost(cfg, err))
 	}
 	defer resp.Body.Close()
 

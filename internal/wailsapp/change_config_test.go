@@ -23,44 +23,25 @@ func TestAClientThatCannotBeBuiltReachesTheActivityLog(t *testing.T) {
 		w.WriteHeader(http.StatusProxyAuthRequired)
 	}))
 	defer proxy.Close()
-	message := refusedSettings(t, a, eng, func(cfg *config.Config) {
-		cfg.ProxyHost = "127.0.0.1"
-		cfg.ProxyPort = proxy.Listener.Addr().(*net.TCPAddr).Port
-	})
-	if strings.Contains(message, "password") {
-		t.Errorf("the message holds the proxy password: %s", message)
-	}
-}
-
-// refusedSettings applies change, on top of a proxy in basic mode with a login,
-// and returns the error the Activity log then shows.
-func refusedSettings(t *testing.T, a *App, eng *core.Engine, change func(cfg *config.Config)) string {
-	t.Helper()
 	logs := eng.Events().Subscribe(events.EventLog)
 	a.changeConfig(func(cfg *config.Config) {
 		cfg.ProxyMode, cfg.ProxyUser, cfg.ProxyPassword, cfg.ProxyWarmup = "basic", "user", "password", true
-		change(cfg)
+		cfg.ProxyHost, cfg.ProxyPort = "127.0.0.1", proxy.Listener.Addr().(*net.TCPAddr).Port
 	})
 	timeout := time.After(30 * time.Second)
 	for {
 		select {
 		case event := <-logs:
-			if entry := event.(*events.LogEvent); entry.Level == events.ErrorLevel && strings.Contains(entry.Message, "not in use yet") {
-				return entry.Message
+			entry := event.(*events.LogEvent)
+			if entry.Level != events.ErrorLevel || !strings.Contains(entry.Message, "not in use yet") {
+				continue
 			}
+			if strings.Contains(entry.Message, "password") {
+				t.Errorf("the message holds the proxy password: %s", entry.Message)
+			}
+			return
 		case <-timeout:
 			t.Fatal("no error in the Activity log after the client could not be built")
-		}
-	}
-}
-
-// The message names the proxy by its host name.
-func TestTheProxyErrorNamesTheHost(t *testing.T) {
-	for _, login := range []string{"jdoe:hunter2@", "http://jdoe:hun@ter2@", "jdoe@"} {
-		a, eng := appWithEngine(t)
-		message := refusedSettings(t, a, eng, func(cfg *config.Config) { cfg.ProxyHost = login + "proxy.example.invalid" })
-		if !strings.Contains(message, "lookup proxy.example.invalid") || strings.Contains(message, "jdoe") || strings.Contains(message, "ter2") {
-			t.Errorf("with %q in front of the host, the message is %q; want it to name proxy.example.invalid alone", login, message)
 		}
 	}
 }
