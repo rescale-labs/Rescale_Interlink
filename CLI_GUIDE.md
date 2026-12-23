@@ -78,11 +78,12 @@ To build the Linux CLI from a checkout instead (the module requires Go 1.26.12 o
 newer):
 
 ```bash
-make build-linux-amd64          # writes bin/<version>/linux-amd64/rescale-int
+make build-linux-amd64
 ```
 
-`<version>` is the version string including its leading `v`, so for v4.9.9 the
-binary is at `bin/v4.9.9/linux-amd64/rescale-int`. `make package` writes
+This writes `bin/<version>/linux-amd64/rescale-int`. `<version>` is the version string
+including its leading `v`, so for v4.9.9 the binary is at
+`bin/v4.9.9/linux-amd64/rescale-int`. `make package` writes
 `dist/rescale-int-<version>-linux-amd64.tar.gz`, but it also packages macOS and
 Windows, so it fails unless those binaries have been built too; take the binary
 from the path above.
@@ -239,7 +240,7 @@ proxy_user,username
   wildcards, CIDRs) and is wired to the HTTP transport in `basic` and `ntlm`
   modes; it is also configurable from the GUI Setup tab. In `system` mode the
   bypass rules come from the environment's `NO_PROXY` instead, because that mode
-  hands proxy selection to Go's own `ProxyFromEnvironment`
+  chooses the proxy from the environment, as Go's own `ProxyFromEnvironment` does
 - `proxy_port` defaults to `8080` when a host is configured without one
 - Setting `HTTPS_PROXY` while no `proxy_host` is configured fills in the host and
   port from that address, and switches `proxy_mode` from `no-proxy` to `system`.
@@ -249,8 +250,9 @@ proxy_user,username
   taken into the configuration: `system` mode reads the variable itself and uses
   them, and the other two modes take the user name from `proxy_user`. Percent-encode
   special characters in the password (`%25` for `%`, `%2F` for `/`, `%23` for `#`).
-  Where the address cannot be read, `proxy_host` stays empty, and in `system` mode
-  the connection may fail or go without the proxy
+  Spaces around the address are ignored. Where the address cannot be read, a line on
+  standard error says so, `proxy_host` stays empty, and connections may fail or go out
+  without the proxy
 - `basic` and `ntlm` fall back to a direct connection when `proxy_host` is empty, with a
   warning in the diagnostic log (visible with `--verbose`)
 - A configured `proxy_user` with no password makes non-interactive commands fail
@@ -340,6 +342,7 @@ and the worker counts are 0, which the `pur` commands above refuse. `config test
 | `RESCALE_CONFIG_FILE` | Path to the `apiconfig` INI file used by compatibility mode |
 | `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` | Read when `proxy_mode` is `system`. `HTTPS_PROXY` also fills in the proxy host and port when no `proxy_host` is configured, and switches `no-proxy` to `system` |
 | `EDITOR` | Editor launched by `daemon config edit` |
+| `GOMEMLIMIT` | The Go runtime's soft memory limit, such as `6GiB`; `off` removes it. Without it Interlink sets the budget its transfers are planned with: about 3 GB on macOS and Linux, and on Windows the physical memory that is free when it starts, at least 512 MB. A process that needs more than the limit still gets it, and spends more processor time |
 | `DEBUG_HTTP`, `DEBUG_RETRY`, `DISABLE_HTTP2`, `FORCE_HTTP2` | `true` on any of these switches on a storage-client diagnostic or forces an HTTP/2 decision. Troubleshooting aids, not part of normal operation |
 
 S3 transfers use only the settings and credentials the Rescale platform supplies:
@@ -443,8 +446,12 @@ Error: --gui is not available in the CLI-only binary.
 Use rescale-int-gui for the graphical interface.
 ```
 
-and exits `1`. To get debug output in the GUI, set `RESCALE_DEBUG`
-before launching it:
+and exits `1`. The app's own program, `rescale-int-gui`, opens the window when started
+with `--gui` or, where there is a display, with no arguments, and runs a CLI command
+otherwise. With `--gui` it runs no command: one given beside it is ignored. `--cli` makes
+it run the CLI in any case: `rescale-int-gui --cli jobs list`.
+
+To get debug output in the GUI, set `RESCALE_DEBUG` before launching it:
 ```bash
 export RESCALE_DEBUG=1
 ./rescale-int-gui
@@ -472,13 +479,14 @@ failure:
   the count when every file had started; when a file had already failed or been refused, the error is `upload
   cancelled after an earlier failure:` (or `download cancelled …`) followed by that
   failure.
-- `folders upload-dir` fails when any file, directory walk, or folder creation failed,
-  and when you cancel it before every file was uploaded. A cancel ends as `files upload`'s
-  does, without the count while the command is still looking for files or creating
-  folders; after an earlier failure the error is `upload cancelled after an earlier
-  failure: N file(s) failed to upload`, where N leaves out the files the cancel cut off.
-  A cancel while the upload's own folder is looked up or created, or with `--sequential`
-  its subfolders, ends with that step's error.
+- `folders upload-dir` fails when a file could not be uploaded, a remote folder could
+  not be created or a local folder could not be read, and when you cancel it before
+  every file was uploaded. A cancel ends as `files upload`'s does, without the count
+  while the command is still looking for files or creating folders; after an earlier
+  failure the error is `upload cancelled after an earlier failure: N file(s) failed to
+  upload`, where N leaves out the files the cancel cut off. A cancel while the upload's
+  own folder is looked up or created, or with `--sequential` its subfolders, ends with
+  that step's error.
 - `folders download-dir` fails when any file failed, including a file conflict it
   could not resolve, and when you cancel it. After a failure its error gives the number
   of failed files and names the first with its reason (see
@@ -513,6 +521,8 @@ failure:
 - `daemon stop` exits `1` when the daemon is still running 10 seconds after the
   shutdown request, and when a daemon found by its PID file does not answer over IPC
   and `--force` is not given.
+- A word that is not a subcommand of its group, such as `jobs downlaod`, exits `1`. A
+  group run alone, such as `rescale-int jobs`, prints its help and exits `0`.
 - Choosing **Abort** at a conflict or error prompt stops the batch and exits non-zero.
   Remaining files are not uploaded.
 - A prompt that cannot run — no terminal, so the read fails immediately — is
@@ -565,6 +575,9 @@ Where they appear is not uniform. Ordinary transfer commands render them beside
 the progress bars as above. `pur run`, `pur resume` and `pur submit-existing`
 route the same notices through the pipeline's own logger, which is discarded at
 default verbosity — add `--verbose` to see storage retries during a PUR batch.
+Auto-download writes them to its log. For one kind of request on one file it logs the
+first retry in each minute, and the next such line ends with how many were left out:
+`(59 more left out since the last such line)`.
 
 **API calls** report every retry, including the first, in a different shape —
 `Retrying POST /api/v3/jobs/ in 2s (8 attempt(s) left)` — counting down the
@@ -685,7 +698,21 @@ A flag takes one value, so a second value after a space, as in `jobs delete -j G
 is such an argument; where a flag can carry several values, the message says how to give
 them. Quote a value that contains spaces, and quote a pattern (`--filter "*.dat"`), which
 your shell would otherwise replace with the names it matches. Write the value of an on/off
-flag with `=` (`--overwrite=false`).
+flag with `=` (`--overwrite=false`); a `true` or `false` after a space is refused with that
+advice. An empty argument, such as a script's `"$EXTRA"` with nothing in it, is ignored.
+
+A command group, such as `jobs` or `daemon config`, refuses a word that is none of its
+subcommands with exit code `1` and no error report, suggests the nearest one where there
+is one, and prints its usage text:
+
+```
+Error: unknown command "downlaod" for "rescale-int jobs"
+
+Did you mean this?
+	download
+```
+
+Run alone, or with an empty word, a group prints its help and exits `0`.
 
 ### Config Commands
 
@@ -1172,7 +1199,8 @@ according to the flags.
 carries a `Range` header, which the request's signature covers, so S3 refuses a request
 whose `Range` header a proxy or security software removed or rewrote on the way. When
 S3's answer shows that this header is the only thing that changed, a legacy file over
-100MB is fetched once more as a single request without a range, with a notice:
+100MB is fetched once more as a single request without a range, with a notice, which
+auto-download writes to its log:
 
 ```
 S3 refused the ranged request because the range header was changed on the way; downloading results.dat in one request instead (ask your network team to let the Range header through unchanged)
@@ -1426,6 +1454,12 @@ folder being uploaded or into a folder containing it, a broken link, and on Wind
 link to a folder are skipped, each with a line such as
 `Skipped link <path>: it leads back into a folder that contains it`, and counted in the
 summary (`Symlinks skipped: N`).
+
+**Folders that cannot be read:** a local folder Interlink may not read is listed among the
+failed files with the reason, `cannot read this folder, so files in it are not uploaded:
+… (make it readable, then upload again)`. The rest is uploaded, and the command exits `1`
+without an error report. A file in a folder that can be listed but not entered fails by its
+own name.
 
 **Resume and lock files:** the files Interlink keeps beside a file whose upload was
 interrupted (`<file>.upload.resume`, `<file>.upload.resume.tmp` and
@@ -1782,14 +1816,17 @@ its quoted name and the reason; the rest of the batch downloads and the command 
 WRF's `wrfout_d01_2026-12-12_00:00:00` does. A download also refuses to write through a
 symbolic link or special file at its destination.
 
-Files of one download that land on one destination are told apart by inserting the file ID
-before the extension — `results.dat` becomes `results_AbCdEf.dat` — and the command reports
-`⚠️  Found N files with duplicate names. File IDs will be appended to ensure unique
-downloads.` On macOS and Windows, names that differ only in letter case, such as
+Files of one download that land on one destination are told apart by inserting the file
+ID before the extension — `results.dat` becomes `results_AbCdEf.dat` — and the command
+reports `⚠️  Found N files with duplicate names. File IDs will be appended to ensure
+unique downloads.` On macOS and Windows, names that differ only in letter case, such as
 `Results.dat` and `results.dat`, count as one destination, and each file keeps its own
-spelling. Where another file of the download is already named `results_AbCdEf.dat`, the ID
-is inserted once more. `files download`, `folders download-dir`, the app and auto-download
-check names and tell files apart the same way; `folders download-dir` prints the notice on
+spelling. Where another file of the download is already named `results_AbCdEf.dat`, the
+ID is inserted once more. The names therefore depend on which files of one name are on
+Rescale at the time: when a second `results.dat` appears there later, the next download
+fetches both under names that hold their IDs, and the `results.dat` saved earlier stays
+beside them. `files download`, `folders download-dir`, the app and auto-download check
+names and tell files apart the same way; `folders download-dir` prints the notice on
 standard error, and auto-download writes it to its log.
 
 **Examples:**
@@ -2794,14 +2831,19 @@ case-insensitively. (`pur submit-existing --ids` reads no CSV, and
 `pur scan-files` without both `--template` and `--output` only prints a summary.)
 
 The CSV is saved whole or not at all, by these commands and by the app: the rows are
-written to `<output>.tmp` beside it, which takes its place once it is complete, so a save
-that fails, on a full disk for example, reports its error and leaves an earlier CSV as it
-was. You must therefore be able to create files in the folder. A file already named
-`<output>.tmp`, such as one left by a save that was killed, is removed first. On macOS and
-Linux an existing CSV keeps its permissions, and one that is a link stays a link. A
-read-only CSV is not replaced, even with `--overwrite`: the save fails with `failed to save
-jobs CSV: failed to write jobs CSV: <path> is read-only; make it writable, then save
-again`.
+written to `<output>.tmp` beside it, which takes its place once it is complete, so a
+save that fails, on a full disk for example, reports its error and leaves an earlier CSV
+as it was. You must therefore be able to create files in the folder; where you cannot,
+the save fails and says `a save first writes a new file beside <output>, so its folder
+must allow new files`. A file already named `<output>.tmp`, such as one left by a save
+that was killed, is removed first. A link or a folder of that name is left alone, and
+the save fails with `refusing to stage "<output>": "<output>.tmp" is a link or not a
+regular file; move it away, then save again`. On macOS and Linux an existing CSV keeps
+its permissions. When `<output>` is a link to a CSV, that CSV is replaced and the link
+stays; a link to a file that does not exist is itself replaced by the new CSV. A
+read-only CSV is not replaced, even with `--overwrite`: the save fails with `failed to
+save jobs CSV: failed to write jobs CSV: <path> is read-only; make it writable, then
+save again`.
 
 **Required columns** — these headers must be present, though a cell may be empty:
 
@@ -2976,7 +3018,7 @@ rescale-int pur scan-files --primary <pattern> [flags]
 - `-t, --template string` - Template CSV used as the row prototype when generating jobs CSV
 - `-o, --output string` - Output jobs CSV path. A CSV is written only when both `--template` and `--output` are given; `--output` on its own prints the summary and writes nothing
 - `--overwrite` - Overwrite an existing output file
-- `--json` - Emit the scan result as JSON instead of a printed summary. Standard output carries only the JSON; if the scan fails, it is empty and the command exits `1`. This returns before any CSV is generated, so `--json` together with `--template` and `--output` writes no CSV. The object holds `Jobs`, `TotalCount` (primary files found), `MatchCount` (jobs), `SkippedFiles` (with their reasons), `Warnings` and `Error` (empty); each entry of `Jobs` holds `PrimaryFile`, `PrimaryRel` (its path below the root), `PrimaryDir`, `PrimaryBase`, `InputFiles` and `Warnings`. A list with nothing in it is `null`
+- `--json` - Emit the scan result as JSON instead of a printed summary. Standard output carries only the JSON; if the scan fails, it is empty and the command exits `1`. This returns before any CSV is generated, so `--json` together with `--template` and `--output` writes no CSV. The object holds `Jobs`, `TotalCount` (primary files found), `MatchCount` (jobs), `SkippedFiles` (with their reasons), `Warnings` and `Error` (empty); each entry of `Jobs` holds `PrimaryFile`, `PrimaryRel` (its path below the root), `PrimaryDir`, `PrimaryBase`, `InputFiles` and `Warnings`. `Jobs` with nothing in it, as when every matched file was skipped, is `[]`; any other list with nothing in it is `null`
 
 **How `--primary` matches.** The pattern is a path relative to `--root`, matched
 with ordinary shell globbing: `*` does not cross a `/`.
@@ -3668,13 +3710,12 @@ are listed here so that seeing one in a process list or a completion script is
 not a mystery; there is no reason to run them by hand.
 
 - **`ratelimit-coordinator run`** and **`ratelimit-coordinator status`** — the
-  cross-process rate limiter described under
-  [Rate limit notices](#rate-limit-notices). The group is hidden, so it does not
-  appear in `--help`. Interlink starts `run` as a subprocess of its own accord
-  when a transfer needs a coordinator and none of the user's own is listening, so
-  each signed-in user has one; `status` reports what
-  that process is doing. Stopping or starting one by hand only interferes with the
-  transfers already relying on it.
+  cross-process rate limiter described under [Rate limit notices](#rate-limit-notices).
+  The group is hidden, so it does not appear in `--help`. Interlink starts `run` as a
+  subprocess of its own accord when a transfer needs a coordinator and none of the
+  user's own is listening, so each signed-in user has one; `status` reports what that
+  process is doing, and exits `1` when none is running. Stopping or starting one by hand
+  only interferes with the transfers already relying on it.
 - **`help [command]`**, the `-h/--help` flag on every command, and the hidden
   `__complete` / `__completeNoDesc` pair are generated by the command framework.
   `__complete` is the protocol the installed completion scripts call; it is not
@@ -4330,14 +4371,15 @@ takes the flag defaults to a cap of 5 — `files upload`, `files download`,
 small files.
 
 The adaptive count is then validated against a memory budget (the free memory on
-Windows, a fixed estimate of about 3GB on macOS and Linux) and thread pool capacity,
-and this is the second thing `--max-threads` controls. The batch
-asks for its tier's worth of concurrent transfers, each at that tier's threads per
-file; if the total exceeds the pool, the concurrency is scaled down to fit. Small
-files ask for one thread each, so a pool of 4 holds a batch of them to 4
-simultaneous transfers however high `--max-concurrent` is set. Raising
-`--max-threads` therefore does raise throughput on many small files — not by
-giving any one file more threads, but by letting more of them move at once.
+Windows, a fixed estimate of about 3GB on macOS and Linux; Interlink also limits its own
+memory to that figure, see [`GOMEMLIMIT`](#environment-variables)) and thread pool
+capacity, and this is the second thing `--max-threads` controls. The batch asks for its
+tier's worth of concurrent transfers, each at that tier's threads per file; if the total
+exceeds the pool, the concurrency is scaled down to fit. Small files ask for one thread
+each, so a pool of 4 holds a batch of them to 4 simultaneous transfers however high
+`--max-concurrent` is set. Raising `--max-threads` therefore does raise throughput on
+many small files — not by giving any one file more threads, but by letting more of them
+move at once.
 
 ### General Tips
 
@@ -4379,23 +4421,24 @@ rescale-int upload input.txt --verbose
 # scales with the file; --pre-encrypt sends a small file in one request
 ```
 
-If a command fails in a way Interlink can report, it writes a diagnostic report
-file. Mistakes you can fix yourself, such as conflicting flags, an argument the command
-does not read, a missing `--job-id`, a file to upload that does not exist or is a folder,
-an output file that already exists, a jobs CSV row with half a license pair or a `Submit`
-value Interlink cannot read, a core type that `pur plan --validate-coretype` refuses, a job
-script that `jobs submit --script` refuses, or a platform URL Interlink does not accept,
-print only the error and write no report. A full disk, a missing permission, a read-only
-file, a link at a download's destination and, on Windows, a file another program has open
-write none either. `folders download-dir` writes one when any of its failed files calls for
-it. Credentials in a report are redacted. Each report is a file of its own,
-`report-<date>T<time>-<first eight characters of its Error ID>.json`, so reports written
-in the same second do not replace one another.
-Look for it under `%LOCALAPPDATA%\Rescale\Interlink\reports` on Windows,
-`~/Library/Application Support/rescale/reports` on macOS and
-`~/.config/rescale/reports` on Linux — where, unlike the config file, the
-directory follows `XDG_CONFIG_HOME` when that is set, so it is
-`$XDG_CONFIG_HOME/rescale/reports` on such a system. Note also that logs use a
+If a command fails in a way Interlink can report, it writes a diagnostic report file.
+Mistakes you can fix yourself, such as conflicting flags, an argument the command does
+not read, a missing `--job-id`, a file to upload that does not exist or is a folder, an
+output file that already exists, a jobs CSV row with half a license pair or a `Submit`
+value Interlink cannot read, a jobs CSV in which `pur plan` finds errors, a `pur resume`
+state file that does not exist, a core type that `pur plan --validate-coretype` refuses,
+a job script that `jobs submit --script` refuses, or a platform URL Interlink does not
+accept, print only the error and write no report. A full disk, a missing permission, a
+read-only file, a link or a folder at the `<output>.tmp` a CSV is saved through, a file
+name a download cannot save safely, a link at a download's destination and, on Windows,
+a file another program has open write none either. `folders download-dir` writes one
+when any of its failed files calls for it. Credentials in a report are redacted. Each
+report is a file of its own, `report-<date>T<time>-<first eight characters of its Error
+ID>.json`, so reports written in the same second do not replace one another. Look for it
+under `%LOCALAPPDATA%\Rescale\Interlink\reports` on Windows, `~/Library/Application
+Support/rescale/reports` on macOS and `~/.config/rescale/reports` on Linux — where,
+unlike the config file, the directory follows `XDG_CONFIG_HOME` when that is set, so it
+is `$XDG_CONFIG_HOME/rescale/reports` on such a system. Note also that logs use a
 different macOS location, `~/.config/rescale/logs`.
 
 ### Job Issues
