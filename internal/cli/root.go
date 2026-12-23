@@ -396,8 +396,8 @@ func refuseUnknownSubcommand(group *cobra.Command) {
 	// text is written as if it did not, since on its own it does nothing. The
 	// commands below the group inherit both functions set here.
 	group.Args = func(_ *cobra.Command, args []string) error {
-		if len(args) > 0 {
-			return unknown(args[0])
+		if words := withoutEmpty(args); len(words) > 0 {
+			return unknown(words[0])
 		}
 		return nil
 	}
@@ -416,8 +416,8 @@ func refuseUnknownSubcommand(group *cobra.Command) {
 	// first: the word before them is what is wrong.
 	flagError := group.FlagErrorFunc()
 	group.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
-		if cmd == group && group.Flags().NArg() > 0 {
-			return unknown(group.Flags().Arg(0))
+		if words := withoutEmpty(group.Flags().Args()); cmd == group && len(words) > 0 {
+			return unknown(words[0])
 		}
 		return flagError(cmd, err)
 	})
@@ -426,11 +426,10 @@ func refuseUnknownSubcommand(group *cobra.Command) {
 // noArguments refuses a command line that carries an argument the command
 // does not read, with advice on how to give what it was meant for. A flag
 // takes one value, so a second name after a space is such an argument: the
-// shell makes several of an unquoted pattern. An empty argument is not one:
-// it is what a script's unset variable leaves ("$EXTRA").
+// shell makes several of an unquoted pattern.
 func noArguments(advice string) cobra.PositionalArgs {
 	return func(_ *cobra.Command, args []string) error {
-		args = slices.DeleteFunc(slices.Clone(args), func(arg string) bool { return arg == "" })
+		args = withoutEmpty(args)
 		if len(args) == 0 {
 			return nil
 		}
@@ -440,6 +439,12 @@ func noArguments(advice string) cobra.PositionalArgs {
 		}
 		return reporting.UsageError(fmt.Errorf("unexpected argument %q: the command reads only flags; %s", args[0], advice))
 	}
+}
+
+// withoutEmpty returns the arguments of args that say something. An empty one
+// is what a script's unset variable leaves ("$EXTRA"), and is not refused.
+func withoutEmpty(args []string) []string {
+	return slices.DeleteFunc(slices.Clone(args), func(arg string) bool { return arg == "" })
 }
 
 // VerboseOutput reports whether the user asked for debug output, via --verbose,

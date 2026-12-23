@@ -101,8 +101,8 @@ func TestEveryCommandRefusesArgumentsItDoesNotRead(t *testing.T) {
 }
 
 // A group refuses a word that is none of its subcommands, as a usage error
-// that names both, whatever flags are typed with it; with no word it prints
-// its help and succeeds. The groups come from the tree too.
+// that names both, whatever flags are typed with it; with no word, or an empty
+// one, it prints its help and succeeds. The groups come from the tree too.
 func TestEveryGroupRefusesAWordThatIsNoSubcommand(t *testing.T) {
 	root := NewRootCmd()
 	AddCommands(root)
@@ -126,6 +126,16 @@ func TestEveryGroupRefusesAWordThatIsNoSubcommand(t *testing.T) {
 		ran, printed, err := runCommandLine(strings.Fields(line)...)
 		if ran || err != nil || !strings.Contains(printed, "\nUsage:\n") || strings.Contains(printed, line+" [flags]") {
 			t.Errorf("%s: ran %v, error %v, printed\n%s\nwant its help, as of a command that does nothing alone", line, ran, err, printed)
+		}
+		// What a script's unset variable leaves, as in: jobs "$SUB"
+		if ran, same, err := runCommandLine(append(strings.Fields(line), "")...); ran || err != nil || same != printed {
+			t.Errorf("%s with an empty word: ran %v, error %v, printed\n%s\nwant the help it prints alone", line, ran, err, same)
+		}
+		if _, _, err := runCommandLine(append(strings.Fields(line), "", "stray")...); err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("%s with an empty word before stray: error %v, want %s", line, err, want)
+		}
+		if _, _, err := runCommandLine(append(strings.Fields(line), "", "--no-such-flag")...); err == nil || err.Error() != "unknown flag: --no-such-flag" {
+			t.Errorf("%s with an empty word before a mistyped flag: error %v, want the flag refused", line, err)
 		}
 	}
 }
