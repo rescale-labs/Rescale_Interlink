@@ -171,9 +171,17 @@ func DownloadFolderRecursive(
 	fmt.Printf("  Files: %d\n", len(allFiles))
 	fmt.Println()
 
+	files := make([]paths.FileForDownload, len(allFiles))
+	for i, f := range allFiles {
+		files[i] = paths.FileForDownload{FileID: f.FileID, Name: f.Name, LocalPath: filepath.Join(rootOutputDir, f.RelativePath), Size: f.Size, Refused: f.Err}
+	}
+	if renamed := paths.CLI.Place(files); renamed > 0 {
+		fmt.Fprintf(os.Stderr, "⚠️  %s\n", paths.CollisionNotice(renamed))
+	}
+
 	// DRY-RUN MODE: Show what would happen without downloading
 	if dryRun {
-		performDryRunAnalysis(rootOutputDir, allFolders, allFiles, overwriteAll, skipAll, mergeAll, refusal)
+		performDryRunAnalysis(rootOutputDir, allFolders, files, overwriteAll, skipAll, mergeAll, refusal)
 		return result, nil
 	}
 
@@ -283,17 +291,17 @@ func DownloadFolderRecursive(
 	}
 	cliTransferMgr := transfer.NewManager(resourceMgr)
 
-	// Build work items for BatchExecutor. An entry the scan refused fails here:
-	// it is known before any transfer starts, so it stops nothing else, with or
+	// Build work items for BatchExecutor. A refused entry fails here: it is
+	// known before any transfer starts, so it stops nothing else, with or
 	// without --continue-on-error.
 	items := make([]folderDownloadWorkItem, 0, len(allFiles))
-	for i, fileTask := range allFiles {
-		if fileTask.Err != nil {
-			fmt.Fprintf(downloadUI.Writer(), "✗ %v\n", fileTask.Err)
+	for i, file := range files {
+		if file.Refused != nil {
+			fmt.Fprintf(downloadUI.Writer(), "✗ %v\n", file.Refused)
 			result.FilesFailed++
 			continue
 		}
-		items = append(items, folderDownloadWorkItem{idx: i, task: fileTask})
+		items = append(items, folderDownloadWorkItem{idx: i, file: file, task: allFiles[i]})
 	}
 
 	cfg := transfer.BatchConfig{
@@ -339,12 +347,11 @@ func DownloadFolderRecursive(
 			return nil // not started
 		}
 
-		wanted := filepath.Join(rootOutputDir, task.RelativePath)
-		place, err := paths.CLI.Decide(paths.FileForDownload{Name: task.Name, LocalPath: wanted, Size: task.Size})
+		place, err := paths.CLI.Decide(item.file)
 		localPath := place.Path
-		if localPath != wanted {
+		if localPath != item.file.LocalPath {
 			logger.Warn().
-				Str("original_path", wanted).
+				Str("original_path", item.file.LocalPath).
 				Str("renamed_to", localPath).
 				Msg("File name conflicts with existing directory, renaming file")
 		}
@@ -519,10 +526,11 @@ func scanRemoteFolder(ctx context.Context, apiClient *api.Client, folderID strin
 	return folders, files, ctx.Err()
 }
 
-// folderDownloadWorkItem wraps scan.RemoteFileTask with index for BatchExecutor.
-// Implements transfer.WorkItem.
+// folderDownloadWorkItem wraps scan.RemoteFileTask with its index and where it
+// goes for BatchExecutor. Implements transfer.WorkItem.
 type folderDownloadWorkItem struct {
 	idx  int
+	file paths.FileForDownload
 	task scan.RemoteFileTask
 }
 
@@ -533,7 +541,7 @@ func (f folderDownloadWorkItem) FileSize() int64 { return f.task.Size }
 func performDryRunAnalysis(
 	rootOutputDir string,
 	allFolders []scan.RemoteFolderInfo,
-	allFiles []scan.RemoteFileTask,
+	files []paths.FileForDownload,
 	overwriteAll bool,
 	skipAll bool,
 	mergeAll bool,
@@ -579,14 +587,13 @@ func performDryRunAnalysis(
 	}
 
 	// Check files
-	for _, file := range allFiles {
-		if file.Err != nil {
-			fmt.Printf("✗ Would fail: %v\n", file.Err)
+	for _, file := range files {
+		if file.Refused != nil {
+			fmt.Printf("✗ Would fail: %v\n", file.Refused)
 			filesFailing++
 			continue
 		}
-		localPath := filepath.Join(rootOutputDir, file.RelativePath)
-		if _, err := os.Stat(localPath); err == nil {
+		if _, err := os.Stat(file.LocalPath); err == nil {
 			if skipAll || mergeAll {
 				filesSkipped++
 			} else if overwriteAll {

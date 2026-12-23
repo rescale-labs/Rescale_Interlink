@@ -112,15 +112,15 @@ var scenarios = []scenario{
 		},
 	},
 	{
-		// Only jobs download gives each file a path of its own. The rest write
-		// both to one path at once and report success for both; which of the
-		// two is left is down to timing.
+		// The CLI gives each file a path of its own. The rest write both to one
+		// path at once and report success for both; which of the two is left is
+		// down to timing.
 		name:     "two files of one name",
 		remote:   []File{{ID: "F1", Name: "out.dat"}, {ID: "F2", Name: "out.dat"}},
 		together: true,
 		want: map[FrontEnd]string{
 			CLIJob:    "out_F1.dat=<F1>, out_F2.dat=<F2> → exit 0",
-			CLIFolder: "out.dat=<F?> → exit 0",
+			CLIFolder: "out_F1.dat=<F1>, out_F2.dat=<F2> → exit 0",
 			Compat:    "out.dat=<F?> → exit 0",
 			AppFolder: "out.dat=<F?> → out.dat completed, out.dat completed",
 			AppFiles:  "out.dat=<F?> → out.dat completed, out.dat completed",
@@ -135,7 +135,7 @@ var scenarios = []scenario{
 		only:     []string{"darwin", "windows"},
 		want: map[FrontEnd]string{
 			CLIJob:    "Out_F2.dat=<F2>, out_F1.dat=<F1> → exit 0",
-			CLIFolder: "?ut.dat=<F?> → exit 0",
+			CLIFolder: "Out_F2.dat=<F2>, out_F1.dat=<F1> → exit 0",
 			Compat:    "?ut.dat=<F?> → exit 0",
 			AppFolder: "?ut.dat=<F?> → Out.dat completed, out.dat completed",
 			AppFiles:  "?ut.dat=<F?> → Out.dat completed, out.dat completed",
