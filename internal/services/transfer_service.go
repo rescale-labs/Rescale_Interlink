@@ -479,8 +479,8 @@ func (ts *TransferService) RegisterSkipPlaceholderTask(batchID, displayName stri
 
 // RecordRefusedDownload adds a failed row to a download batch for an entry
 // refused before any transfer: a name or path it cannot write safely, a link
-// where the file belongs, or a folder it could not list. Nothing is fetched for
-// it.
+// where the file belongs, or a folder it could not list or make. Nothing is
+// fetched for it.
 func (ts *TransferService) RecordRefusedDownload(batchID, batchLabel, name, fileID, dest string, err error) {
 	task := ts.queue.TrackTransferWithBatch(name, 0, transfer.TaskTypeDownload, fileID, dest, SourceLabelFileBrowser, batchID, batchLabel)
 	ts.queue.Fail(task.ID, err)

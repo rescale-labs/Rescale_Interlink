@@ -2,9 +2,11 @@ package wailsapp
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/rescale/rescale-int/internal/reporting"
 	"github.com/rescale/rescale-int/internal/validation"
 )
 
@@ -16,6 +18,16 @@ func resolveSafeDownloadPath(relativePath, baseDir string) (string, error) {
 		return "", fmt.Errorf("path traversal rejected: %w", err)
 	}
 	return localPath, nil
+}
+
+// explainMkdirError returns err, why the folder at path could not be made,
+// unless a file has its name: then it names that file and what to do about it.
+func explainMkdirError(path string, err error) error {
+	if info, statErr := os.Stat(path); statErr == nil && !info.IsDir() {
+		return reporting.UsageError(fmt.Errorf("a file named %s is in the way in %s; move or rename it, then download again",
+			filepath.Base(path), filepath.Dir(path)))
+	}
+	return err
 }
 
 // stripJobIOPrefix removes a leading "Input" or "Output" path segment (the

@@ -14,6 +14,7 @@ import (
 	"github.com/rescale/rescale-int/internal/api"
 	"github.com/rescale/rescale-int/internal/config"
 	"github.com/rescale/rescale-int/internal/downloadtest"
+	"github.com/rescale/rescale-int/internal/reporting"
 	"github.com/rescale/rescale-int/internal/transfer"
 )
 
@@ -185,5 +186,41 @@ func TestFolderDownloadShowsAListingThatFailed(t *testing.T) {
 				t.Errorf("a retry of that row gave %v, want it refused with what to do instead", err)
 			}
 		})
+	}
+}
+
+// A folder that cannot be made, here for a local file of its name, is a failed
+// row that names the file. Empty, it has no file to fail, and the download would
+// show as complete. The user can settle it, so no error report is offered.
+func TestFolderDownloadShowsAFolderItCannotMake(t *testing.T) {
+	a, eng := flattenApp(t, map[string][][]map[string]any{"root": {{folderEntry("folder", "d1", "Data")}}, "d1": {{}}}, nil)
+	dest := t.TempDir()
+	inTheWay := filepath.Join(dest, "FOLDER", "Data")
+	if err := os.MkdirAll(filepath.Dir(inTheWay), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(inTheWay, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if result := a.StartFolderDownload("root", "FOLDER", dest, "merge"); result.Error != "" {
+		t.Fatalf("StartFolderDownload: %s", result.Error)
+	}
+	// The placeholder of an empty download is there once the scan is over.
+	tasks := waitForTasks(eng, func(tasks []transfer.TransferTask) bool {
+		if len(tasks) == 0 {
+			return false
+		}
+		stats, ok := eng.TransferService().GetQueue().GetBatchStats(tasks[0].BatchID)
+		return ok && stats.TotalKnown
+	})
+	if len(tasks) != 1 || tasks[0].Name != "Data" || tasks[0].State != transfer.TaskFailed {
+		t.Fatalf("rows %s; want Data alone, failed", describe(tasks))
+	}
+	if err := tasks[0].Error; !strings.Contains(err.Error(), "folder not created: a file named Data is in the way in "+filepath.Dir(inTheWay)) ||
+		reporting.IsReportable(err, reporting.CategoryTransfer) {
+		t.Errorf("the row says %q (reportable: %v); want the file in the way, and no report", err, reporting.IsReportable(err, reporting.CategoryTransfer))
+	}
+	if got, _ := os.ReadFile(inTheWay); string(got) != "keep" {
+		t.Errorf("the file in the way now holds %q", got)
 	}
 }

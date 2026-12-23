@@ -702,10 +702,7 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 
 	if err := os.MkdirAll(rootOutputDir, 0755); err != nil {
 		scanCancel() // Release context resources on early return
-		reason := "Failed to create root folder: " + err.Error()
-		if info, statErr := os.Stat(rootOutputDir); statErr == nil && !info.IsDir() {
-			reason = fmt.Sprintf("Failed to create root folder: a file named %s is in the way in %s; move or rename it, then download again", rootFolderName, destPath)
-		}
+		reason := "Failed to create root folder: " + explainMkdirError(rootOutputDir, err).Error()
 		emitLog(events.ErrorLevel, reason)
 		emitEnumeration(events.EventEnumerationCompleted, 0, 0, 0, true, reason, events.EnumPhaseError)
 		return FolderDownloadResultDTO{Error: reason}
@@ -768,7 +765,7 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 		// Safety net: ensure completion is emitted even on panic
 		defer emitCompletion(0, 0, 0, "scan goroutine exited unexpectedly")
 
-		var foldersCreated int
+		var foldersCreated, foldersFailed int
 		var filesQueued int // the files found, less those kept
 		var totalBytes int64
 		firstScanEvent := true
@@ -849,7 +846,11 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 				if localPath, err := resolveSafeDownloadPath(relPath, rootOutputDir); err != nil {
 					emitLog(events.WarnLevel, fmt.Sprintf("Skipping folder with invalid path %q: %s", relPath, err.Error()))
 				} else if err := os.MkdirAll(localPath, 0755); err != nil {
-					emitLog(events.WarnLevel, fmt.Sprintf("Failed to create folder %s: %s", localPath, err.Error()))
+					// A failed row: a folder without files has no other to show it.
+					err = fmt.Errorf("folder not created: %w", explainMkdirError(localPath, err))
+					emitLog(events.WarnLevel, err.Error())
+					ts.RecordRefusedDownload(enumID, displayName, event.Folder.Name, "", localPath, err)
+					foldersFailed++
 				} else {
 					foldersCreated++
 				}
@@ -926,7 +927,7 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 		//
 		// Only when the scan wasn't cancelled: the placeholder is a COMPLETED
 		// task, so it made a cancelled download render as a finished one.
-		if filesQueued == 0 && scanCtx.Err() == nil {
+		if filesQueued == 0 && foldersFailed == 0 && scanCtx.Err() == nil {
 			ts.RegisterEmptyBatchPlaceholder(enumID, displayName, "download")
 		}
 
