@@ -47,11 +47,12 @@ var (
 	// A bearer or token credential on its own is told from prose by its place,
 	// in any case: it fills a whole field, from the start of a line, a quote,
 	// bracket, tag or separator to the end of one, as "token abc" does and
-	// "Token file could not be read" does not.
+	// "Token file could not be read" does not. A line also starts after a
+	// break written as an escape, as a JSON log entry holds an error's.
 	reAuthorization = regexp.MustCompile(`(?im)(authorization["']?\s*[:=]\s*\[?\s*["']\s*(?:[a-z][\w-]*\s+)?)(?:\\.|[^"'\\\r\n])+|` +
 		`(authorization\\"\s*[:=]\s*\[?\s*\\"\s*(?:[a-z][\w-]*\s+)?)[^\\\r\n]+|` +
 		`(authorization\s*[:=]\s*\[?\s*(?:[a-z][\w-]*\s+)?)(?:=\s*(?:"(?:[^\s"][^"\r\n]*)?"|\\"(?:[^\s"\\][^"\\\r\n]*)?\\")\B|[^\r\n"'\[\])\\&<])+|` +
-		`((?:^|["'\[(=:,>]\s*)(?:bearer|token)\s+)[\w.~+/=-]+([\r"'\])\\,;&<]|$)`)
+		`((?:^|["'\[(=:,>]\s*|\\[nrt](?:\\[nrt]|\s)*)(?:bearer|token)\s+)[\w.~+/=-]+([\r"'\])\\,;&<]|$)`)
 	// Each value of an Authorization list, as JSON, Python or Go's %q prints a
 	// header's, on one line or indented over several: reAuthorization takes
 	// only the first.
