@@ -157,12 +157,8 @@ func (e *Engine) UpdateConfig(cfg *config.Config) error {
 	e.mu.Lock()
 	e.config = cfg
 	e.apiClient = apiClient
-	if e.transferService != nil {
-		e.transferService.SetAPIClient(apiClient)
-	}
-	if e.fileService != nil {
-		e.fileService.SetAPIClient(apiClient)
-	}
+	e.transferService.SetAPIClient(apiClient)
+	e.fileService.SetAPIClient(apiClient)
 
 	// Re-registered on each config update so the hook always points at the current client.
 	ratelimit.GlobalStore().SetStaleConnectionCleanup(func() {
@@ -223,10 +219,7 @@ func (e *Engine) FileService() *services.FileService {
 
 // GetAnalyses retrieves all available software analyses from Rescale API
 func (e *Engine) GetAnalyses(ctx context.Context) ([]models.Analysis, error) {
-	if e.apiClient == nil {
-		return nil, fmt.Errorf("API client not initialized")
-	}
-	return e.apiClient.GetAnalyses(ctx)
+	return e.API().GetAnalyses(ctx)
 }
 
 // reDirNumber matches the first run of digits in a run directory's base name.
@@ -497,9 +490,7 @@ func (e *Engine) RunFromSpecsWithOptions(ctx context.Context, jobs []models.JobS
 		return err
 	}
 
-	if e.transferService != nil {
-		pip.SetSyncUploader(&syncUploaderAdapter{ts: e.transferService})
-	}
+	pip.SetSyncUploader(&syncUploaderAdapter{ts: e.transferService})
 
 	pip.SetLogCallback(func(level, message, stage, jobName string) {
 		var eventLevel events.LogLevel
@@ -648,19 +639,17 @@ func (e *Engine) ReportUploadProgress(jobName string, fraction float64, status, 
 			}
 		}
 	}
-	if e.eventBus != nil {
-		e.eventBus.Publish(&events.StateChangeEvent{
-			BaseEvent: events.BaseEvent{
-				EventType: events.EventStateChange,
-				Time:      time.Now(),
-			},
-			JobName:        jobName,
-			Stage:          "upload",
-			NewStatus:      status,
-			UploadProgress: fraction,
-			ErrorMessage:   errMsg,
-		})
-	}
+	e.eventBus.Publish(&events.StateChangeEvent{
+		BaseEvent: events.BaseEvent{
+			EventType: events.EventStateChange,
+			Time:      time.Now(),
+		},
+		JobName:        jobName,
+		Stage:          "upload",
+		NewStatus:      status,
+		UploadProgress: fraction,
+		ErrorMessage:   errMsg,
+	})
 }
 
 // ============================================================================
