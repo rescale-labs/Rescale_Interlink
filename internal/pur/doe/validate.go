@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -11,10 +12,6 @@ import (
 
 	"github.com/rescale/rescale-int/internal/pur/pattern"
 )
-
-// sprintf is a local alias, so the design files can build problem messages
-// without each importing fmt for a single call.
-func sprintf(format string, args ...any) string { return fmt.Sprintf(format, args...) }
 
 // Problem codes. Stable strings so the CLI and GUI can branch on them and tests
 // can assert on them without matching prose.
@@ -99,14 +96,15 @@ func validateOptions(opts Options) (errs []Problem, warns []Problem) {
 
 	// Every case's name is derived from the template's, so an unnamed template
 	// would yield names that are nothing but an index.
-	if strings.TrimSpace(opts.Template.JobName) == "" && templateUsesToken(opts.JobNameTemplate, tokenBase) {
+	if strings.TrimSpace(opts.Template.JobName) == "" &&
+		slices.Contains(pattern.ExtractTokens(opts.JobNameTemplate), tokenBase) {
 		errs = append(errs, Problem{
 			Code:    CodeEmptyJobName,
 			Message: "template job name is empty, but the job name template uses {{__base}}; name the base job",
 		})
 	}
 
-	if !isKnownMethod(opts.Method) {
+	if !slices.Contains(AllMethods(), opts.Method) {
 		errs = append(errs, Problem{
 			Code:    CodeBadMethod,
 			Message: fmt.Sprintf("unknown method %q; expected one of %s", opts.Method, methodList()),
@@ -624,17 +622,6 @@ func isBuiltinToken(name string) bool {
 	return name == tokenIndex || name == tokenBase
 }
 
-// templateUsesToken reports whether template references the named token, in any
-// of the whitespace forms the token syntax allows.
-func templateUsesToken(template, name string) bool {
-	for _, token := range pattern.ExtractTokens(template) {
-		if token == name {
-			return true
-		}
-	}
-	return false
-}
-
 // closestFold returns a key of candidates that matches name apart from
 // capitalization, or "" if there is none. Used to turn a bare "missing token"
 // into a message that names the likely typo.
@@ -652,15 +639,6 @@ func closestFold(name string, candidates map[string]bool) string {
 	// Sorted so the message is stable across map iteration order.
 	sort.Strings(matches)
 	return matches[0]
-}
-
-func isKnownMethod(m Method) bool {
-	for _, known := range AllMethods() {
-		if m == known {
-			return true
-		}
-	}
-	return false
 }
 
 func methodList() string {

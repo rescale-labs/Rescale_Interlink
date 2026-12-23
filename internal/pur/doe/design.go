@@ -1,6 +1,7 @@
 package doe
 
 import (
+	"fmt"
 	"math"
 	"math/rand/v2"
 )
@@ -61,7 +62,7 @@ func samplePoints(opts Options) ([]designPoint, *Problem) {
 
 	return nil, &Problem{
 		Code:    CodeBadMethod,
-		Message: sprintf("unsupported method %q", opts.Method),
+		Message: fmt.Sprintf("unsupported method %q", opts.Method),
 	}
 }
 
@@ -426,7 +427,7 @@ func checkCaseCount(opts Options, count int) *Problem {
 	if count > absoluteMaxCases {
 		return &Problem{
 			Code: CodeTooManyCases,
-			Message: sprintf("design would produce more than %d cases, which is beyond what could be "+
+			Message: fmt.Sprintf("design would produce more than %d cases, which is beyond what could be "+
 				"submitted as one sweep; reduce the number of parameters, levels or samples", absoluteMaxCases),
 		}
 	}
@@ -434,7 +435,7 @@ func checkCaseCount(opts Options, count int) *Problem {
 	if count > opts.MaxCases {
 		return &Problem{
 			Code: CodeTooManyCases,
-			Message: sprintf("design produces %d cases, which exceeds the limit of %d; "+
+			Message: fmt.Sprintf("design produces %d cases, which exceeds the limit of %d; "+
 				"reduce levels or samples, or raise the limit", count, opts.MaxCases),
 		}
 	}

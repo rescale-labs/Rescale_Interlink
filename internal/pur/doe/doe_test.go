@@ -801,17 +801,6 @@ func TestGenerate_NoTagWarningForSmallSweeps(t *testing.T) {
 
 // --- API surface ---
 
-func TestAllMethods_AreAllRecognized(t *testing.T) {
-	if len(AllMethods()) != 8 {
-		t.Errorf("AllMethods() has %d entries, want 8", len(AllMethods()))
-	}
-	for _, m := range AllMethods() {
-		if !isKnownMethod(m) {
-			t.Errorf("method %q is listed but not recognized", m)
-		}
-	}
-}
-
 func TestWithDefaults(t *testing.T) {
 	tests := []struct {
 		name string
