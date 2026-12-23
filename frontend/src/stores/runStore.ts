@@ -152,6 +152,12 @@ export function mergePolledJobRow(existing: JobRow | undefined, polled: JobRow):
   }
 }
 
+// Merges the rows of a poll into a run's own.
+function mergePolledRows(existing: JobRow[], polled: JobRow[]): JobRow[] {
+  return polled.map((r) =>
+    mergePolledJobRow(existing.find((e) => e.jobName === r.jobName), { ...r, index: rowIndex(r) }))
+}
+
 interface RunStore {
   activeRun: ActiveRun | null
   completedRuns: CompletedRun[]
@@ -351,6 +357,7 @@ export const useRunStore = create<RunStore>((set, get) => ({
 
     const unsubComplete = EventsOn(EVENT_NAMES.COMPLETE, (data: CompleteEventDTO) => {
       finishRun(data)
+      if (data.failedJobs > 0) void readFinalRows()
       startQueued()
     })
 
@@ -501,17 +508,13 @@ export const useRunStore = create<RunStore>((set, get) => ({
 
         set((prev) => {
           if (!prev.activeRun) return prev
-          const polledRows: JobRow[] = (rows || []).map((r) => ({ ...r, index: rowIndex(r) }))
 
           // Guard: empty poll during active run preserves existing rows
-          if (polledRows.length === 0 && prev.activeRun.jobRows.length > 0) {
+          if (!rows?.length && prev.activeRun.jobRows.length > 0) {
             return prev
           }
 
-          const mergedRows = polledRows.map((polled) =>
-            mergePolledJobRow(prev.activeRun!.jobRows.find((r) => r.jobName === polled.jobName), polled)
-          )
-
+          const mergedRows = mergePolledRows(prev.activeRun.jobRows, rows || [])
           const stageStats = computeStageStats(mergedRows)
           const counts = countRows(mergedRows)
 
@@ -591,6 +594,21 @@ function finishRun(report: Parameters<typeof terminalCounts>[0]) {
       .slice(0, MAX_COMPLETED_RUNS),
   })
   try { localStorage.removeItem(ACTIVE_RUN_KEY) } catch { /* ignore */ }
+}
+
+// Reads the rows of the run that has just ended: jobs that failed before the
+// pipeline began have their reason there alone, and polling has stopped.
+async function readFinalRows() {
+  const run = useRunStore.getState().activeRun
+  const rows = await App.GetJobRows()
+  if (!run || !rows?.length) return
+  const jobRows = mergePolledRows(run.jobRows, rows)
+  useRunStore.setState((prev) => ({
+    activeRun: prev.activeRun?.runId === run.runId
+      ? { ...prev.activeRun, jobRows, pipelineStageStats: computeStageStats(jobRows) }
+      : prev.activeRun,
+    completedRuns: prev.completedRuns.map((r) => (r.runId === run.runId ? { ...r, jobRows } : r)),
+  }))
 }
 
 // Starts the queued run once the one before it is over. A refused one waits for

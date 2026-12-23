@@ -299,6 +299,20 @@ describe('runStore finalization: completion event', () => {
     expect(run.unconfirmedJobs).toBe(0)
   })
 
+  // No state change is sent for a job that failed before its pipeline began.
+  it('takes the reason of a failure from the backend\'s rows', async () => {
+    const store = useRunStore.getState()
+    store.setupEventListeners()
+    store.registerRun('run_11', 'single', 1, [baseRow({ index: 0 })])
+    app.GetJobRows.mockResolvedValue([baseRow({ submitStatus: 'failed', error: 'FAKE: no API key' })])
+
+    runtime.handlers.get('interlink:complete')!(completeEvent({ totalJobs: 1, failedJobs: 1 }))
+
+    const failed = [expect.objectContaining({ index: 0, submitStatus: 'failed', error: 'FAKE: no API key' })]
+    await vi.waitFor(() => expect(useRunStore.getState().activeRun?.jobRows).toEqual(failed))
+    expect(useRunStore.getState().completedRuns[0].jobRows).toEqual(failed)
+  })
+
   it('keeps reporting a failed run as failed', () => {
     const store = useRunStore.getState()
     store.setupEventListeners()
