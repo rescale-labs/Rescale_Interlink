@@ -21,26 +21,8 @@ func NewFactory() *Factory {
 	return &Factory{}
 }
 
-// NewTransfer creates a CloudTransfer for the specified storage type.
-// storageType should be "S3Storage" or "AzureStorage".
-func (f *Factory) NewTransfer(
-	ctx context.Context,
-	storageType string,
-	storageInfo *models.StorageInfo,
-	apiClient *api.Client,
-) (cloud.CloudTransfer, error) {
-	switch storageType {
-	case "S3Storage":
-		return s3.NewProvider(storageInfo, apiClient)
-	case "AzureStorage":
-		return azure.NewProvider(storageInfo, apiClient)
-	default:
-		return nil, fmt.Errorf("unsupported storage type: %s", storageType)
-	}
-}
-
-// NewTransferFromStorageInfo creates a CloudTransfer from StorageInfo.
-// This is a convenience method that extracts the storage type from StorageInfo.
+// NewTransferFromStorageInfo creates the CloudTransfer for the storage type
+// storageInfo names: "S3Storage" or "AzureStorage".
 func (f *Factory) NewTransferFromStorageInfo(
 	ctx context.Context,
 	storageInfo *models.StorageInfo,
@@ -49,5 +31,12 @@ func (f *Factory) NewTransferFromStorageInfo(
 	if storageInfo == nil {
 		return nil, fmt.Errorf("storageInfo is required")
 	}
-	return f.NewTransfer(ctx, storageInfo.StorageType, storageInfo, apiClient)
+	switch storageInfo.StorageType {
+	case "S3Storage":
+		return s3.NewProvider(storageInfo, apiClient)
+	case "AzureStorage":
+		return azure.NewProvider(storageInfo, apiClient)
+	default:
+		return nil, fmt.Errorf("unsupported storage type: %s", storageInfo.StorageType)
+	}
 }
