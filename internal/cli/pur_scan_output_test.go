@@ -111,6 +111,22 @@ func TestScanFilesJSONPrintsOnlyJSON(t *testing.T) {
 	}
 }
 
+// Each job in the --json output carries its own warnings. No Go code reads
+// that field: a script that reads the JSON does.
+func TestScanFilesJSONCarriesEachJobsWarnings(t *testing.T) {
+	root := t.TempDir()
+	writeScanDeck(t, root, "m1.inp")
+
+	out := runLogged(t, newScanFilesCmd(), "--root", root, "--primary", "*.inp", "--secondary", "*.mesh:optional", "--json")
+	var result struct{ Jobs []map[string]json.RawMessage }
+	if err := json.Unmarshal([]byte(out), &result); err != nil || len(result.Jobs) != 1 {
+		t.Fatalf("stdout is not the scan's JSON with one job (%v):\n%s", err, out)
+	}
+	if w, ok := result.Jobs[0]["Warnings"]; !ok || !strings.Contains(string(w), "m1.mesh") {
+		t.Errorf("the job's Warnings are %s (present: %v), want the missing optional file named", w, ok)
+	}
+}
+
 // A failed --json scan leaves stdout empty and fails, as the other --json
 // commands do; the message goes to stderr with the error.
 func TestScanFilesJSONFailureLeavesStdoutEmpty(t *testing.T) {

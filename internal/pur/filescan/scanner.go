@@ -40,7 +40,7 @@ type JobFiles struct {
 	PrimaryDir  string   // Directory containing the primary file
 	PrimaryBase string   // Base name of primary file (without extension)
 	InputFiles  []string // All input files (primary + resolved secondary files)
-	Warnings    []string // Non-fatal warnings (e.g., optional file missing)
+	Warnings    []string // This job's own warnings; no Go code reads them, but 'pur scan-files --json' prints them
 }
 
 // ScanResult contains the results of a file scan operation.
@@ -49,7 +49,7 @@ type ScanResult struct {
 	TotalCount   int        // Total primary files found
 	MatchCount   int        // Jobs that passed all requirements
 	SkippedFiles []string   // Primary files skipped (with reasons)
-	Warnings     []string   // Global warnings
+	Warnings     []string   // Non-fatal warnings (e.g., optional file missing)
 	Error        string     // Fatal error if scan failed
 }
 
@@ -189,10 +189,7 @@ func ResolveSecondaryPattern(primaryDir, primaryBase string, pattern SecondaryPa
 	// A "*" stands for the primary file's stem, which is what attaches
 	// "case1.mesh" to "case1.inp"; a pattern without one names a fixed file
 	// every job in the scan shares.
-	resolvedPattern := pattern.Pattern
-	if strings.Contains(pattern.Pattern, "*") {
-		resolvedPattern = strings.ReplaceAll(pattern.Pattern, "*", primaryBase)
-	}
+	resolvedPattern := strings.ReplaceAll(pattern.Pattern, "*", primaryBase)
 
 	// Relative to the primary file's folder, and cleaned, so a subpath pattern
 	// such as "../meshes/*.cfg" resolves the way it reads.

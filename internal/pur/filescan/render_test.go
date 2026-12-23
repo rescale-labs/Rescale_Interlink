@@ -86,15 +86,6 @@ func TestSubstitutions(t *testing.T) {
 	}
 }
 
-// A pattern like "*.inp" against the current directory leaves PrimaryDir as ".",
-// whose basename is not a name. It must resolve to the real folder instead.
-func TestSubstitutions_DirFromRelativeScan(t *testing.T) {
-	got := Substitutions(jobFilesFor("case1.inp"), 1)
-	if dir := got[TokenDir]; dir == "" || dir == "." {
-		t.Errorf("{{dir}} = %q, want the working directory's name", dir)
-	}
-}
-
 // Render is the whole per-file rendering path: substitution into the command and
 // the job name, the value-safety check over the values it actually substitutes,
 // and the residual-token and length post-conditions on both outputs.

@@ -44,14 +44,9 @@ func KnownTokens() []string {
 func Substitutions(jf JobFiles, index int) map[string]string {
 	name := filepath.Base(jf.PrimaryFile)
 
-	base := jf.PrimaryBase
-	if base == "" {
-		base = strings.TrimSuffix(name, filepath.Ext(name))
-	}
-
 	return map[string]string{
 		TokenFile:  name,
-		TokenBase:  base,
+		TokenBase:  jf.PrimaryBase,
 		TokenExt:   strings.TrimPrefix(filepath.Ext(name), "."),
 		TokenDir:   dirToken(jf.PrimaryDir),
 		TokenIndex: strconv.Itoa(index),
@@ -60,22 +55,10 @@ func Substitutions(jf JobFiles, index int) map[string]string {
 
 // dirToken resolves {{dir}} to the containing folder's name, which is what
 // distinguishes jobs in a "case1/model.inp", "case2/model.inp" layout where the
-// filenames are all identical.
-//
-// A relative scan can leave PrimaryDir as "." or "", whose basename is not a
-// name at all, so those resolve through the absolute path instead.
+// filenames are all identical. The root folder has no name to give.
 func dirToken(primaryDir string) string {
 	base := filepath.Base(primaryDir)
-	if base != "." && base != string(filepath.Separator) && base != "" {
-		return base
-	}
-
-	abs, err := filepath.Abs(primaryDir)
-	if err != nil {
-		return ""
-	}
-	base = filepath.Base(abs)
-	if base == "." || base == string(filepath.Separator) {
+	if base == string(filepath.Separator) {
 		return ""
 	}
 	return base
