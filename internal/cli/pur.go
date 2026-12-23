@@ -477,7 +477,7 @@ Example:
 			// Load jobs
 			jobs, err := config.LoadJobsCSV(jobsCSV)
 			if err != nil {
-				return fmt.Errorf("failed to load jobs CSV: %w", err)
+				return reporting.UsageError(fmt.Errorf("failed to load jobs CSV: %w", err))
 			}
 
 			logger.Info().Int("count", len(jobs)).Msg("Loaded jobs")
@@ -754,7 +754,7 @@ func (f *purPipelineFlags) loadInputs(cmd *cobra.Command) (*config.Config, []mod
 
 	jobs, err := config.LoadJobsCSV(f.jobsCSV)
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to load jobs CSV: %w", err)
+		return nil, nil, reporting.UsageError(fmt.Errorf("failed to load jobs CSV: %w", err))
 	}
 
 	if err := pipeline.ValidateBatch(cfg, jobs); err != nil {
@@ -1131,7 +1131,7 @@ Example:
 			logger.Info().Msg("Loading jobs from CSV")
 			jobs, err := config.LoadJobsCSV(jobsCSV)
 			if err != nil {
-				return fmt.Errorf("failed to load jobs CSV: %w", err)
+				return reporting.UsageError(fmt.Errorf("failed to load jobs CSV: %w", err))
 			}
 
 			fmt.Printf("Loaded %d job(s) from %s\n\n", len(jobs), jobsCSV)
@@ -1143,7 +1143,7 @@ Example:
 			// Preflight validation: submit-existing requires ExtraInputFileIDs
 			for i, job := range jobs {
 				if job.ExtraInputFileIDs == "" {
-					return fmt.Errorf("job %d (%s): ExtraInputFileIDs is empty — submit-existing requires pre-uploaded file IDs", i+1, job.JobName)
+					return reporting.UsageError(fmt.Errorf("job %d (%s): ExtraInputFileIDs is empty — submit-existing requires pre-uploaded file IDs", i+1, job.JobName))
 				}
 			}
 
