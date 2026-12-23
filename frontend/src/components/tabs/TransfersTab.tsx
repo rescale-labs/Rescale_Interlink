@@ -789,6 +789,22 @@ export function TransfersTab() {
     }
   }, [tasks, lastFingerprint])
 
+  // What the header and the footer count: every transfer listed. stats covers the
+  // app's own queue alone, so the daemon's files are added from its snapshot.
+  const counts = useMemo(() => {
+    const daemon = tasks.filter(t => t.sourceLabel === 'Daemon')
+    const plus = (own: number, ...states: string[]) => own + daemon.filter(t => states.includes(t.state)).length
+    return {
+      total: stats.total + daemon.length,
+      totalActive: plus(stats.totalActive, 'queued', 'initializing', 'active', 'paused'),
+      queued: plus(stats.queued, 'queued'),
+      active: plus(stats.active, 'active'),
+      completed: plus(stats.completed, 'completed'),
+      failed: plus(stats.failed, 'failed'),
+      cancelled: plus(stats.cancelled, 'cancelled'),
+    }
+  }, [stats, tasks])
+
   // Handle cancel all
   const handleCancelAll = useCallback(() => {
     if (stats.totalActive > 0) {
@@ -819,11 +835,11 @@ export function TransfersTab() {
       <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
         <div className="text-sm">
           <span className="font-medium">
-            {stats.total === 0 ? 'No transfers' : `${stats.total} transfer${stats.total !== 1 ? 's' : ''}`}
+            {counts.total === 0 ? 'No transfers' : `${counts.total} transfer${counts.total !== 1 ? 's' : ''}`}
           </span>
-          {stats.totalActive > 0 && (
+          {counts.totalActive > 0 && (
             <span className="ml-2 text-blue-600">
-              ({stats.totalActive} active)
+              ({counts.totalActive} active)
             </span>
           )}
           {batches.length > 0 && (
@@ -930,11 +946,11 @@ export function TransfersTab() {
       {/* Footer with summary */}
       {!isEmpty && (
         <div className="flex items-center gap-4 px-4 py-2 text-xs text-gray-500 border-t border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
-          {stats.queued > 0 && <span>{stats.queued} queued</span>}
-          {stats.active > 0 && <span className="text-blue-600">{stats.active} active</span>}
-          {stats.completed > 0 && <span className="text-green-600">{stats.completed} completed</span>}
-          {stats.failed > 0 && <span className="text-red-600">{stats.failed} failed</span>}
-          {stats.cancelled > 0 && <span>{stats.cancelled} cancelled</span>}
+          {counts.queued > 0 && <span>{counts.queued} queued</span>}
+          {counts.active > 0 && <span className="text-blue-600">{counts.active} active</span>}
+          {counts.completed > 0 && <span className="text-green-600">{counts.completed} completed</span>}
+          {counts.failed > 0 && <span className="text-red-600">{counts.failed} failed</span>}
+          {counts.cancelled > 0 && <span>{counts.cancelled} cancelled</span>}
         </div>
       )}
     </div>

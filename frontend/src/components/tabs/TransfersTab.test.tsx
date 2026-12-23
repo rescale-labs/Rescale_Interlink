@@ -12,9 +12,7 @@ vi.mock('../../App', () => ({
 const app = vi.hoisted(() => ({
   GetTransferBatches: vi.fn(() => Promise.resolve([])),
   GetUngroupedTransferTasks: vi.fn(() => Promise.resolve([])),
-  GetTransferStats: vi.fn(() => Promise.resolve({
-    queued: 0, initializing: 0, active: 0, paused: 0, completed: 0, failed: 0, cancelled: 0, total: 0,
-  })),
+  GetTransferStats: vi.fn(),
   GetDaemonTransferSnapshot: vi.fn(),
   // The app's own queue has none of the daemon's files.
   GetBatchTasks: vi.fn(() => Promise.resolve([])),
@@ -45,6 +43,9 @@ const showDaemon = (snapshot: Partial<wailsapp.DaemonTransferSnapshotDTO>) => {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  app.GetTransferStats.mockResolvedValue({
+    queued: 0, initializing: 0, active: 0, paused: 0, completed: 0, failed: 0, cancelled: 0, total: 0,
+  })
   useTransferStore.setState({
     tasks: [], batches: [], expandedBatches: new Set(), batchTasks: new Map(), batchStatusFilter: new Map(),
   })
@@ -85,6 +86,36 @@ describe('TransfersTab auto-download batches', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show more (10 remaining)' }))
     expect(screen.getAllByText(/^file-\d+\.dat$/)).toHaveLength(60)
     expect(screen.queryByRole('button', { name: /Show more/ })).toBeNull()
+  })
+})
+
+describe('TransfersTab counts', () => {
+  const states = ['queued', 'active', 'completed', 'completed', 'failed']
+  const snapshot = {
+    batches: [daemonBatch({ queued: 1, active: 1, completed: 2, failed: 1 })],
+    tasks: states.map((state, i) => ({ ...failedTask(`file-${i}`, 0), state, error: '' })),
+  }
+
+  it('count the auto-downloads listed, and offer no Clear Completed for them', async () => {
+    showDaemon(snapshot)
+
+    expect(await screen.findByText('5 transfers')).toBeInTheDocument()
+    expect(screen.getByText('(2 active)')).toBeInTheDocument()
+    expect(screen.getByText('in 1 batch')).toBeInTheDocument()
+    expect(screen.getByText('2 completed')).toBeInTheDocument()
+    // That button clears the app's own list, which is empty here.
+    expect(screen.queryByRole('button', { name: 'Clear Completed' })).toBeNull()
+  })
+
+  it('add them to the app\'s own transfers', async () => {
+    app.GetTransferStats.mockResolvedValue({
+      queued: 0, initializing: 0, active: 1, paused: 0, completed: 3, failed: 0, cancelled: 0, total: 4,
+    })
+    showDaemon(snapshot)
+
+    expect(await screen.findByText('9 transfers')).toBeInTheDocument()
+    expect(screen.getByText('(3 active)')).toBeInTheDocument()
+    expect(screen.getByText('5 completed')).toBeInTheDocument()
   })
 })
 
