@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -71,4 +73,72 @@ func TestRunOrchestrator_FolderCreationFailureTerminates(t *testing.T) {
 	if result.Cancelled {
 		t.Error("a failed upload was reported as cancelled by the caller")
 	}
+}
+
+// pollCountingContext counts how often it is polled. A select that lists
+// ctx.Done() among its cases calls it once each time it runs.
+type pollCountingContext struct {
+	context.Context
+	polls atomic.Int64
+}
+
+func (c *pollCountingContext) Done() <-chan struct{} {
+	c.polls.Add(1)
+	return c.Context.Done()
+}
+
+// TestRunOrchestrator_WaitsIdleForFolders holds the last remote folder back
+// long after the local scan has ended, as a throttled platform does. The merge
+// loop has nothing to do until that folder arrives, so it must block there and
+// not go round on the file channel, which is closed by then.
+func TestRunOrchestrator_WaitsIdleForFolders(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "sub"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	writeFiles(t, filepath.Join(root, "sub"), 1)
+
+	asked := make(chan struct{})
+	answer := make(chan struct{})
+	var askedOnce, answerOnce sync.Once
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		askedOnce.Do(func() { close(asked) })
+		<-answer
+		http.Error(w, `{"detail":"folder service unavailable"}`, http.StatusBadRequest)
+	}))
+	defer server.Close()
+	release := func() { answerOnce.Do(func() { close(answer) }) }
+	defer release() // before server.Close, which waits for the handler
+
+	cfg := orchConfig(root)
+	cfg.APIClient = api.NewClientForTest(&config.Config{
+		APIBaseURL: server.URL,
+		APIKey:     "test-key",
+		ProxyMode:  "no-proxy",
+	})
+
+	ctx := &pollCountingContext{Context: context.Background()}
+	orchDone := make(chan struct{})
+	outputCh := make(chan testItem, 16)
+	dispatchDone, _ := RunOrchestrator(ctx, cfg, OrchestratorCallbacks[testItem]{
+		BuildItem:          buildTestItem,
+		OnOrchestratorDone: func(*OrchestratorResult) { close(orchDone) },
+	}, outputCh)
+	awaitClose(t, asked, "the first folder request")
+
+	// Setting up and waiting take about ten polls, however slow the machine is.
+	// A loop that goes round passes the limit within milliseconds.
+	const idleLimit = 5000
+	for deadline := time.Now().Add(500 * time.Millisecond); time.Now().Before(deadline); {
+		if polls := ctx.polls.Load(); polls > idleLimit {
+			t.Errorf("the merge loop is spinning: %d polls while one folder was being created", polls)
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	release()
+	awaitClose(t, orchDone, "OnOrchestratorDone")
+	awaitClose(t, dispatchDone, "dispatchDone")
+	drainItems(outputCh)
 }

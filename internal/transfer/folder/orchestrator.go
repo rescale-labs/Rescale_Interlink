@@ -266,14 +266,17 @@ func RunOrchestrator[T any](
 		var discoveredBytes int64
 		var discoveredDirs int
 
-		fileChClosed := false
-		folderChClosed := false
+		// A channel that has closed is set to nil, which takes its case out of
+		// the select. Left in, it is always ready, and the loop then keeps a CPU
+		// core busy until the other channel closes too: after the scan, for as
+		// long as the remote folders take to create.
+		files, folders := fileChan, (<-chan FolderReadyEvent)(folderReadyChan)
 
-		for !fileChClosed || !folderChClosed {
+		for files != nil || folders != nil {
 			select {
-			case file, ok := <-fileChan:
+			case file, ok := <-files:
 				if !ok {
-					fileChClosed = true
+					files = nil
 					continue
 				}
 				discoveredFiles++
@@ -299,9 +302,9 @@ func RunOrchestrator[T any](
 					pendingFiles[parentDir] = append(pendingFiles[parentDir], file)
 				}
 
-			case event, ok := <-folderReadyChan:
+			case event, ok := <-folders:
 				if !ok {
-					folderChClosed = true
+					folders = nil
 					continue
 				}
 				discoveredDirs++
@@ -346,11 +349,11 @@ func RunOrchestrator[T any](
 			}
 		}
 
-		// A cancel usually lands here rather than in the ctx.Done() branch
-		// above: WalkStream closes fileChan on cancellation, and a receive from
-		// a closed channel is always ready, so the merge loop normally finishes
-		// by observing both channels closed. Either way the counters are partial
-		// and callers must not read a low count as "the folder was empty".
+		// A cancel can land here rather than in the ctx.Done() branch above: it
+		// closes both channels, and a select takes any case that is ready, so
+		// the merge loop may finish by seeing both closed. Either way the
+		// counters are partial and callers must not read a low count as "the
+		// folder was empty".
 		if ctx.Err() != nil {
 			orchResult.Cancelled = true
 		}
