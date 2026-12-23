@@ -1006,7 +1006,7 @@ export function FileBrowserTab() {
             : ''
         }
         confirmText="Merge"
-        warning="Files with the same name will be uploaded as new versions."
+        warning="A file whose name is already in the folder is uploaded as a second file of that name: Rescale keeps both."
         onConfirm={confirmMerge}
         onCancel={cancelMerge}
       />
