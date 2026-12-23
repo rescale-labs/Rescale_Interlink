@@ -47,7 +47,7 @@ func renderCases(opts Options, points []designPoint) (cases []Case, jobs []model
 	jobs = make([]models.JobSpec, 0, rendered)
 
 	seenNames := make(map[string]int, len(points))
-	seenValues := make(map[string]int, len(points))
+	seenValues := make(map[string]bool, len(points))
 	duplicateValueCases := 0
 
 	for i, point := range points {
@@ -119,13 +119,11 @@ func renderCases(opts Options, points []designPoint) (cases []Case, jobs []model
 		// Identical parameter values mean identical work. Possible when a design
 		// repeats its center point, or has more points than its categorical values
 		// have combinations, so it is worth surfacing but not worth blocking.
-		if key := valuesKey(opts.Parameters, values); key != "" {
-			if _, dup := seenValues[key]; dup {
-				duplicateValueCases++
-			} else {
-				seenValues[key] = index
-			}
+		key := valuesKey(opts.Parameters, values)
+		if seenValues[key] {
+			duplicateValueCases++
 		}
+		seenValues[key] = true
 
 		if len(cases) < rendered {
 			cases = append(cases, Case{
@@ -198,7 +196,9 @@ func checkTags(index int, caseTags []string) []Problem {
 	return problems
 }
 
-// pointValues resolves one design point into rendered parameter values.
+// pointValues resolves one design point into rendered parameter values. Every
+// design gives each parameter a coordinate, and validateOptions refuses a
+// categorical parameter without values.
 func pointValues(params []Parameter, point designPoint) (map[string]string, []Problem) {
 	// Explicit cases already carry their values; they were checked against the
 	// parameter set by validateExplicitCases.
@@ -210,15 +210,6 @@ func pointValues(params []Parameter, point designPoint) (map[string]string, []Pr
 	var errs []Problem
 
 	for i, p := range params {
-		if i >= len(point.Coords) {
-			errs = append(errs, Problem{
-				Code:    CodeMissingToken,
-				Param:   p.Name,
-				Message: "design point has no coordinate for this parameter",
-			})
-			continue
-		}
-
 		value := formatValue(p, point.Coords[i])
 
 		// fmt reports a verb it cannot apply in the output itself, so a Format of
@@ -256,9 +247,6 @@ func pointValues(params []Parameter, point designPoint) (map[string]string, []Pr
 // formatValue maps a unit coordinate onto a parameter's domain.
 func formatValue(p Parameter, coord float64) string {
 	if p.Values != nil {
-		if len(p.Values) == 0 {
-			return ""
-		}
 		return p.Values[valueIndex(coord, len(p.Values))]
 	}
 
@@ -325,12 +313,8 @@ func buildJobSpec(opts Options, jobName, command string, caseTags []string) mode
 }
 
 // valuesKey is a stable identity for a case's parameter values, used to spot
-// cases that duplicate work. Returns "" when there is nothing to compare.
+// cases that duplicate work.
 func valuesKey(params []Parameter, values map[string]string) string {
-	if len(values) == 0 {
-		return ""
-	}
-
 	var b strings.Builder
 	for _, p := range params {
 		b.WriteString(p.Name)

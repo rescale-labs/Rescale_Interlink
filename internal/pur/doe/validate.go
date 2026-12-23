@@ -605,9 +605,6 @@ func warnTagVolume(opts Options) []Problem {
 // isValidTokenName reports whether name is usable as a {{name}} token. Defined
 // by round-tripping through the pattern package so the two cannot drift.
 func isValidTokenName(name string) bool {
-	if name == "" {
-		return false
-	}
 	tokens := pattern.ExtractTokens("{{" + name + "}}")
 	return len(tokens) == 1 && tokens[0] == name
 }
