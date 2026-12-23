@@ -269,16 +269,18 @@ func TestUploadFilesAbortSkipsRemainingFiles(t *testing.T) {
 }
 
 // TestReportableErrorsDropsCancellations verifies the abort summary does not list
-// the cancellations the abort itself caused.
+// the cancellations the abort itself caused, except of an upload whose remote
+// file was already deleted.
 func TestReportableErrorsDropsCancellations(t *testing.T) {
 	realFailure := UploadError{FilePath: "a.dat", Error: errors.New("500 internal server error")}
 	cancelled := UploadError{FilePath: "b.dat", Error: fmt.Errorf("S3Storage upload failed: %w", context.Canceled)}
 	cancelledFlat := UploadError{FilePath: "c.dat", Error: errors.New("upload failed: context canceled")}
 
-	aborted := &UploadResult{Aborted: true, Errors: []UploadError{realFailure, cancelled, cancelledFlat}}
+	replacing := UploadError{FilePath: "d.dat", Error: afterDelete(true, context.Canceled)}
+	aborted := &UploadResult{Aborted: true, Errors: []UploadError{realFailure, cancelled, cancelledFlat, replacing}}
 	got := aborted.reportableErrors()
-	if len(got) != 1 || got[0].FilePath != "a.dat" {
-		t.Errorf("expected only the real failure, got %+v", got)
+	if len(got) != 2 || got[0].FilePath != "a.dat" || got[1].FilePath != "d.dat" {
+		t.Errorf("expected only the real failure and the file whose remote copy is gone, got %+v", got)
 	}
 
 	// Without an abort, nothing is filtered: a cancellation then means Ctrl-C or a

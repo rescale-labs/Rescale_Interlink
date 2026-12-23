@@ -62,10 +62,29 @@ var (
 	}
 )
 
+// replacementError is why a file did not upload after the remote file it was to
+// replace had been deleted, which the user must know: neither copy is there.
+type replacementError struct{ error }
+
+func (e replacementError) Error() string {
+	return e.error.Error() + " (the existing remote file is already deleted, so upload this one again)"
+}
+
+func (e replacementError) Unwrap() error { return e.error }
+
+// afterDelete returns err, a file's failure, as a replacementError if the remote
+// file was deleted for it.
+func afterDelete(deleted bool, err error) error {
+	if !deleted {
+		return err
+	}
+	return replacementError{err}
+}
+
 // reportableErrors returns the failures worth showing the user. After a user
 // abort, whatever was mid-flight fails with a cancellation — that is the abort
 // itself, not four extra problems, and listing them buries the one line that
-// explains what happened.
+// explains what happened. One that cost the user a remote file is shown.
 func (r *UploadResult) reportableErrors() []UploadError {
 	if r == nil {
 		return nil
@@ -75,7 +94,7 @@ func (r *UploadResult) reportableErrors() []UploadError {
 	}
 	kept := make([]UploadError, 0, len(r.Errors))
 	for _, e := range r.Errors {
-		if isCancellation(e.Error) {
+		if isCancellation(e.Error) && !errors.As(e.Error, new(replacementError)) {
 			continue
 		}
 		kept = append(kept, e)
@@ -321,6 +340,7 @@ func uploadDirectoryPipelined(
 					return nil
 				}
 
+				deleted := false
 				if exists {
 					action, promptErr := fileConflictResolver.Resolve(func() (FileConflictAction, error) {
 						return promptFileConflictFn(fileName, relativePath)
@@ -344,7 +364,8 @@ func uploadDirectoryPipelined(
 							recordError(fpath, readErr)
 							return nil
 						}
-						if delErr := apiClient.DeleteFile(ctx, existingFileID); delErr != nil {
+						delErr := apiClient.DeleteFile(ctx, existingFileID)
+						if deleted = delErr == nil; !deleted {
 							logger.Error().Str("file", fileName).Err(delErr).Msg("Failed to delete existing file")
 						}
 					case FileAbort:
@@ -357,7 +378,7 @@ func uploadDirectoryPipelined(
 				// Get file info for size
 				fileInfo, statErr := os.Stat(fpath)
 				if statErr != nil {
-					recordError(fpath, statErr)
+					recordError(fpath, afterDelete(deleted, statErr))
 					return nil
 				}
 
@@ -386,6 +407,7 @@ func uploadDirectoryPipelined(
 				transferHandle.Complete()
 
 				if uploadErr != nil {
+					uploadErr = afterDelete(deleted, uploadErr)
 					fileBar.Complete("", uploadErr)
 					if hint := interruptedUploadHint(fpath); hint != "" {
 						fmt.Fprintf(uploadUI.Writer(), "\n💡 %s left a resume record.%s", filepath.Base(fpath), strings.TrimPrefix(hint, "\n💡"))
@@ -676,6 +698,7 @@ func uploadFiles(
 		}
 
 		// SAFE MODE: Handle conflicts BEFORE upload
+		deleted := false
 		if cfg.CheckConflictsBeforeUpload && exists {
 			action, ok := resolveConflict(fpath, relativePath, fileName)
 			if !ok {
@@ -688,7 +711,8 @@ func uploadFiles(
 				return nil
 			case FileOverwriteOnce, FileOverwriteAll:
 				logger.Info().Str("file", fileName).Str("file_id", existingFileID).Msg("Deleting existing file before overwrite")
-				if err := apiClient.DeleteFile(ctx, existingFileID); err != nil {
+				err := apiClient.DeleteFile(ctx, existingFileID)
+				if deleted = err == nil; !deleted {
 					logger.Error().Str("file", fileName).Err(err).Msg("Failed to delete existing file")
 				}
 			case FileAbort:
@@ -700,7 +724,7 @@ func uploadFiles(
 		// Get file info
 		fileInfo, statErr := os.Stat(fpath)
 		if statErr != nil {
-			fail(ctx, fpath, statErr, "Error getting file info")
+			fail(ctx, fpath, afterDelete(deleted, statErr), "Error getting file info")
 			return nil
 		}
 
@@ -807,7 +831,7 @@ func uploadFiles(
 					if retryErr != nil {
 						fileBar.Complete("", retryErr)
 						logger.Error().Err(retryErr).Msg("Upload failed after overwrite")
-						recordError(fpath, retryErr)
+						recordError(fpath, afterDelete(true, retryErr))
 						return nil
 					}
 
@@ -828,7 +852,7 @@ func uploadFiles(
 			}
 
 			// Handle other upload errors
-			fail(ctx, fpath, uploadErr, "Upload failed")
+			fail(ctx, fpath, afterDelete(deleted, uploadErr), "Upload failed")
 			return nil
 		}
 

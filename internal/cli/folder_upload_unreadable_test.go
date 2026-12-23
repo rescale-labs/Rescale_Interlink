@@ -25,7 +25,7 @@ import (
 // its paths the modes for the test.
 func treeWithModes(t *testing.T, files []string, modes map[string]os.FileMode) string {
 	t.Helper()
-	if runtime.GOOS == "windows" {
+	if runtime.GOOS == "windows" && len(modes) > 0 {
 		t.Skip("a mode does not keep anything from being read on Windows")
 	}
 	root := filepath.Join(t.TempDir(), "tree")
@@ -125,19 +125,43 @@ func TestUploadDirPassesOverASystemFolderItCannotRead(t *testing.T) {
 	}
 }
 
-// Overwrite deletes the remote file for good before the upload starts. A local
-// file that cannot be read keeps its remote copy and is named among the files
-// that failed; one that can be read replaces it.
-func TestUploadDirKeepsTheRemoteCopyOfAFileItCannotRead(t *testing.T) {
-	defer func(exists func(context.Context, *api.Client, *folder.FolderCache, string, string) (string, bool, error),
-		prompt func(string, string) (FileConflictAction, error),
-		upload func(context.Context, upload.UploadParams) (*models.CloudFile, error), client func() (*api.Client, error)) {
-		checkFileExistsFn, promptFileConflictFn, uploadFileFn, getAPIClientFn = exists, prompt, upload, client
-	}(checkFileExistsFn, promptFileConflictFn, uploadFileFn, getAPIClientFn)
+// overwriteEverything makes every file of an upload meet a remote one of its
+// name, with the ID remote-<name>, and answers Overwrite for one test.
+func overwriteEverything(t *testing.T) {
+	t.Helper()
+	exists, prompt, uploadFile := checkFileExistsFn, promptFileConflictFn, uploadFileFn
+	t.Cleanup(func() { checkFileExistsFn, promptFileConflictFn, uploadFileFn = exists, prompt, uploadFile })
 	checkFileExistsFn = func(_ context.Context, _ *api.Client, _ *folder.FolderCache, _, name string) (string, bool, error) {
 		return "remote-" + name, true, nil
 	}
 	promptFileConflictFn = func(string, string) (FileConflictAction, error) { return FileOverwriteAll, nil }
+}
+
+// useDeletingAPI points the CLI at a platform that creates folders, and answers
+// the delete of a file with the status deleted returns for its ID.
+func useDeletingAPI(t *testing.T, deleted func(id string) int) {
+	t.Helper()
+	tree := &folderTreeAPI{children: map[string][]string{}}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			w.WriteHeader(deleted(filepath.Base(r.URL.Path)))
+			return
+		}
+		tree.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	client := getAPIClientFn
+	t.Cleanup(func() { getAPIClientFn = client })
+	getAPIClientFn = func() (*api.Client, error) {
+		return api.NewClientForTest(&config.Config{APIBaseURL: server.URL, APIKey: "test"}), nil
+	}
+}
+
+// Overwrite deletes the remote file for good before the upload starts. A local
+// file that cannot be read keeps its remote copy and is named among the files
+// that failed; one that can be read replaces it.
+func TestUploadDirKeepsTheRemoteCopyOfAFileItCannotRead(t *testing.T) {
+	overwriteEverything(t)
 	var mu sync.Mutex
 	var did []string
 	uploadFileFn = func(_ context.Context, p upload.UploadParams) (*models.CloudFile, error) {
@@ -150,21 +174,12 @@ func TestUploadDirKeepsTheRemoteCopyOfAFileItCannotRead(t *testing.T) {
 	for _, flags := range [][]string{nil, {"--sequential", "--check-conflicts"}} {
 		t.Run(strings.Join(flags, " "), func(t *testing.T) {
 			did = nil
-			tree := &folderTreeAPI{children: map[string][]string{}}
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Method != http.MethodDelete {
-					tree.ServeHTTP(w, r)
-					return
-				}
+			useDeletingAPI(t, func(id string) int {
 				mu.Lock()
 				defer mu.Unlock()
-				did = append(did, "delete "+filepath.Base(r.URL.Path))
-				w.WriteHeader(http.StatusNoContent)
-			}))
-			defer server.Close()
-			getAPIClientFn = func() (*api.Client, error) {
-				return api.NewClientForTest(&config.Config{APIBaseURL: server.URL, APIKey: "test"}), nil
-			}
+				did = append(did, "delete "+id)
+				return http.StatusNoContent
+			})
 
 			root := treeWithModes(t, []string{"closed/x.txt", "secret.txt", "z.txt"},
 				map[string]os.FileMode{"closed": 0o444, "secret.txt": 0}) // closed can be listed, not entered
@@ -179,6 +194,40 @@ func TestUploadDirKeepsTheRemoteCopyOfAFileItCannotRead(t *testing.T) {
 			}
 			for _, name := range []string{"closed/x.txt", "secret.txt"} {
 				if want := "  - " + name + ": cannot read the local file, so the existing remote file was kept: "; !strings.Contains(e.printed, want) {
+					t.Errorf("the command printed\n%s\nwant %q", e.printed, want)
+				}
+			}
+		})
+	}
+}
+
+// An upload can still fail once the remote file it replaces has been deleted.
+// The failed file's line then says that the remote one is gone too, and does
+// not when the platform refused the delete.
+func TestUploadDirSaysThatTheRemoteCopyIsGone(t *testing.T) {
+	overwriteEverything(t)
+	uploadFileFn = func(_ context.Context, p upload.UploadParams) (*models.CloudFile, error) {
+		return nil, &os.PathError{Op: "open", Path: filepath.Base(p.LocalPath), Err: os.ErrPermission}
+	}
+	for _, flags := range [][]string{nil, {"--sequential", "--check-conflicts", "--continue-on-error"}} {
+		t.Run(strings.Join(flags, " "), func(t *testing.T) {
+			useDeletingAPI(t, func(id string) int {
+				if id == "remote-kept.txt" {
+					return http.StatusForbidden
+				}
+				return http.StatusNoContent
+			})
+			root := treeWithModes(t, []string{"gone.txt", "kept.txt"}, nil)
+			e := transferRun{}.runCommand(t, "rescale-int folders upload-dir", newFoldersUploadDirCmd(),
+				append([]string{root, "--parent-id", "lib"}, flags...)...)
+			if e.err == nil || e.report {
+				t.Errorf("the command returned %v (error report: %v), want a failure and no report", e.err, e.report)
+			}
+			for _, want := range []string{
+				"  - gone.txt: open gone.txt: permission denied (the existing remote file is already deleted, so upload this one again)\n",
+				"  - kept.txt: open kept.txt: permission denied\n",
+			} {
+				if !strings.Contains(e.printed, want) {
 					t.Errorf("the command printed\n%s\nwant %q", e.printed, want)
 				}
 			}
