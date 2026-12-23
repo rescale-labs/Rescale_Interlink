@@ -12,7 +12,6 @@ interface ConfigState {
   // Connection state
   connectionStatus: 'unknown' | 'testing' | 'connected' | 'failed';
   connectionEmail: string | null;
-  connectionFullName: string | null;
   workspaceId: string | null;
   workspaceName: string | null;
   connectionError: string | null;
@@ -21,7 +20,6 @@ interface ConfigState {
   // Loading states
   isLoading: boolean;
   isSaving: boolean;
-  error: string | null;
 
   // Actions
   fetchConfig: () => Promise<void>;
@@ -32,8 +30,6 @@ interface ConfigState {
   clearSavedAPIKey: () => Promise<wailsapp.ClearSavedAPIKeyResultDTO>;
   loadConfigFromFile: (path: string) => Promise<void>;
   testConnection: () => Promise<void>;
-  selectDirectory: (title: string) => Promise<string>;
-  selectFile: (title: string) => Promise<string>;
 }
 
 // The one guard for every path that replaces the effective API key: a typed key,
@@ -52,17 +48,15 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
   credentialSource: null,
   connectionStatus: 'unknown',
   connectionEmail: null,
-  connectionFullName: null,
   workspaceId: null,
   workspaceName: null,
   connectionError: null,
   lastConnectionTest: null,
   isLoading: false,
   isSaving: false,
-  error: null,
 
   fetchConfig: async () => {
-    set({ isLoading: true, error: null });
+    set({ isLoading: true });
     try {
       const [config, credentialSource] = await Promise.all([
         App.GetConfig(),
@@ -70,11 +64,8 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       ]);
       syncCatalogsToAPIKey(config.apiKey || '');
       set({ config, credentialSource, isLoading: false });
-    } catch (err) {
-      set({
-        error: err instanceof Error ? err.message : String(err),
-        isLoading: false
-      });
+    } catch {
+      set({ isLoading: false });
     }
   },
 
@@ -131,23 +122,20 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
     const { config } = get();
     if (!config) return;
 
-    set({ isSaving: true, error: null });
+    set({ isSaving: true });
     try {
       await App.UpdateConfig(config);
       await App.SaveConfig();
       await get().fetchCredentialSource();
       set({ isSaving: false });
     } catch (err) {
-      set({
-        error: err instanceof Error ? err.message : String(err),
-        isSaving: false
-      });
+      set({ isSaving: false });
       throw err;
     }
   },
 
   clearSavedAPIKey: async () => {
-    set({ isSaving: true, error: null });
+    set({ isSaving: true });
     try {
       const result = await App.ClearSavedAPIKey();
       const config = await App.GetConfig();
@@ -157,7 +145,6 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         credentialSource: result.credentialSource,
         connectionStatus: 'unknown',
         connectionEmail: null,
-        connectionFullName: null,
         workspaceId: null,
         workspaceName: null,
         connectionError: null,
@@ -165,26 +152,20 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       });
       return result;
     } catch (err) {
-      set({
-        error: err instanceof Error ? err.message : String(err),
-        isSaving: false
-      });
+      set({ isSaving: false });
       throw err;
     }
   },
 
   loadConfigFromFile: async (path: string) => {
-    set({ isLoading: true, error: null });
+    set({ isLoading: true });
     try {
       await App.LoadConfigFromPath(path);
       // The imported file can carry another account's key; fetchConfig is where
       // that reaches the store, so the guard runs there rather than again here.
       await get().fetchConfig();
     } catch (err) {
-      set({
-        error: err instanceof Error ? err.message : String(err),
-        isLoading: false
-      });
+      set({ isLoading: false });
       throw err;
     }
   },
@@ -209,7 +190,6 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         set({
           connectionStatus: 'connected',
           connectionEmail: result.email || null,
-          connectionFullName: result.fullName || null,
           workspaceId: result.workspaceId || null,
           workspaceName: result.workspaceName || null,
           connectionError: null,
@@ -219,7 +199,6 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         set({
           connectionStatus: 'failed',
           connectionEmail: null,
-          connectionFullName: null,
           workspaceId: null,
           workspaceName: null,
           connectionError: result.error || 'Connection failed',
@@ -233,13 +212,5 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         lastConnectionTest: new Date(),
       });
     }
-  },
-
-  selectDirectory: async (title: string) => {
-    return App.SelectDirectory(title);
-  },
-
-  selectFile: async (title: string) => {
-    return App.SelectFile(title);
   },
 }));

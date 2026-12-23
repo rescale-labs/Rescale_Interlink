@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { EventsOn } from '../../wailsjs/runtime/runtime';
 import { EVENT_NAMES } from '../types/events';
-import type { LogEventDTO, LogLevel, StateChangeEventDTO } from '../types';
+import type { LogEventDTO, LogLevel, StateChangeEventDTO, TransferEventDTO } from '../types';
 
 // Two-tier ring buffer: WARN/ERROR entries are never evicted by DEBUG/INFO volume.
 // Total capacity remains 10,000 entries (same memory footprint).
@@ -23,8 +23,7 @@ interface LogEntry {
   message: string;
   stage: string;
   jobName: string;
-  error?: string;
-  // Cached for performance (matching Fyne optimization)
+  // Built once per entry: the search filter and the export read them for every row.
   formattedText: string;
   lowerText: string;
 }
@@ -59,8 +58,6 @@ interface LogState {
   debugInfoLogs: LogEntry[];
   warnErrorLogs: LogEntry[];
   logVersion: number; // Increments on every addLog — lightweight change counter for useMemo
-  errorCount: number;
-  warningCount: number;
   stats: LogStats;
   startTime: Date;
 
@@ -115,8 +112,6 @@ export const useLogStore = create<LogState>((set, get) => ({
   debugInfoLogs: [],
   warnErrorLogs: [],
   logVersion: 0,
-  errorCount: 0,
-  warningCount: 0,
   stats: { total: 0, errors: 0, warnings: 0, uptime: 0 },
   startTime: new Date(),
   levelFilter: 'INFO' as LogLevel,
@@ -133,7 +128,6 @@ export const useLogStore = create<LogState>((set, get) => ({
       message: event.message,
       stage: event.stage,
       jobName: event.jobName,
-      error: event.error,
       formattedText,
       lowerText: formattedText.toLowerCase(),
     };
@@ -141,8 +135,8 @@ export const useLogStore = create<LogState>((set, get) => ({
     set((state) => {
       let newDebugInfo = state.debugInfoLogs;
       let newWarnError = state.warnErrorLogs;
-      let newErrorCount = state.errorCount;
-      let newWarningCount = state.warningCount;
+      let newErrorCount = state.stats.errors;
+      let newWarningCount = state.stats.warnings;
 
       if (isWarnOrError(entry.level)) {
         // Route to protected WARN/ERROR tier
@@ -175,8 +169,6 @@ export const useLogStore = create<LogState>((set, get) => ({
         debugInfoLogs: newDebugInfo,
         warnErrorLogs: newWarnError,
         logVersion: state.logVersion + 1,
-        errorCount: newErrorCount,
-        warningCount: newWarningCount,
         stats: {
           total,
           errors: newErrorCount,
@@ -205,8 +197,6 @@ export const useLogStore = create<LogState>((set, get) => ({
       debugInfoLogs: [],
       warnErrorLogs: [],
       logVersion: 0,
-      errorCount: 0,
-      warningCount: 0,
       stats: { total: 0, errors: 0, warnings: 0, uptime: 0 },
       startTime: new Date(),
       overallMessage: 'Ready',
@@ -278,17 +268,8 @@ export const useLogStore = create<LogState>((set, get) => ({
   setupEventListeners: () => {
     const { addLog, updateFromStateChange } = get();
 
-    const handleLog = (event: LogEventDTO) => {
-      addLog(event);
-    };
-
-    // Handle state change events to update status bar
-    const handleStateChange = (event: StateChangeEventDTO) => {
-      updateFromStateChange(event);
-    };
-
     // Handle transfer events with errors
-    const handleTransfer = (event: { timestamp: string; taskId: string; taskType: string; name: string; size: number; progress: number; speed: number; error?: string }) => {
+    const handleTransfer = (event: TransferEventDTO) => {
       if (event.error) {
         addLog({
           timestamp: event.timestamp,
@@ -301,9 +282,9 @@ export const useLogStore = create<LogState>((set, get) => ({
     };
 
     // Use unsub callbacks, NEVER EventsOff (would remove other stores' listeners)
-    const unsubLog = EventsOn(EVENT_NAMES.LOG, handleLog);
+    const unsubLog = EventsOn(EVENT_NAMES.LOG, addLog);
     const unsubTransfer = EventsOn(EVENT_NAMES.TRANSFER, handleTransfer);
-    const unsubStateChange = EventsOn(EVENT_NAMES.STATE_CHANGE, handleStateChange);
+    const unsubStateChange = EventsOn(EVENT_NAMES.STATE_CHANGE, updateFromStateChange);
 
     return () => {
       unsubLog();

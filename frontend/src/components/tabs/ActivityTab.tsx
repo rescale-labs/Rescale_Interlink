@@ -65,7 +65,6 @@ interface LogEntry {
   message: string;
   stage: string;
   jobName: string;
-  error?: string;
   formattedText: string;
   lowerText: string;
 }
