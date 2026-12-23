@@ -159,6 +159,7 @@ Logs may contain:
 - Job and file identifiers
 - Job, file and folder names, and local paths
 - Error messages
+- Rate limit, retry and other transfer notices
 - Transfer progress
 
 Interlink does not log the API key, the proxy password, encryption keys or file contents.
@@ -354,7 +355,9 @@ The following are **not reportable** (users can fix these themselves, or nothing
 - Timeout errors
 - Disk space errors
 - Errors classified as client errors (bad input, such as a wrong ID or bad parameters)
-- Local filesystem refusals (permissions, missing path, read-only volume)
+- Local filesystem refusals (permissions, missing path, read-only volume, a link or
+  anything else that is not a file where a download or a CSV save would write)
+- A source file that changed during its upload
 - User cancellation, and daemon-stopped
 - Rate limit responses (429)
 
@@ -366,12 +369,14 @@ Two further filters run ahead of `IsReportable()` on the CLI and daemon path, in
 
 - **Usage errors** — a missing required flag, an unknown flag, conflicting flags, a
   refusal to prompt without a terminal, a user abort, an output file that already
-  exists, a PUR state file that does not match the jobs CSV, a refused `daemon run`, a
-  `daemon stop` that timed out or could not reach the daemon, or a pre-flight validation
-  failure ("no valid files to upload"). These are user mistakes or local conditions, not
-  system failures. An error marked as a usage error is also refused by `IsReportable()`
-  itself, so the GUI does not offer a report for one either (for example "No files found
-  in the selected paths").
+  exists, a word that is no subcommand of its group, a jobs CSV in which `pur plan` finds
+  errors, a PUR state file that is missing or does not match the jobs CSV, a file name from
+  the platform that cannot be used for a local file, a refused `daemon run`, a `daemon stop`
+  that timed out or could not reach the daemon, asking for the rate limit coordinator's
+  status when none runs, or a pre-flight validation failure ("no valid files to upload").
+  These are user mistakes or local conditions, not system failures. An error marked as a
+  usage error is also refused by `IsReportable()` itself, so the GUI does not offer a report
+  for one either (for example "No files found in the selected paths").
 - **Aggregate roll-ups** — the batch summary a command returns after it has already
   reported each failure item by item (`N file(s) failed to upload`,
   `N of M job(s) failed`, and similar). Reporting the roll-up as well would duplicate
@@ -384,7 +389,9 @@ failure is a debug-only note rather than a warning that competes with the real f
 ### Redaction
 
 Error text is redacted on its way to the terminal, the GUI, the logs, the daemon's
-records and error reports. The first layer (`RedactSecrets`) removes
+records and error reports. So are the standard logger's diagnostics and the rate limit, API
+retry and storage retry notices, wherever they are shown: on the terminal, in the Activity
+tab and in auto-download's log. The first layer (`RedactSecrets`) removes
 credentials and keeps the surrounding text:
 - Signed-URL parameters (Azure SAS `sig`, `se`, `sp`, `sv` and the like; S3 `X-Amz-*`),
   plain or HTML-, percent- or JSON-escaped → `name=REDACTED`
