@@ -124,13 +124,6 @@ func SetGlobalNotifyFunc(fn func(level, message string)) {
 	globalNotifyFn = fn
 }
 
-// getGlobalNotifyFn returns the current global notification function.
-func getGlobalNotifyFn() func(level, message string) {
-	globalNotifyMu.Lock()
-	defer globalNotifyMu.Unlock()
-	return globalNotifyFn
-}
-
 // NotifyFunc returns the process-level rate limit visibility callback, or nil if
 // none is registered. Exported so packages that make the API calls being
 // throttled or retried can route their own "why is this stalling" notices
@@ -138,7 +131,9 @@ func getGlobalNotifyFn() func(level, message string) {
 // Resolve it at emit time — the callback is registered during startup, which may
 // be after long-lived objects were constructed.
 func NotifyFunc() func(level, message string) {
-	return getGlobalNotifyFn()
+	globalNotifyMu.Lock()
+	defer globalNotifyMu.Unlock()
+	return globalNotifyFn
 }
 
 // GlobalStore returns the process-level singleton LimiterStore.
@@ -253,7 +248,7 @@ func (s *LimiterStore) GetLimiter(baseURL, apiKey string, scope Scope) *RateLimi
 
 	// Wire visibility: hard limit and notification callback
 	limiter.SetHardLimit(cfg.HardLimitPerS)
-	if fn := getGlobalNotifyFn(); fn != nil {
+	if fn := NotifyFunc(); fn != nil {
 		limiter.SetNotifyFunc(fn)
 	}
 

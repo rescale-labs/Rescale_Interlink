@@ -212,19 +212,6 @@ func (rl *RateLimiter) emitUtilizationNotice(actualWait time.Duration) {
 	fn("warn", msg)
 }
 
-// TryAcquire attempts to acquire one token without blocking.
-// Returns true if a token was acquired, false otherwise.
-// Exported for use by the coordinator server.
-func (rl *RateLimiter) TryAcquire() bool {
-	return rl.tryAcquire()
-}
-
-// TimeUntilNextToken returns the estimated time until the next token is available.
-// Exported for use by the coordinator server.
-func (rl *RateLimiter) TimeUntilNextToken() time.Duration {
-	return rl.timeUntilNextToken()
-}
-
 // Reconfigure changes the rate and burst parameters of a running limiter.
 // Used to switch between full/lease/emergency rates when coordinator
 // connectivity changes. If current tokens exceed the new burst, they are capped.
@@ -344,15 +331,15 @@ func (rl *RateLimiter) Wait(ctx context.Context) error {
 	}
 }
 
-// tryAcquire attempts to acquire one token without blocking.
+// TryAcquire attempts to acquire one token without blocking.
 // Returns true if a token was acquired, false otherwise.
-func (rl *RateLimiter) tryAcquire() bool {
+func (rl *RateLimiter) TryAcquire() bool {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 	return rl.tryAcquireUnlocked()
 }
 
-// tryAcquireUnlocked is the lock-free version of tryAcquire.
+// tryAcquireUnlocked is the lock-free version of TryAcquire.
 // Caller MUST hold rl.mu.
 func (rl *RateLimiter) tryAcquireUnlocked() bool {
 	// A server-mandated cooldown outranks the bucket: tokens that refilled
@@ -383,14 +370,14 @@ func (rl *RateLimiter) tryAcquireUnlocked() bool {
 	return false
 }
 
-// timeUntilNextToken calculates how long to wait until at least one token is available.
-func (rl *RateLimiter) timeUntilNextToken() time.Duration {
+// TimeUntilNextToken calculates how long to wait until at least one token is available.
+func (rl *RateLimiter) TimeUntilNextToken() time.Duration {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 	return rl.timeUntilNextTokenUnlocked()
 }
 
-// timeUntilNextTokenUnlocked is the lock-free version of timeUntilNextToken.
+// timeUntilNextTokenUnlocked is the lock-free version of TimeUntilNextToken.
 // Caller MUST hold rl.mu.
 func (rl *RateLimiter) timeUntilNextTokenUnlocked() time.Duration {
 	var wait time.Duration

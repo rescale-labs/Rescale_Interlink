@@ -85,7 +85,7 @@ func TestStoreSharedStateSurvivesNewClient(t *testing.T) {
 	// Simulate first client consuming tokens
 	l1 := s.GetLimiter("https://platform.rescale.com", "key-abc", ScopeUser)
 	for i := 0; i < 10; i++ {
-		l1.tryAcquire()
+		l1.TryAcquire()
 	}
 	tokensAfterConsume := l1.GetCurrentTokens()
 

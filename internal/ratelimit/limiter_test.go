@@ -52,7 +52,7 @@ func TestTokenBucketRefill(t *testing.T) {
 	for i, c := range cases {
 		rl := NewRateLimiter(c.rate, c.burst)
 		for j := 0; j < c.drain; j++ {
-			rl.tryAcquire()
+			rl.TryAcquire()
 		}
 		limiters[i] = rl
 	}
@@ -73,7 +73,7 @@ func TestWaitBlocksUntilTokenAvailable(t *testing.T) {
 	rl := NewRateLimiter(10.0, 1.0) // 10 tokens/sec, 1 max
 
 	// Consume the only token
-	rl.tryAcquire()
+	rl.TryAcquire()
 
 	// Wait should block briefly then succeed
 	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
@@ -98,7 +98,7 @@ func TestWaitRespectsContextCancellation(t *testing.T) {
 	rl := NewRateLimiter(0.1, 1.0) // Very slow refill
 
 	// Consume the only token
-	rl.tryAcquire()
+	rl.TryAcquire()
 
 	// Cancel context quickly
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
@@ -389,7 +389,7 @@ func TestReconfigurePreservesTokensWhenPossible(t *testing.T) {
 
 	// Consume 95 tokens (leaves ~5)
 	for i := 0; i < 95; i++ {
-		rl.tryAcquire()
+		rl.TryAcquire()
 	}
 
 	// Reconfigure to a higher burst — tokens should be preserved
@@ -432,7 +432,7 @@ func TestNotifyCallbackFires(t *testing.T) {
 	})
 
 	// Drain bucket and wait for token (forces a wait)
-	rl.tryAcquire()
+	rl.TryAcquire()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	if err := rl.Wait(ctx); err != nil {
@@ -462,7 +462,7 @@ func TestNotifyCallbackSilentBelowThreshold(t *testing.T) {
 	})
 
 	// Drain bucket and wait
-	rl.tryAcquire()
+	rl.TryAcquire()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := rl.Wait(ctx); err != nil {
