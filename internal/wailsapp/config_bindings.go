@@ -227,7 +227,9 @@ func (a *App) SaveConfig() error {
 		removed, err := removeSavedAPIKeyTokenFiles()
 		if err != nil {
 			a.logError("config", fmt.Sprintf("Failed to remove token file: %v", err))
-		} else if removed > 0 {
+			return fmt.Errorf("failed to remove the saved API key: %w", err)
+		}
+		if removed > 0 {
 			a.logInfo("config", "API key cleared, token file removed")
 		}
 	}

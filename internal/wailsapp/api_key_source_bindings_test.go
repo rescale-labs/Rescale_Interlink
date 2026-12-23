@@ -102,6 +102,49 @@ func TestSettingsReachRunsAfterClearingTheSavedKey(t *testing.T) {
 	}
 }
 
+// Clearing the saved key removes every token file the app reads: the current one
+// and that of an earlier version.
+func TestClearSavedAPIKeyRemovesEveryTokenFile(t *testing.T) {
+	setIsolatedUserConfigEnv(t)
+	t.Setenv("RESCALE_API_KEY", "")
+	current := config.GetDefaultTokenPath()
+	earlier := filepath.Join(os.Getenv("HOME"), ".config", "rescale-int", "token")
+	if runtime.GOOS == "windows" {
+		earlier = filepath.Join(os.Getenv("APPDATA"), "Rescale", "Interlink", "token")
+	}
+	for _, path := range []string{current, earlier} {
+		if err := config.WriteTokenFile(path, "FAKE-key"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app := appWithSettings(t, config.Config{APIKey: "FAKE-key"})
+
+	result, err := app.ClearSavedAPIKey()
+
+	if err != nil || !result.Removed || result.CredentialSource.HasSavedToken || app.settings().APIKey != "" {
+		t.Errorf("ClearSavedAPIKey gave %+v, %v and settings with the key %q; want it removed and none in use", result, err, app.settings().APIKey)
+	}
+	for _, path := range []string{current, earlier} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("%s is still there (%v)", path, err)
+		}
+	}
+}
+
+// A save of settings without a key fails when the token file cannot be removed.
+func TestSaveConfigFailsWhenTheTokenFileCannotBeRemoved(t *testing.T) {
+	setIsolatedUserConfigEnv(t)
+	// A folder with something in it, which cannot be removed as a file is.
+	if err := os.MkdirAll(filepath.Join(config.GetDefaultTokenPath(), "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	app := appWithSettings(t, config.Config{})
+
+	if err := app.SaveConfig(); err == nil || !strings.Contains(err.Error(), "failed to remove the saved API key") {
+		t.Errorf("SaveConfig returned %v, want it to say that the key was not removed", err)
+	}
+}
+
 func TestCredentialSourceWarning_NotShownOnNonWindows(t *testing.T) {
 	setIsolatedUserConfigEnv(t)
 	t.Setenv("RESCALE_API_KEY", "env-key")

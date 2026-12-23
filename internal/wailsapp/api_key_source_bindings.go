@@ -29,7 +29,7 @@ type ClearSavedAPIKeyResultDTO struct {
 	CredentialSource CredentialSourceDTO `json:"credentialSource"`
 }
 
-// ClearSavedAPIKey removes the saved token file and refreshes in-memory config
+// ClearSavedAPIKey removes the saved token files and refreshes in-memory config
 // from the remaining GUI-supported sources.
 func (a *App) ClearSavedAPIKey() (ClearSavedAPIKeyResultDTO, error) {
 	removed, err := removeSavedAPIKeyTokenFiles()
@@ -151,16 +151,20 @@ func legacyAPIKeyPresent() bool {
 	return err == nil && strings.TrimSpace(cfg.APIKey) != ""
 }
 
-func removeSavedAPIKeyTokenFiles() (int, error) {
-	tokenPath := config.GetDefaultTokenPath()
-	if tokenPath == "" {
-		return 0, nil
-	}
-	if err := os.Remove(tokenPath); err != nil {
-		if os.IsNotExist(err) {
-			return 0, nil
+// removeSavedAPIKeyTokenFiles removes every token file the app reads and says
+// how many there were. GetDefaultTokenPath names this version's file while it is
+// there, and then an earlier version's.
+func removeSavedAPIKeyTokenFiles() (removed int, err error) {
+	for {
+		tokenPath := config.GetDefaultTokenPath()
+		if tokenPath == "" {
+			return removed, nil
 		}
-		return 0, err
+		if err := os.Remove(tokenPath); os.IsNotExist(err) {
+			return removed, nil
+		} else if err != nil {
+			return removed, err
+		}
+		removed++
 	}
-	return 1, nil
 }
