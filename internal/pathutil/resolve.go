@@ -14,8 +14,8 @@ import (
 // user folders (like Downloads) are junction points but the target subdirectory
 // doesn't exist yet.
 //
-// This function is used consistently across CLI, GUI, and Tray to ensure
-// paths are resolved the same way regardless of entry point.
+// The CLI, the app and PUR all resolve paths with it, so that a path means the
+// same regardless of entry point.
 func ResolveAbsolutePath(path string) (string, error) {
 	if path == "" {
 		return os.Getwd()
