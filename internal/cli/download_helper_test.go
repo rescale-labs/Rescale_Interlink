@@ -300,7 +300,7 @@ func TestFormatDownloadErrorStorageResponse(t *testing.T) {
 			if got.Error() != want {
 				t.Errorf("got\n%s\nwant\n%s", got, want)
 			}
-			class := reporting.Classify(got, reporting.CategoryTransfer, "", "").ErrorClass
+			class := reporting.Classify(got, reporting.CategoryTransfer, "").ErrorClass
 			if reportable := reporting.IsReportable(got, reporting.CategoryTransfer); class != tt.class || reportable != tt.reportable {
 				t.Errorf("classed %s, reportable %v; want %s, %v", class, reportable, tt.class, tt.reportable)
 			}

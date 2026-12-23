@@ -1244,7 +1244,7 @@ func (ts *TransferService) reportTotalBatchFailure(batchID, direction string) {
 		return // Nothing concrete to report
 	}
 	reporting.ClassifyAndPublish(ts.eventBus, representative,
-		reporting.CategoryTransfer, "folder_"+direction, "")
+		reporting.CategoryTransfer, "folder_"+direction)
 }
 
 // reportPartialBatchFailure inspects failed tasks in a partial-failure batch, determines the
@@ -1276,7 +1276,7 @@ func (ts *TransferService) reportPartialBatchFailure(batchID, direction string, 
 		// Use normal reporting path — these are already reportable via IsReportable.
 		// Re-classify using the representative error so the classifier sees the original markers.
 		reporting.ClassifyAndPublish(ts.eventBus, representativeErr,
-			reporting.CategoryTransfer, "folder_"+direction, "")
+			reporting.CategoryTransfer, "folder_"+direction)
 		return
 	}
 
@@ -1284,7 +1284,7 @@ func (ts *TransferService) reportPartialBatchFailure(batchID, direction string, 
 	err := fmt.Errorf("batch %s partial failure: %d/%d succeeded, %d failed; representative error: %w",
 		direction, bs.Completed, bs.Total, bs.Failed, representativeErr)
 
-	classified := reporting.Classify(err, reporting.CategoryTransfer, "folder_"+direction, "")
+	classified := reporting.Classify(err, reporting.CategoryTransfer, "folder_"+direction)
 	if classified == nil {
 		return
 	}
@@ -1292,7 +1292,7 @@ func (ts *TransferService) reportPartialBatchFailure(batchID, direction string, 
 	var timeline []events.SanitizedTimelineEntry
 	if ts.eventBus != nil {
 		raw := ts.eventBus.RecentEvents()
-		timeline = reporting.RedactTimeline(raw, 20)
+		timeline = reporting.RedactTimeline(raw)
 	}
 
 	ts.eventBus.Publish(&events.ReportableErrorEvent{
@@ -1304,7 +1304,6 @@ func (ts *TransferService) reportPartialBatchFailure(batchID, direction string, 
 		Category:     string(classified.Category),
 		Severity:     string(classified.Severity),
 		Operation:    classified.Operation,
-		Backend:      classified.Backend,
 		ErrorMessage: classified.ErrorMessage,
 		ErrorClass:   string(classified.ErrorClass),
 		Timeline:     timeline,

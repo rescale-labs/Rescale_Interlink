@@ -26,7 +26,7 @@ import (
 
 func TestClassify_BasicError(t *testing.T) {
 	err := errors.New("upload failed: connection refused")
-	c := Classify(err, CategoryTransfer, "folder_upload", "s3")
+	c := Classify(err, CategoryTransfer, "folder_upload")
 	if c == nil {
 		t.Fatal("expected non-nil ClassifiedError")
 	}
@@ -46,7 +46,7 @@ func TestClassify_BasicError(t *testing.T) {
 
 func TestClassify_AuthError_IsCritical(t *testing.T) {
 	err := errors.New("401 unauthorized")
-	c := Classify(err, CategoryAuth, "test_connection", "")
+	c := Classify(err, CategoryAuth, "test_connection")
 	if c.Severity != SeverityCritical {
 		t.Errorf("expected severity %q, got %q", SeverityCritical, c.Severity)
 	}
@@ -56,7 +56,7 @@ func TestClassify_AuthError_IsCritical(t *testing.T) {
 }
 
 func TestClassify_Nil(t *testing.T) {
-	c := Classify(nil, CategoryTransfer, "op", "")
+	c := Classify(nil, CategoryTransfer, "op")
 	if c != nil {
 		t.Error("expected nil for nil error")
 	}
@@ -312,7 +312,7 @@ func TestClassify_S3ResponseError(t *testing.T) {
 		{s3ResponseError{200, "deserialization failed, failed to decode response body, unexpected EOF"}, ClassInternal, true},
 	} {
 		err := fmt.Errorf("failed to upload /Users/jd/sweep/timeout_study/in.dat: %w", tt.err)
-		if class, report := Classify(err, CategoryTransfer, "files upload", "").ErrorClass, IsReportable(err, CategoryTransfer); class != tt.want || report != tt.report {
+		if class, report := Classify(err, CategoryTransfer, "files upload").ErrorClass, IsReportable(err, CategoryTransfer); class != tt.want || report != tt.report {
 			t.Errorf("classified %s, reportable %v; want %s, reportable %v: %v", class, report, tt.want, tt.report, err)
 		}
 	}
@@ -334,7 +334,7 @@ func TestUploadLockRefusalIsNotReportable(t *testing.T) {
 	}
 
 	err = fmt.Errorf("failed to upload %s: S3Storage upload failed: failed to acquire upload lock: %w", src, refusal)
-	if class := Classify(err, CategoryTransfer, "files upload", "").ErrorClass; class != ClassLocalFS || IsReportable(err, CategoryTransfer) {
+	if class := Classify(err, CategoryTransfer, "files upload").ErrorClass; class != ClassLocalFS || IsReportable(err, CategoryTransfer) {
 		t.Errorf("classified %s, reportable %v; want %s, not reportable: %v", class, IsReportable(err, CategoryTransfer), ClassLocalFS, err)
 	}
 }
@@ -653,7 +653,7 @@ func TestRedactTimeline_EntryLimit(t *testing.T) {
 				}
 			}
 
-			entries := RedactTimeline(rawEvents, 20)
+			entries := RedactTimeline(rawEvents)
 			if len(entries) != tt.want {
 				t.Errorf("expected %d entries, got %d", tt.want, len(entries))
 			}
@@ -740,7 +740,7 @@ func TestReporter_Report_Reportable(t *testing.T) {
 
 	r := NewReporter(eb)
 	// Use a server error (5xx) — user-fixable errors like "connection refused" are no longer reportable
-	errorID := r.Report(errors.New("API returned 500 internal server error"), CategoryTransfer, "folder_upload", "s3")
+	errorID := r.Report(errors.New("API returned 500 internal server error"), CategoryTransfer, "folder_upload")
 	if errorID == "" {
 		t.Fatal("expected non-empty errorID for reportable error")
 	}
@@ -782,7 +782,7 @@ func TestReporter_Report_UserFixableNotReportable(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			errorID := r.Report(tt.err, CategoryTransfer, "folder_upload", "s3")
+			errorID := r.Report(tt.err, CategoryTransfer, "folder_upload")
 			if errorID != "" {
 				t.Errorf("expected empty errorID for user-fixable %s error, got %q", tt.name, errorID)
 			}
@@ -795,7 +795,7 @@ func TestReporter_Report_NotReportable(t *testing.T) {
 	defer eb.Close()
 
 	r := NewReporter(eb)
-	errorID := r.Report(context.Canceled, CategoryTransfer, "folder_upload", "s3")
+	errorID := r.Report(context.Canceled, CategoryTransfer, "folder_upload")
 	if errorID != "" {
 		t.Errorf("expected empty errorID for non-reportable error, got %q", errorID)
 	}
@@ -807,7 +807,7 @@ func TestClassifyAndPublish(t *testing.T) {
 
 	ch := eb.Subscribe(events.EventReportableError)
 
-	errorID := ClassifyAndPublish(eb, errors.New("500 internal server error"), CategoryPURPipeline, "run", "")
+	errorID := ClassifyAndPublish(eb, errors.New("500 internal server error"), CategoryPURPipeline, "run")
 	if errorID == "" {
 		t.Fatal("expected non-empty errorID")
 	}
@@ -824,7 +824,7 @@ func TestClassifyAndPublish(t *testing.T) {
 }
 
 func TestClassifyAndPublish_NilBus(t *testing.T) {
-	errorID := ClassifyAndPublish(nil, errors.New("error"), CategoryTransfer, "op", "")
+	errorID := ClassifyAndPublish(nil, errors.New("error"), CategoryTransfer, "op")
 	if errorID != "" {
 		t.Errorf("expected empty errorID with nil bus, got %q", errorID)
 	}

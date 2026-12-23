@@ -585,7 +585,7 @@ func (e *Engine) RunFromSpecsWithOptions(ctx context.Context, jobs []models.JobS
 	// on the first job error that warrants a report: the pipeline's roll-up
 	// names no cause, and a job an upload lock refused is the user's to act on.
 	if stats.Failed > 0 && stats.Completed == 0 && ctx.Err() == nil {
-		reporting.ClassifyAndPublish(e.eventBus, err, reporting.CategoryPURPipeline, "run", "")
+		reporting.ClassifyAndPublish(e.eventBus, err, reporting.CategoryPURPipeline, "run")
 	}
 
 	// A stopped run reads as stopped whatever the pipeline returned: nil, or

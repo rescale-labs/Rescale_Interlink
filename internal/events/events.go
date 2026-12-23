@@ -194,9 +194,8 @@ type ReportableErrorEvent struct {
 	Category     string                   `json:"category"`     // "transfer", "job_create", "pur_pipeline", "auth"
 	Severity     string                   `json:"severity"`     // "critical", "error"
 	Operation    string                   `json:"operation"`    // "folder_upload", "file_download", etc.
-	Backend      string                   `json:"backend"`      // "s3", "azure", ""
 	ErrorMessage string                   `json:"errorMessage"` // Redacted
-	ErrorClass   string                   `json:"errorClass"`   // "network", "auth", "disk_space", "client_error", "server_error", "internal", "timeout"
+	ErrorClass   string                   `json:"errorClass"`   // "network", "auth", "disk_space", "client_error", "server_error", "internal", "timeout", "local_fs"
 	Timeline     []SanitizedTimelineEntry `json:"timeline"`
 }
 

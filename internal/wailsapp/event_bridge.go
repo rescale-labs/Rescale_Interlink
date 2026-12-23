@@ -408,7 +408,7 @@ type ReportableErrorEventDTO struct {
 	Category     string                          `json:"category"`
 	Severity     string                          `json:"severity"`
 	Operation    string                          `json:"operation"`
-	Backend      string                          `json:"backend"`
+	Backend      string                          `json:"backend"` // always empty; the frontend reads it
 	ErrorMessage string                          `json:"errorMessage"`
 	ErrorClass   string                          `json:"errorClass"`
 	Timeline     []events.SanitizedTimelineEntry `json:"timeline"`
@@ -421,7 +421,6 @@ func reportableErrorEventToDTO(e *events.ReportableErrorEvent) ReportableErrorEv
 		Category:     e.Category,
 		Severity:     e.Severity,
 		Operation:    e.Operation,
-		Backend:      e.Backend,
 		ErrorMessage: e.ErrorMessage,
 		ErrorClass:   e.ErrorClass,
 		Timeline:     e.Timeline,

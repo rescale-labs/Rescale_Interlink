@@ -916,7 +916,7 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 			emitCompletion(foldersCreated, filesQueued, totalBytes, scanErr.Error())
 			// Report scan failure if no files were queued (total failure)
 			if filesQueued == 0 && a.reporter != nil {
-				a.reporter.Report(scanErr, reporting.CategoryTransfer, "folder_download", "")
+				a.reporter.Report(scanErr, reporting.CategoryTransfer, "folder_download")
 			}
 			return
 		}
@@ -1176,7 +1176,7 @@ func (a *App) StartFolderUpload(localPath string, destFolderID string, uploadTag
 		if err != nil {
 			deferredError = err.Error()
 			if a.reporter != nil {
-				a.reporter.Report(err, reporting.CategoryTransfer, "folder_upload", "")
+				a.reporter.Report(err, reporting.CategoryTransfer, "folder_upload")
 			}
 			return FolderUploadResultDTO{Error: "Failed to get root folders: " + err.Error()}
 		}
@@ -1190,7 +1190,7 @@ func (a *App) StartFolderUpload(localPath string, destFolderID string, uploadTag
 			valCancel()
 			deferredError = fmt.Sprintf("Destination folder not found or inaccessible: %s", err.Error())
 			if a.reporter != nil {
-				a.reporter.Report(err, reporting.CategoryTransfer, "folder_upload", "")
+				a.reporter.Report(err, reporting.CategoryTransfer, "folder_upload")
 			}
 			return FolderUploadResultDTO{Error: deferredError}
 		}

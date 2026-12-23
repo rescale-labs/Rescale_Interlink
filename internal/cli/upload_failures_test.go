@@ -64,7 +64,7 @@ func TestUploadFilesWeighsEachFailure(t *testing.T) {
 				}
 			}
 			reportable := reporting.IsReportable(err, reporting.CategoryTransfer)
-			if class := reporting.Classify(err, reporting.CategoryTransfer, "", "").ErrorClass; reportable != tc.report ||
+			if class := reporting.Classify(err, reporting.CategoryTransfer, "").ErrorClass; reportable != tc.report ||
 				tc.report && class != reporting.ClassInternal {
 				t.Errorf("returned %v: reportable %v, as %s; want reportable %v", err, reportable, class, tc.report)
 			}

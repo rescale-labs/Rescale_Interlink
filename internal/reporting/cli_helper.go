@@ -181,7 +181,8 @@ func HandleCLIError(err error, mode, operation, backend string) string {
 		return ""
 	}
 
-	classified := Classify(err, category, operation, backend)
+	classified := Classify(err, category, operation)
+	classified.Backend = backend
 	report := NewBuilder(mode).Build(classified, nil, "") // No timeline in CLI/daemon
 
 	// The diagnostic summary is the part the user asked for by hitting an error,

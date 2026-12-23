@@ -821,7 +821,7 @@ func (a *App) failSingleJob(jobName string, err error) {
 	}
 
 	if a.reporter != nil {
-		a.reporter.Report(err, reporting.CategoryJobCreate, "single_job", "")
+		a.reporter.Report(err, reporting.CategoryJobCreate, "single_job")
 	}
 }
 

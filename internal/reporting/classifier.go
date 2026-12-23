@@ -63,8 +63,8 @@ type ClassifiedError struct {
 }
 
 // Classify inspects an error and returns a ClassifiedError with redacted message.
-// The operation and backend are caller-supplied context.
-func Classify(err error, category ErrorCategory, operation, backend string) *ClassifiedError {
+// The operation is caller-supplied context.
+func Classify(err error, category ErrorCategory, operation string) *ClassifiedError {
 	if err == nil {
 		return nil
 	}
@@ -85,7 +85,6 @@ func Classify(err error, category ErrorCategory, operation, backend string) *Cla
 		Category:     category,
 		Severity:     severity,
 		Operation:    operation,
-		Backend:      backend,
 		ErrorMessage: RedactError(msg),
 		ErrorClass:   class,
 	}

@@ -234,12 +234,12 @@ func RedactTimelineEntry(event events.Event, jobIndex int) events.SanitizedTimel
 	return entry
 }
 
-// RedactTimeline batch-converts the most recent N events from a snapshot.
-func RedactTimeline(rawEvents []events.Event, limit int) []events.SanitizedTimelineEntry {
-	start := 0
-	if len(rawEvents) > limit {
-		start = len(rawEvents) - limit
-	}
+// timelineLimit is how many of the latest events a report's timeline holds.
+const timelineLimit = 20
+
+// RedactTimeline batch-converts the most recent events from a snapshot.
+func RedactTimeline(rawEvents []events.Event) []events.SanitizedTimelineEntry {
+	start := max(0, len(rawEvents)-timelineLimit)
 
 	jobNameIndex := make(map[string]int)
 	nextIndex := 1

@@ -228,7 +228,7 @@ func TestFailedRunIsReportedOnItsJobsErrors(t *testing.T) {
 				t.Fatal("the run succeeded, want every job failed")
 			}
 			report := reporting.IsReportable(err, reporting.CategoryPURPipeline)
-			if cause := reporting.Classify(err, reporting.CategoryPURPipeline, "run", "").ErrorMessage; report != tc.report ||
+			if cause := reporting.Classify(err, reporting.CategoryPURPipeline, "run").ErrorMessage; report != tc.report ||
 				report && !strings.Contains(cause, "FAKE server failure") {
 				t.Errorf("reportable %v on %q, want %v on the server's failure", report, cause, tc.report)
 			}

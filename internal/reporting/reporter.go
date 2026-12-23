@@ -21,18 +21,18 @@ func NewReporter(eventBus *events.EventBus) *Reporter {
 // from the ring buffer, redacts it, and publishes a ReportableErrorEvent
 // carrying the full classified error data + timeline.
 // Returns the errorID if reportable, "" if not.
-func (r *Reporter) Report(err error, category ErrorCategory, operation, backend string) string {
+func (r *Reporter) Report(err error, category ErrorCategory, operation string) string {
 	if !IsReportable(err, category) {
 		return ""
 	}
 
-	classified := Classify(err, category, operation, backend)
+	classified := Classify(err, category, operation)
 
 	// Snapshot and redact timeline from ring buffer
 	var timeline []events.SanitizedTimelineEntry
 	if r.eventBus != nil {
 		raw := r.eventBus.RecentEvents()
-		timeline = RedactTimeline(raw, 20)
+		timeline = RedactTimeline(raw)
 	}
 
 	// Publish the event with full context
@@ -46,7 +46,6 @@ func (r *Reporter) Report(err error, category ErrorCategory, operation, backend 
 			Category:     string(classified.Category),
 			Severity:     string(classified.Severity),
 			Operation:    classified.Operation,
-			Backend:      classified.Backend,
 			ErrorMessage: classified.ErrorMessage,
 			ErrorClass:   string(classified.ErrorClass),
 			Timeline:     timeline,
@@ -60,15 +59,15 @@ func (r *Reporter) Report(err error, category ErrorCategory, operation, backend 
 // that don't have a Reporter reference. It snapshots the ring buffer, redacts,
 // classifies, and publishes the ReportableErrorEvent. Same behavior as Reporter.Report()
 // but takes an explicit *events.EventBus.
-func ClassifyAndPublish(eventBus *events.EventBus, err error, category ErrorCategory, operation, backend string) string {
+func ClassifyAndPublish(eventBus *events.EventBus, err error, category ErrorCategory, operation string) string {
 	if eventBus == nil || !IsReportable(err, category) {
 		return ""
 	}
 
-	classified := Classify(err, category, operation, backend)
+	classified := Classify(err, category, operation)
 
 	raw := eventBus.RecentEvents()
-	timeline := RedactTimeline(raw, 20)
+	timeline := RedactTimeline(raw)
 
 	eventBus.Publish(&events.ReportableErrorEvent{
 		BaseEvent: events.BaseEvent{
@@ -79,7 +78,6 @@ func ClassifyAndPublish(eventBus *events.EventBus, err error, category ErrorCate
 		Category:     string(classified.Category),
 		Severity:     string(classified.Severity),
 		Operation:    classified.Operation,
-		Backend:      classified.Backend,
 		ErrorMessage: classified.ErrorMessage,
 		ErrorClass:   string(classified.ErrorClass),
 		Timeline:     timeline,
