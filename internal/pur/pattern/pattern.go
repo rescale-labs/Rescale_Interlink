@@ -15,7 +15,6 @@ type PatternInfo struct {
 	Number    string // The numeric part (e.g., "1" or "001")
 	Suffix    string // Part after number (e.g., ".txt")
 	Padding   int    // Number of digits for padding (e.g., 3 for "001")
-	Separator string // Separator character before number ('_', '-', or '')
 	StartPos  int    // Start position in original string
 	EndPos    int    // End position in original string
 }
@@ -39,7 +38,6 @@ var (
 // DetectNumericPatterns detects all numeric patterns in a command string that look like iteration candidates
 func DetectNumericPatterns(command string) []PatternInfo {
 	var patterns []PatternInfo
-	uniquePatterns := make(map[string]*PatternInfo)
 
 	// Patterns are applied in order of specificity.
 	for _, match := range reNumWithExt.FindAllStringSubmatchIndex(command, -1) {
@@ -47,7 +45,6 @@ func DetectNumericPatterns(command string) []PatternInfo {
 		prefix := command[match[2]:match[3]] + command[match[4]:match[5]]
 		number := command[match[6]:match[7]]
 		suffix := command[match[8]:match[9]]
-		separator := command[match[4]:match[5]]
 
 		pattern := PatternInfo{
 			FullMatch: fullMatch,
@@ -55,16 +52,11 @@ func DetectNumericPatterns(command string) []PatternInfo {
 			Number:    number,
 			Suffix:    suffix,
 			Padding:   len(number),
-			Separator: separator,
 			StartPos:  match[0],
 			EndPos:    match[1],
 		}
 
 		if validatePatternForIteration(&pattern) {
-			patternText := pattern.FullMatch
-			if _, exists := uniquePatterns[patternText]; !exists {
-				uniquePatterns[patternText] = &pattern
-			}
 			patterns = append(patterns, pattern)
 		}
 	}
@@ -76,7 +68,6 @@ func DetectNumericPatterns(command string) []PatternInfo {
 		prefix := command[match[2]:match[3]] + command[match[4]:match[5]]
 		number := command[match[6]:match[7]]
 		suffix := command[match[8]:match[9]]
-		separator := command[match[4]:match[5]]
 
 		pattern := PatternInfo{
 			FullMatch: fullMatch,
@@ -84,16 +75,11 @@ func DetectNumericPatterns(command string) []PatternInfo {
 			Number:    number,
 			Suffix:    suffix,
 			Padding:   len(number),
-			Separator: separator,
 			StartPos:  match[0],
 			EndPos:    match[1],
 		}
 
 		if validatePatternForIteration(&pattern) {
-			patternText := pattern.FullMatch
-			if _, exists := uniquePatterns[patternText]; !exists {
-				uniquePatterns[patternText] = &pattern
-			}
 			patterns = append(patterns, pattern)
 		}
 	}
@@ -102,7 +88,6 @@ func DetectNumericPatterns(command string) []PatternInfo {
 		fullMatch := command[match[0]:match[1]]
 		prefix := command[match[2]:match[3]] + command[match[4]:match[5]]
 		number := command[match[6]:match[7]]
-		separator := command[match[4]:match[5]]
 
 		pattern := PatternInfo{
 			FullMatch: fullMatch,
@@ -110,16 +95,11 @@ func DetectNumericPatterns(command string) []PatternInfo {
 			Number:    number,
 			Suffix:    "",
 			Padding:   len(number),
-			Separator: separator,
 			StartPos:  match[0],
 			EndPos:    match[1],
 		}
 
 		if validatePatternForIteration(&pattern) {
-			patternText := pattern.FullMatch
-			if _, exists := uniquePatterns[patternText]; !exists {
-				uniquePatterns[patternText] = &pattern
-			}
 			patterns = append(patterns, pattern)
 		}
 	}
@@ -127,9 +107,6 @@ func DetectNumericPatterns(command string) []PatternInfo {
 	for _, match := range reNumAttached.FindAllStringSubmatchIndex(command, -1) {
 		// The full match includes the lookahead character, so adjust
 		endPos := match[5] // End of number group (group 2)
-		if endPos > len(command) {
-			endPos = len(command)
-		}
 
 		fullMatch := command[match[2]:endPos] // Prefix + number only
 		prefix := command[match[2]:match[3]]
@@ -141,16 +118,11 @@ func DetectNumericPatterns(command string) []PatternInfo {
 			Number:    number,
 			Suffix:    "",
 			Padding:   len(number),
-			Separator: "",
 			StartPos:  match[2],
 			EndPos:    endPos,
 		}
 
 		if validatePatternForIteration(&pattern) {
-			patternText := pattern.FullMatch
-			if _, exists := uniquePatterns[patternText]; !exists {
-				uniquePatterns[patternText] = &pattern
-			}
 			patterns = append(patterns, pattern)
 		}
 	}
@@ -192,19 +164,8 @@ func validatePatternForIteration(pattern *PatternInfo) bool {
 		}
 	}
 
-	// Skip if the number is too large (likely not an iteration index)
-	if numVal > 9999 {
-		return false
-	}
-
-	// Accept patterns that look like iteration indices
-	// Typically these are small numbers (0-999)
-	if numVal <= 999 {
-		return true
-	}
-
-	// For larger numbers, only accept if they have padding (e.g., 0001)
-	return pattern.Padding > 1
+	// A larger number is likely not an iteration index
+	return numVal <= 9999
 }
 
 // IterateCommandPatterns iterates all valid patterns in a command
@@ -248,10 +209,6 @@ func IterateCommandPatterns(templateCommand string, templateIndex, targetIndex i
 
 // filterOverlappingPatterns removes overlapping patterns, keeping only the longest one
 func filterOverlappingPatterns(patterns []PatternInfo) []PatternInfo {
-	if len(patterns) == 0 {
-		return patterns
-	}
-
 	// Sort by start position, then by length (longest first)
 	sorted := make([]PatternInfo, len(patterns))
 	copy(sorted, patterns)
