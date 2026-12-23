@@ -171,6 +171,21 @@ func TestClassifyError(t *testing.T) {
 	}
 }
 
+// A network drive that stalls on Windows is tried again, told by the error
+// number in any language. Elsewhere the same numbers are other errors.
+func TestClassifyErrorOfAStalledWindowsDrive(t *testing.T) {
+	defer func(was bool) { onWindows = was }(onWindows)
+	for _, errno := range []syscall.Errno{121, 1460} {
+		err := fmt.Errorf("failed to write file: %w", &fs.PathError{Op: "write", Path: `\\server\share\out.dat`, Err: errno})
+		for windows, want := range map[bool]ErrorType{true: ErrorTypeNetwork, false: ErrorTypeFatal} {
+			onWindows = windows
+			if got := ClassifyError(err); got != want {
+				t.Errorf("error %d, on Windows %v: classified %s, want %s", uint(errno), windows, ErrorTypeName(got), ErrorTypeName(want))
+			}
+		}
+	}
+}
+
 // timeoutErr implements net.Error with Timeout() = true for testing.
 type timeoutErr struct{}
 

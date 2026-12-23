@@ -8,7 +8,9 @@ import (
 	"log"
 	"math/rand"
 	"net"
+	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/rescale/rescale-int/internal/reporting"
@@ -83,10 +85,12 @@ func ClassifyError(err error) ErrorType {
 	if errors.As(err, &dnsErr) {
 		return ErrorTypeNetwork
 	}
+	if driveTimedOut(err) {
+		return ErrorTypeNetwork
+	}
 	// A local file or folder that refuses a read or write refuses it again on a
 	// retry, and its message holds a path, where "geoffrey" is no EOF and
-	// "timeout_study" no timeout. A network drive that timed out says so by its
-	// error number, which the timeout check above has read.
+	// "timeout_study" no timeout.
 	var fileErr *fs.PathError
 	if errors.As(err, &fileErr) {
 		return ErrorTypeFatal
@@ -160,6 +164,16 @@ func ClassifyError(err error) ErrorType {
 	// Client errors (bad request, not found) and unknown errors - don't retry,
 	// to avoid infinite retries on unexpected errors
 	return ErrorTypeFatal
+}
+
+// onWindows is a variable so that a test can stand in for Windows.
+var onWindows = runtime.GOOS == "windows"
+
+// driveTimedOut reports whether Windows gave up on a network drive that did not
+// answer in time: ERROR_SEM_TIMEOUT or ERROR_TIMEOUT. Go counts neither as a
+// timeout, as it does ETIMEDOUT, by which macOS and Linux say the same.
+func driveTimedOut(err error) bool {
+	return onWindows && (errors.Is(err, syscall.Errno(121)) || errors.Is(err, syscall.Errno(1460)))
 }
 
 // CalculateBackoff returns exponential backoff duration with full jitter
