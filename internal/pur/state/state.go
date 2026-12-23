@@ -247,28 +247,32 @@ func (m *Manager) GetState(index int) *models.JobState {
 	return &snapshot
 }
 
-// UpdateState takes a caller's snapshot as the job's new state and checkpoints
-// it. The snapshot is copied in, so the caller may go on using its own object
-// without reaching what a later checkpoint serializes.
-func (m *Manager) UpdateState(state *models.JobState) error {
+// UpdateState takes callers' snapshots as their jobs' new states and checkpoints
+// them, once for all: a checkpoint writes every job, so one for each of many
+// takes time with the square of their number. A snapshot is copied in, so the
+// caller may go on using its own object without reaching what a later
+// checkpoint serializes.
+func (m *Manager) UpdateState(states ...*models.JobState) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	state.LastUpdated = time.Now()
-	stored := *state
+	for _, state := range states {
+		state.LastUpdated = time.Now()
+		stored := *state
 
-	// UploadProgress is the one field the manager owns rather than the caller:
-	// UpdateUploadProgressByName writes it live while a transfer runs, and it is
-	// never written to the CSV. A snapshot taken before that transfer started
-	// carries zero, so zero means "this snapshot says nothing about progress" and
-	// leaves the live figure alone.
-	if stored.UploadProgress == 0 {
-		if previous, ok := m.states[state.Index]; ok {
-			stored.UploadProgress = previous.UploadProgress
+		// UploadProgress is the one field the manager owns rather than the caller:
+		// UpdateUploadProgressByName writes it live while a transfer runs, and it is
+		// never written to the CSV. A snapshot taken before that transfer started
+		// carries zero, so zero means "this snapshot says nothing about progress" and
+		// leaves the live figure alone.
+		if stored.UploadProgress == 0 {
+			if previous, ok := m.states[state.Index]; ok {
+				stored.UploadProgress = previous.UploadProgress
+			}
 		}
-	}
 
-	m.states[state.Index] = &stored
+		m.states[state.Index] = &stored
+	}
 
 	// Save immediately for persistence (while still holding lock to prevent race)
 	return m.saveUnlocked()

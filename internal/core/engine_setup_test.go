@@ -125,6 +125,32 @@ func TestARunThatCannotBeSetUpEndsAsFailed(t *testing.T) {
 	}
 }
 
+// The state file is written once for all the jobs of a refused run. Each write
+// holds every job, so one for each would take over a minute for 3,000. Here none
+// can be written, and the Activity log has a line for each attempt.
+func TestARefusedRunSavesItsJobsOnce(t *testing.T) {
+	engine := newLocalEngine(t, "http://127.0.0.1:9")
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.StartRun("run", filepath.Join(file, "state.csv"), 3); err != nil {
+		t.Fatal(err)
+	}
+	logs := engine.Events().Subscribe(events.EventLog)
+	jobs := []models.JobSpec{{JobName: "job1"}, {JobName: "job2"}, {JobName: "job3"}}
+	_ = engine.RunFromSpecsWithOptions(context.Background(), jobs, "", RunOptions{UploadFolderParent: "parent", UploadFolder: "../runs"})
+	saves := 0
+	for len(logs) > 0 {
+		if strings.HasPrefix((<-logs).(*events.LogEvent).Message, "Failed to save the run's state: ") {
+			saves++
+		}
+	}
+	if _, _, failed, _, _ := engine.GetRunStats(); saves != 1 || failed != 3 {
+		t.Errorf("%d attempts to save the state and %d failed jobs, want 1 and 3", saves, failed)
+	}
+}
+
 // A run belongs to one account. When the key changes while the upload folder is
 // looked up, the jobs still go to the account the folder is in.
 func TestARunKeepsTheClientItWasCheckedWith(t *testing.T) {

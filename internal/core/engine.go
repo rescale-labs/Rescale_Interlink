@@ -531,18 +531,24 @@ func (e *Engine) RunFromSpecsWithOptions(ctx context.Context, jobs []models.JobS
 // the reason: the run was refused, or its set-up or a common input file failed.
 // A single job has no row until its pipeline starts, so one is made for it.
 func (e *Engine) failWaitingJobs(st *state.Manager, jobs []models.JobSpec, err error) {
+	var waiting []*models.JobState
 	for i, job := range jobs {
 		row := st.GetState(i + 1)
 		if row == nil {
 			row = st.InitializeState(i+1, job.JobName, job.Directory)
 		}
-		if row.SubmitStatus != "pending" {
-			continue
+		if row.SubmitStatus == "pending" {
+			row.SubmitStatus, row.ErrorMessage = "failed", err.Error()
+			waiting = append(waiting, row)
 		}
-		row.SubmitStatus, row.ErrorMessage = "failed", err.Error()
-		if saveErr := st.UpdateState(row); saveErr != nil {
-			e.publishLog(events.WarnLevel, fmt.Sprintf("Failed to save the job's state: %v", saveErr), "run", row.JobName)
-		}
+	}
+	if len(waiting) == 0 {
+		return
+	}
+	if saveErr := st.UpdateState(waiting...); saveErr != nil {
+		e.publishLog(events.WarnLevel, fmt.Sprintf("Failed to save the run's state: %v", saveErr), "run", "")
+	}
+	for _, row := range waiting {
 		e.eventBus.Publish(&events.StateChangeEvent{
 			BaseEvent:    events.BaseEvent{EventType: events.EventStateChange, Time: time.Now()},
 			JobName:      row.JobName,
