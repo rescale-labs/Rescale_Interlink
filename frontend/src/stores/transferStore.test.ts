@@ -14,6 +14,7 @@ vi.mock('../../wailsjs/go/wailsapp/App', () => ({
     completed: 0, failed: 0, cancelled: 0, total: 0,
   })),
   ClearCompletedTransfers: vi.fn(() => Promise.resolve()),
+  RetryTransfer: vi.fn(),
   CancelTransfer: vi.fn(),
   CancelBatch: vi.fn(),
   CancelDaemonTransfer: vi.fn(),
@@ -403,6 +404,17 @@ describe('transferStore rows of an expanded daemon batch', () => {
     setBatchStatusFilter('daemon-batch', 'failed')
     expect(rows()).toEqual(['d3 failed'])
   })
+})
+
+// Such a file is in the rows of its batch only, not in the list of single ones.
+it('a failed Retry names the file of an opened batch', async () => {
+  vi.mocked(App.RetryTransfer).mockRejectedValueOnce('FAKE: refused')
+  useTransferStore.setState({
+    batchTasks: new Map([['batch-1', [{ ...taskDTO({ id: 't1', name: 'mesh.dat' }), speedFormatted: '', etaFormatted: '' }]]]),
+  })
+  await useTransferStore.getState().retryTransfer('t1')
+
+  expect(useTransferStore.getState().actionError).toBe('Could not retry mesh.dat: FAKE: refused.')
 })
 
 describe('transferStore cancel', () => {

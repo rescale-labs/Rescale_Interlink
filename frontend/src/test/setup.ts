@@ -137,7 +137,8 @@ vi.mock('../../wailsjs/go/wailsapp/App', () => ({
   SaveTemplate: vi.fn(() => Promise.resolve()),
   DeleteTemplate: vi.fn(() => Promise.resolve()),
 
-  // Run bindings (runStore polling + reset)
+  // Run bindings (start, runStore polling + reset)
+  StartSingleJob: vi.fn(() => Promise.resolve('single_1')),
   GetRunStatus: vi.fn(() => Promise.resolve({
     runID: '',
     active: false,

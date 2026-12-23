@@ -18,6 +18,7 @@ const app = vi.hoisted(() => ({
   SaveConfig: vi.fn(),
   GetConfig: vi.fn(() => Promise.resolve({ tarWorkers: 4 })),
   GetCredentialSource: vi.fn(() => Promise.resolve({})),
+  ClearSavedAPIKey: vi.fn(() => Promise.resolve({ credentialSource: {} })),
   StartBulkRunWithOptions: vi.fn(() => Promise.resolve('run_1')),
   StartSingleJob: vi.fn(() => Promise.resolve('single_1')),
   GetRunStatus: vi.fn(() => Promise.resolve({ state: 'idle' })),
@@ -217,11 +218,29 @@ describe('settings refused before the start', () => {
     expect(useJobStore.getState().errorMessage).toBe('')
   })
 
-  it('are forgotten once the settings on screen are read back from the backend', async () => {
+  // Both show the backend's own settings again.
+  it.each(['fetchConfig', 'clearSavedAPIKey'] as const)('are forgotten after %s', async (readBack) => {
     await refuseSettings()
     expect(await useConfigStore.getState().waitForSave()).toContain('FAKE: refused')
-    await useConfigStore.getState().fetchConfig()
+    await useConfigStore.getState()[readBack]()
 
     expect(await useConfigStore.getState().waitForSave()).toBeNull()
   })
+
+  it.each(['loadCSV', 'createNew'] as const)('are not mentioned any more after Back (%s)', (workflowPath) => {
+    useJobStore.setState({ workflowState: 'jobsValidated', workflowPath, errorMessage: 'FAKE: refused' })
+    useJobStore.getState().goBack()
+
+    expect(useJobStore.getState().errorMessage).toBe('')
+  })
+})
+
+// For example while a new API key's client is still being built.
+it.each(starts.slice(2))('$name says why the backend refused it', async ({ start, call, refusal, step }) => {
+  call.mockRejectedValueOnce('FAKE: the new connection settings are not in use yet')
+  start()
+  await vi.advanceTimersByTimeAsync(1000)
+
+  expect(refusal()).toBe('failed: FAKE: the new connection settings are not in use yet')
+  expect(step()).toBeNull()
 })

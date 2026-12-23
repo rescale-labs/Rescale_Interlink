@@ -167,6 +167,16 @@ describe('SingleJobTab loading job settings from a file', () => {
   })
 })
 
+it('SingleJobTab says why the backend refused a start', async () => {
+  vi.mocked(App.StartSingleJob).mockRejectedValueOnce('FAKE: the new connection settings are not in use yet')
+  useSingleJobStore.setState({ state: 'inputsReady', directory: '/scratch/Sim_A' })
+
+  render(<SingleJobTab />)
+  fireEvent.click(screen.getByRole('button', { name: 'Submit Job' }))
+
+  expect(await screen.findByText('FAKE: the new connection settings are not in use yet')).toBeInTheDocument()
+})
+
 describe('SingleJobTab starting a job whose settings were refused', () => {
   it('stays on the review step and shows why nothing started, until the step is left', async () => {
     let refuse!: (err: Error) => void

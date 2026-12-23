@@ -342,6 +342,16 @@ describe('PURTab results for unconfirmed creations', () => {
   })
 })
 
+it('PURTab says why the backend refused a start', async () => {
+  app.StartBulkRunWithOptions.mockRejectedValueOnce('FAKE: the new connection settings are not in use yet')
+  useJobStore.setState({ workflowState: 'jobsValidated', scannedJobs: [{ ...DEFAULT_JOB_TEMPLATE }] })
+
+  render(<PURTab />)
+  fireEvent.click(screen.getByRole('button', { name: 'Start Pipeline' }))
+
+  expect(await screen.findByText('FAKE: the new connection settings are not in use yet')).toBeInTheDocument()
+})
+
 describe('PURTab starting a run whose settings were refused', () => {
   // The finished run turns the step into 'completed' while the start waits.
   it('shows why with an earlier run still in the monitor', async () => {
