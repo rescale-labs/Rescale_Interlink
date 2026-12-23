@@ -10,8 +10,8 @@ import (
 )
 
 const (
-	esContinuous      = 0x80000000
-	esSystemRequired  = 0x00000001
+	esContinuous     = 0x80000000
+	esSystemRequired = 0x00000001
 )
 
 var procSetThreadExecutionState = windows.NewLazySystemDLL("kernel32.dll").NewProc("SetThreadExecutionState")
