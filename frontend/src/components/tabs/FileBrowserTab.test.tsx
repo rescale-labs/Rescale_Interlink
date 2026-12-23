@@ -382,10 +382,10 @@ describe('FileBrowserTab folder download', () => {
   })
 
   it.each([
-    ['Merge', ['AbCdEf > cfd-run_AbCdEf', 'GhIjKl > cfd-run_GhIjKl'], 'merge'],
-    ['Overwrite', ['AbCdEf > cfd-run_AbCdEf', 'GhIjKl > cfd-run_GhIjKl'], 'overwrite'],
-    ['Skip conflicting', ['GhIjKl > cfd-run_GhIjKl'], 'merge'],
-  ])('asks about the local folder that will be written, then does %s', async (choice, want, mode) => {
+    ['Merge', ['AbCdEf > cfd-run_AbCdEf', 'GhIjKl > cfd-run_GhIjKl'], ['merge', 'merge']],
+    ['Overwrite', ['AbCdEf > cfd-run_AbCdEf', 'GhIjKl > cfd-run_GhIjKl'], ['overwrite', 'merge']],
+    ['Skip conflicting', ['GhIjKl > cfd-run_GhIjKl'], ['merge']],
+  ])('asks about the local folder that will be written, then does %s to that alone', async (choice, want, modes) => {
     vi.mocked(App.CheckLocalFolderExists).mockImplementation(async name =>
       wailsapp.LocalFolderExistsCheckDTO.createFrom({ exists: name === 'cfd-run_AbCdEf' }))
     await confirmFolders([folderItem('cfd-run', 'AbCdEf'), folderItem('cfd-run', 'GhIjKl')])
@@ -394,7 +394,7 @@ describe('FileBrowserTab folder download', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${choice}`) })) })
 
     expect(started()).toEqual(want)
-    expect(vi.mocked(App.StartFolderDownload).mock.calls[0][3]).toBe(mode)
+    expect(vi.mocked(App.StartFolderDownload).mock.calls.map((call) => call[3])).toEqual(modes)
   })
 
   it('keeps the plain name of a folder downloaded alone', async () => {

@@ -578,7 +578,7 @@ export function FileBrowserTab() {
         }
       }
 
-      await startFolderDownloads(folders, files, destLocalPath, 'merge')
+      await startFolderDownloads(folders, files, destLocalPath)
     } catch (error) {
       console.error('Download failed:', error)
       setStatus(`Download failed: ${error instanceof Error ? error.message : String(error)}`)
@@ -587,13 +587,14 @@ export function FileBrowserTab() {
     }
   }, [downloadConfirm])
 
-  // Execute folder downloads with the given conflict mode.
   // Extracted so both confirmDownload and conflict dialog handlers can call it.
+  // overwrite names the local folders the user was told will be deleted. The
+  // others are merged into, should one have appeared since.
   const startFolderDownloads = useCallback(async (
     folders: FolderDownload[],
     files: wailsapp.FileItemDTO[],
     destLocalPath: string,
-    conflictMode: string,
+    overwrite: string[] = [],
   ) => {
     setIsDownloading(true)
     try {
@@ -608,7 +609,8 @@ export function FileBrowserTab() {
       const withID: string[] = []
       for (const { id, name, localName } of folders) {
         setStatus(`Scanning folder: ${localName}...`)
-        const result = await App.StartFolderDownload(id, localName, destLocalPath, conflictMode)
+        const result = await App.StartFolderDownload(
+          id, localName, destLocalPath, overwrite.includes(localName) ? 'overwrite' : 'merge')
         if (result.error) {
           console.error(`Folder download error for ${localName}:`, result.error)
           refused.push(`${localName}: ${result.error}`)
@@ -671,14 +673,14 @@ export function FileBrowserTab() {
     if (!folderConflict) return
     const { allFolders, files, destLocalPath } = folderConflict
     setFolderConflict(null)
-    startFolderDownloads(allFolders, files, destLocalPath, 'merge')
+    startFolderDownloads(allFolders, files, destLocalPath)
   }, [folderConflict, startFolderDownloads])
 
   const handleConflictOverwrite = useCallback(() => {
     if (!folderConflict) return
-    const { allFolders, files, destLocalPath } = folderConflict
+    const { conflictingFolders, allFolders, files, destLocalPath } = folderConflict
     setFolderConflict(null)
-    startFolderDownloads(allFolders, files, destLocalPath, 'overwrite')
+    startFolderDownloads(allFolders, files, destLocalPath, conflictingFolders)
   }, [folderConflict, startFolderDownloads])
 
   const handleConflictSkip = useCallback(() => {
@@ -688,7 +690,7 @@ export function FileBrowserTab() {
     // Skip conflicting folders, download non-conflicting ones
     const nonConflicting = allFolders.filter(f => !conflictingFolders.includes(f.localName))
     if (nonConflicting.length > 0 || files.length > 0) {
-      startFolderDownloads(nonConflicting, files, destLocalPath, 'merge')
+      startFolderDownloads(nonConflicting, files, destLocalPath)
     } else {
       setStatus('All folders skipped — nothing to download.')
     }
