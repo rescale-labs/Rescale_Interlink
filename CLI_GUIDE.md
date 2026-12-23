@@ -472,7 +472,13 @@ failure:
   the count when every file had started; when a file had already failed or been refused, the error is `upload
   cancelled after an earlier failure:` (or `download cancelled …`) followed by that
   failure.
-- `folders upload-dir` fails when any file, directory walk, or folder creation failed.
+- `folders upload-dir` fails when any file, directory walk, or folder creation failed,
+  and when you cancel it before every file was uploaded. A cancel ends as `files upload`'s
+  does, without the count while the command is still looking for files or creating
+  folders; after an earlier failure the error is `upload cancelled after an earlier
+  failure: N file(s) failed to upload`, where N leaves out the files the cancel cut off.
+  A cancel while the upload's own folder is looked up or created, or with `--sequential`
+  its subfolders, ends with that step's error.
 - `folders download-dir` fails when any file failed, including a file conflict it
   could not resolve, and when you cancel it.
 - `pur run` and `pur resume` fail when any job in the pipeline failed, and when you
@@ -791,7 +797,7 @@ rescale-int files upload <file> [file...] [flags]
 - `--check-duplicates` - Check for existing files before uploading (prompts for each duplicate)
 - `--no-check-duplicates` - Skip duplicate checking (fast mode, may create duplicates)
 - `--skip-duplicates` - Check and automatically skip files that already exist
-- `--allow-duplicates` - Check but upload anyway (explicitly allows duplicates)
+- `--allow-duplicates` - Check but upload anyway (explicitly allows duplicates). The upload adds a second file of the same name; it replaces nothing
 - `--dry-run` - Preview what would be uploaded and exit without uploading anything, in every duplicate mode — see the note below
 - `--pre-encrypt` - Use legacy pre-encryption mode: the whole file is encrypted to a temporary copy first, in the system's temporary folder or, when that cannot be written, beside the file, and that copy is uploaded. Its own help gives the reason as compatibility with older Rescale clients
 
@@ -813,9 +819,19 @@ pattern. A name that holds `*`, `?`, `[` or `]` is read as a pattern unless a fi
 name is there.
 `jobs submit --files` and compat mode's `upload` and `submit` treat patterns the same way.
 
+Every path is checked before anything is uploaded. One that does not exist fails the
+command with `file not found: <path>`, and a folder with `'<path>' is a directory, not a
+file. Use 'folders upload-dir' to upload directories`. Neither writes an error report.
+
 **Duplicate Detection Modes:**
 - **Interactive mode (no flags)**: Prompts for duplicate handling mode at start
 - **Non-interactive mode**: Defaults to no-check with warning; use explicit flags for other behavior
+
+With `--check-duplicates`, or when you choose to check at that prompt, the question about
+each duplicate offers to skip it or to upload it anyway, once or for all the duplicates
+that follow, or to abort, which ends the command before anything is uploaded. **Upload
+anyway** keeps both files: it adds a second one of the same name. No choice replaces the
+file already on Rescale.
 
 The four duplicate flags are mutually exclusive: passing more than one fails with
 an error naming all four.
