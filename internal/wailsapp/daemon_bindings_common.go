@@ -27,7 +27,7 @@ type DaemonStatusDTO struct {
 	// IPCConnected indicates if we can communicate with the daemon via IPC
 	IPCConnected bool `json:"ipcConnected"`
 
-	// Version is the daemon version
+	// Version is this app's version; the running daemon's own is not read
 	Version string `json:"version"`
 
 	// Uptime is how long the daemon has been running (e.g., "5m30s")
@@ -58,7 +58,7 @@ type DaemonStatusDTO struct {
 	// that just failed from one that failed hours ago and never recovered.
 	LastErrorTime string `json:"lastErrorTime,omitempty"`
 
-	// UserState is the user-specific state: "not_configured", "pending", "running", "paused", "stopped", "error"
+	// UserState is the user-specific state: "not_configured", "pending", "running", "paused", "error"
 	UserState string `json:"userState"`
 
 	// UserStateDetail is the canonical long-form presentation string for this

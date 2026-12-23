@@ -21,11 +21,10 @@ import (
 
 // AppInfoDTO contains application version, FIPS, and platform information.
 //
-// OS and SessionScopedDaemon describe the runtime's auto-download lifecycle
-// posture per spec §2.2/§2.3: on macOS and Linux the daemon is a detached
-// subprocess scoped to the user's login session (dies on logout/reboot, not
-// on GUI close). The frontend uses SessionScopedDaemon to render an
-// informational banner on non-Windows.
+// OS and SessionScopedDaemon describe the runtime's auto-download lifecycle:
+// on macOS and Linux the daemon is a detached subprocess scoped to the user's
+// login session (dies on logout/reboot, not on GUI close). The frontend uses
+// SessionScopedDaemon to render an informational banner on non-Windows.
 type AppInfoDTO struct {
 	Version             string           `json:"version"`
 	BuildTime           string           `json:"buildTime"`
@@ -452,12 +451,6 @@ func (a *App) TestConnection() ConnectionResultDTO {
 // the GVFS / WebKit stack finish one dialog's teardown before the next
 // starts. Frontend button-gating is best-effort UX; this is the correctness
 // layer.
-//
-// dialogPanicMessage is the error returned to callers when a panic inside
-// the CGo dialog call is recovered. Upstream wailsapp/wails#3965 explains
-// why panics here were historically fatal on Linux (WebKit's signal handler
-// setup); v2.12.0 + per-call ResetSignalHandlers() mitigates the class, but
-// we keep the recovery as a belt-and-suspenders guard.
 var dialogMu sync.Mutex
 
 const (
@@ -581,6 +574,10 @@ func portalAwareSaveFile(ctx context.Context, binding string, opts runtime.SaveD
 	return result, err
 }
 
+// recoverDialogPanic turns a panic inside the CGo dialog call into the error
+// returned to the caller. On Linux, WebKit's signal handler setup can make such
+// a panic fatal (wailsapp/wails#3965); resetLinuxSignalHandlers, called before
+// each GTK dialog, lets this recovery run.
 func recoverDialogPanic(binding string, err *error) {
 	if r := recover(); r != nil {
 		wailsLogger.Error().Interface("panic", r).Str("binding", binding).Msg("recovered panic in dialog binding")

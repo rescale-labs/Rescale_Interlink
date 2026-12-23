@@ -768,9 +768,9 @@ func (a *App) StartSingleJob(input SingleJobInputDTO) (string, error) {
 			}
 			jobSpec.InputFiles = fileIDs
 
-			// Persist terminal success so the pipeline's InputFiles skip
-			// branch (patched to use nextSkipStatus) preserves it instead
-			// of overwriting UploadStatus to "skipped".
+			// Persist terminal success, which the pipeline's InputFiles skip
+			// branch (nextSkipStatus) preserves instead of overwriting
+			// UploadStatus to "skipped".
 			a.engine.ReportUploadProgress(jobSpec.JobName, 1.0, "success", "")
 		}
 
@@ -1078,7 +1078,7 @@ func (a *App) GetRunHistory() []RunHistoryEntryDTO {
 
 // GetHistoricalJobRows loads job rows from a historical state file.
 func (a *App) GetHistoricalJobRows(runID string) ([]JobRowDTO, error) {
-	// Path traversal sanitization (C8)
+	// Path traversal sanitization
 	clean := filepath.Base(runID)
 	if clean != runID || strings.Contains(runID, "..") {
 		return nil, fmt.Errorf("invalid run ID: %s", runID)
@@ -1273,7 +1273,8 @@ func (a *App) SaveJobToJSON(path string, job JobSpecDTO) error {
 	return os.WriteFile(path, data, 0644)
 }
 
-// LoadJobsFromJSON loads job specifications from a JSON file (array format).
+// LoadJobsFromJSON loads job specifications from a JSON file that holds one job
+// or an array of them.
 func (a *App) LoadJobsFromJSON(path string) ([]JobSpecDTO, error) {
 	if path == "" {
 		return nil, fmt.Errorf("file path is required")

@@ -242,7 +242,6 @@ func (a *App) GetBatchTasks(batchID string, offset int, limit int, stateFilter s
 }
 
 // CancelBatch cancels all non-terminal tasks in a batch.
-// Also handles queued tasks (standard CancelTransfer only handles active/initializing).
 func (a *App) CancelBatch(batchID string) error {
 	ts, err := a.transferService()
 	if err != nil {

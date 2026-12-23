@@ -714,8 +714,8 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 	inthttp.WarmupProxyIfNeeded(scanCtx, apiClient.GetConfig())
 
 	// Pre-warm credentials synchronously before scan starts. This eliminates 2-5s of
-	// credential lock contention on the first download, since warmCredentialCache and
-	// executeDownloadTask both compete for credManager.mu.
+	// credential lock contention on the first download, since the warm-up and the
+	// download both take the credential manager's lock.
 	emitLog(events.InfoLevel, fmt.Sprintf("[TIMING] Starting credential pre-warm — elapsed=%s", time.Since(startTime)))
 	ts.WarmCredentialCache(scanCtx)
 	emitLog(events.InfoLevel, fmt.Sprintf("[TIMING] Credential pre-warm complete — elapsed=%s", time.Since(startTime)))
@@ -1229,7 +1229,7 @@ func (a *App) StartFolderUpload(localPath string, destFolderID string, uploadTag
 	}
 
 	// Skip-entry counter shared between OnSkippedEntry (drain goroutine) and
-	// OnOrchestratorDone (Part C). Atomic for memory safety; the orchestrator's
+	// OnOrchestratorDone. Atomic for memory safety; the orchestrator's
 	// skipDrainWG.Wait() before OnOrchestratorDone guarantees this is the final
 	// count by the time the post-walk decision logic runs.
 	var skipCount atomic.Int64

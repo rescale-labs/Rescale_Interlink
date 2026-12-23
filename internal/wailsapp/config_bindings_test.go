@@ -53,10 +53,10 @@ func stubDialogs(
 	}
 }
 
-// TestGetAppInfo_OSAndSessionScopedDaemon verifies spec §2.2/§2.3: on
-// macOS and Linux the daemon is session-scoped, and the DTO exposes
-// goruntime.GOOS directly so the frontend can render platform-specific
-// messaging without duplicating the check in React.
+// TestGetAppInfo_OSAndSessionScopedDaemon verifies that on macOS and Linux the
+// daemon is session-scoped, and that the DTO exposes goruntime.GOOS directly so
+// the frontend can render platform-specific messaging without duplicating the
+// check in React.
 func TestGetAppInfo_OSAndSessionScopedDaemon(t *testing.T) {
 	a := &App{}
 	info := a.GetAppInfo()

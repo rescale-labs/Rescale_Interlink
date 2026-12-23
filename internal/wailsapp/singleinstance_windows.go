@@ -32,7 +32,7 @@ const (
 
 // EnsureSingleInstance checks if another instance is already running.
 // Returns true if this is the first instance, false if another instance exists.
-// On Windows, if another instance exists, it will be brought to foreground.
+// If another instance exists, it tries to bring that one to the foreground.
 func EnsureSingleInstance() bool {
 	mutexNamePtr, _ := syscall.UTF16PtrFromString(mutexName)
 

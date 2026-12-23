@@ -13,9 +13,10 @@ import (
 // reach disk before the handoff — otherwise the daemon reads stale or missing
 // files.
 //
-// Idempotent: calling with unchanged state is a no-op. Secrets that should
-// never be persisted (currently the proxy password) are filtered out by
-// config.SaveConfigCSV; this helper does not touch them.
+// Idempotent: with unchanged state it writes config.csv with the same values
+// and leaves the token file alone. Secrets that should never be persisted
+// (currently the proxy password) are filtered out by config.SaveConfigCSV; this
+// helper does not touch them.
 //
 // Token file handling:
 //   - In-memory key set → write to the token file iff it differs from disk.

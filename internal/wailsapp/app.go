@@ -1,5 +1,4 @@
 // Package wailsapp provides the Wails-based GUI for Rescale Interlink.
-// This replaces the Fyne-based GUI with a web-based frontend.
 package wailsapp
 
 import (
@@ -83,9 +82,8 @@ func (a *App) ensureStateComputer() *service.Computer {
 	return a.stateComp
 }
 
-// transferService returns the engine's transfer service. The two errors it can
-// report are the same sentinels the bindings returned when each of them
-// repeated this guard inline.
+// transferService returns the engine's transfer service, or ErrNoEngine or
+// ErrNoTransferService.
 func (a *App) transferService() (*services.TransferService, error) {
 	if a.engine == nil {
 		return nil, ErrNoEngine
@@ -97,7 +95,8 @@ func (a *App) transferService() (*services.TransferService, error) {
 	return ts, nil
 }
 
-// fileService returns the engine's file service, with the same sentinels.
+// fileService returns the engine's file service, or ErrNoEngine or
+// ErrNoFileService.
 func (a *App) fileService() (*services.FileService, error) {
 	if a.engine == nil {
 		return nil, ErrNoEngine
@@ -109,8 +108,9 @@ func (a *App) fileService() (*services.FileService, error) {
 	return fs, nil
 }
 
-// apiClient returns the engine's API client, with the same sentinels. Callers
-// that report a different message for a missing client keep their own guard.
+// apiClient returns the engine's API client, or ErrNoEngine or ErrNoAPIClient.
+// Callers that report a different message for a missing client keep their own
+// guard.
 func (a *App) apiClient() (*api.Client, error) {
 	if a.engine == nil {
 		return nil, ErrNoEngine
@@ -296,7 +296,7 @@ func (a *App) shutdown(ctx context.Context) {
 func Run(args []string) error {
 	// Single-instance enforcement (Windows only) — prevents multiple GUI instances
 	if !EnsureSingleInstance() {
-		// Another instance is running - exit silently (it was brought to foreground)
+		// Another instance is running - exit silently
 		return nil
 	}
 
