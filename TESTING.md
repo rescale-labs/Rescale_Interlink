@@ -98,7 +98,7 @@ Go tests sit beside the packages they test, under `internal/`, `installer/` and
 
 | Package | Key Coverage |
 |---------|--------------|
-| `internal/cli` | Command parsing, arguments a command does not read, words that are no subcommand, examples in the help texts, flag aliases, config commands, daemon commands, file deletion, job-file decode, conflict resolution, job monitoring, folder-upload abort/failure paths (incl. a local folder that cannot be read), download helper (incl. the skip-existing size gate), download scenarios, shortcut concurrency |
+| `internal/cli` | Command parsing, arguments a command does not read, words that are no subcommand, examples in the help texts, flag aliases, config commands, daemon commands, file deletion, job-file decode, conflict resolution, job monitoring, folder-upload abort/failure paths (incl. a local folder that cannot be read, a system folder that is passed over, and an overwrite with a local file that cannot be read), download helper (incl. the skip-existing size gate), download scenarios, shortcut concurrency |
 | `internal/cli/compat` | Compat mode detection, arg normalization, commands, execution, JSON output, submit, sync, parity, skip-existing size gate, download scenarios |
 
 #### Core Infrastructure
@@ -106,7 +106,7 @@ Go tests sit beside the packages they test, under `internal/`, `installer/` and
 | Package | Key Coverage |
 |---------|--------------|
 | `internal/api` | Client, retry policy and budget, pagination |
-| `internal/core` | Engine pipeline orchestration, upload-progress reporting, settings that change whole, the API client they ask for until they have it, a run refused without it, no error for a client whose settings were replaced meanwhile |
+| `internal/core` | Engine pipeline orchestration, upload-progress reporting, settings that change whole, the API client they ask for until they have it, a run refused without it, the client a run keeps, a run that cannot be set up and ends as failed, no error for a client whose settings were replaced or put in use meanwhile |
 | `internal/events` | EventBus pub/sub, ring buffer |
 | `internal/config` | CSV config and jobs CSV, how each is saved and what a refused save says, a proxy address from the environment, API config, daemon config, platforms (incl. internal- and production-tagged variants), proxy features (FIPS / non-FIPS), token ACL on Windows |
 | `internal/models` | Job serialization, including the SSH access fields |
@@ -134,7 +134,7 @@ Go tests sit beside the packages they test, under `internal/`, `installer/` and
 
 | Package | Key Coverage |
 |---------|--------------|
-| `internal/wailsapp` | Job bindings, job-status bindings, path helpers, version bindings, daemon bindings, config bindings, API key source bindings, settings while a proxy warms up or an API client cannot be built, run history, folder downloads, folder uploads with a folder that cannot be read, download scenarios, progress + failure-path tests |
+| `internal/wailsapp` | Job bindings, job-status bindings, path helpers, version bindings, daemon bindings, config bindings, API key source bindings, settings while a proxy warms up or an API client cannot be built, the cached catalogs once a new client is in use, runs that are refused after they started, run history, folder downloads, folder uploads with a folder that cannot be read, download scenarios, progress + failure-path tests |
 | `internal/services` | Transfer service, incl. a path each for files selected together |
 
 #### PUR (Parallel Upload and Run)
@@ -142,7 +142,7 @@ Go tests sit beside the packages they test, under `internal/`, `installer/` and
 | Package | Key Coverage |
 |---------|--------------|
 | `internal/pur/doe` | Sweep designs (full factorial, OFAT, Latin hypercube, Sobol, Monte Carlo and the rest), cases CSV parsing, seeded reproducibility |
-| `internal/pur/filescan` | File scanning |
+| `internal/pur/filescan` | File scanning, common input files, folders of job inputs that cannot be read |
 | `internal/pur/parser` | SGE script parsing, SSH directive round-trip |
 | `internal/pur/pattern` | Pattern detection |
 | `internal/pur/pipeline` | Pipeline orchestration, the checks made before a run, failed-job accounting, JobSpec → JobRequest mapping, a state file checked against the jobs CSV |
@@ -153,7 +153,7 @@ Go tests sit beside the packages they test, under `internal/`, `installer/` and
 
 | Package | Key Coverage |
 |---------|--------------|
-| `internal/http` | Proxy, retry logic, error classification and elapsed budget, NTLM transport under FIPS |
+| `internal/http` | Proxy, proxy warm-up errors, retry logic, error classification and elapsed budget, NTLM transport under FIPS |
 | `internal/ratelimit` | Token bucket, registry, store (incl. degraded-mode notices) |
 | `internal/ratelimit/coordinator` | Cross-process coordination, one coordinator per user |
 
@@ -177,7 +177,7 @@ Go tests sit beside the packages they test, under `internal/`, `installer/` and
 | Package | Key Coverage |
 |---------|--------------|
 | `internal/diskspace` | Cross-platform disk space checking, margin-vs-message accuracy, what counts as a full disk |
-| `internal/localfs` | Directory browser, WalkStream, entries a walk leaves out and folders it cannot read |
+| `internal/localfs` | Directory browser, WalkStream, entries a walk leaves out, system folders included, and folders it cannot read |
 | `internal/launch` | The CLI-or-GUI choice from the command line, what the CLI gets of it |
 | `internal/logging` | TeeWriter (log → EventBus), colour only on a terminal |
 | `internal/platform` | Sleep prevention |
@@ -208,12 +208,12 @@ Go tests sit beside the packages they test, under `internal/`, `installer/` and
 |------|--------------|
 | `stores/transferStore.test.ts` | Poll scheduling (no overlapping ticks, expanded-batch refresh cadence), a refresh of every row on screen, local-vs-daemon fetch namespaces, daemon rows mapped field by field, the rows of an expanded daemon batch, what Cancel, Cancel All and Retry say when they could not do it, error classification, enumeration reconciliation |
 | `stores/fileBrowserStore.test.ts` | Local directory load (errors, slow path, stale responses), Trash browser, My Library search pagination, Legacy Files owner filter and sorting, per-mode setter scoping |
-| `stores/runStart.test.ts` | Every way to start a run, a queued run included, waits until the last settings are applied, but not until they are on disk, and is refused when they were not accepted; a start the backend refuses keeps its jobs; a queued run that was refused starts only when asked to |
-| `stores/runStore.test.ts` | `mergePolledJobRow` — a polled row must not downgrade an in-progress upload, but must accept terminal updates; the job numbers in a window that reconnects to a run |
+| `stores/runStart.test.ts` | Every way to start a run, a queued run included, waits until the last settings are applied, but not until they are on disk, and is refused when they were not accepted; a start the backend refuses keeps its jobs; a queued run starts once, after every way the run before it can end, and one that was refused starts only when asked to; a cancel ends one run |
+| `stores/runStore.test.ts` | `mergePolledJobRow` — a polled row must not downgrade an in-progress upload, but must accept terminal updates; the job numbers in a window that reconnects to a run; a run with jobs whose end was not reported |
 | `stores/errorReportStore.test.ts` | Report modal open/dismiss, duplicate suppression cooldown |
 | `components/tabs/JobStatusTab.test.tsx` | Fetch on tab activation, "Load next" paging, Refresh disabled during a page load, recovery when a tab-switch refresh supersedes an in-flight page |
-| `components/tabs/FileBrowserTab.test.tsx` | Upload gating (job output folders, in-flight and failed folder loads) and destination resolution — the confirmation dialog names the folder the current view resolved, not the previous one; uploads into an existing folder; folder uploads and downloads that are refused, and the rest of the selection, which goes on; folders of one selection with the same name |
-| `components/tabs/TransfersTab.test.tsx` | Auto-download batches: their files, file counts, the header's count, the disk space banner, Retry; why a Retry did nothing; long names, cut before their end |
+| `components/tabs/FileBrowserTab.test.tsx` | Upload gating (job output folders, in-flight and failed folder loads) and destination resolution — the confirmation dialog names the folder the current view resolved, not the previous one; uploads into an existing folder; folder uploads and downloads that are refused, and the rest of the selection, which goes on, or stops when the destination is refused; folders of one selection with the same name |
+| `components/tabs/TransfersTab.test.tsx` | Auto-download batches: their files, file counts, the header's count, the disk space banner, Retry; why a Retry did nothing; long names, cut before their end, and copied as one line; short names and names written from right to left, not cut in two |
 | `components/tabs/ActivityTab.test.tsx` | A run from disk that cannot be read: the reason, and trying again |
 | `components/widgets/TemplateBuilder.test.tsx` | License UX — CUSTOM/RLM preset auto-switch and its hint lifecycle |
 | `components/widgets/RemoteFilePicker.test.tsx` | Workspace invalidation on API key change, discarding stale listings, failed listings, the notice for a listing cut short in each view |
@@ -390,14 +390,16 @@ RESCALE_ALLOW_NON_FIPS=true wails generate module
    - Scan to Create Jobs workflow
    - Monitor active run / Prepare new run choice screen
    - Queue run when another run is active
-   - A queued run that is refused is kept, with the reason and the buttons Start Again and Discard above the steps
+   - A queued run is shown above the steps until it has started, with Discard while it waits; one that is refused is kept there, with the reason and the buttons Start Again and Discard
+   - Cancel Pipeline with a run queued: the queued run starts and goes on
 
 3. **Single Job Tab**
    - Three input modes: directory, local files, remote files
    - Tar options visible only in directory mode
    - Back button between step one and step two returns without losing entered values
    - Tags typed into the template's tag field survive save and template reload
-   - Submit / Queue Job workflow
+   - Submit / Queue Job workflow; Queue Job is greyed out while a run is queued
+   - A job that fails shows the reason, and Try Again returns to the review step with the job
 
 4. **Job Status Tab**
    - Loads on tab activation, refreshes on return
@@ -412,8 +414,8 @@ RESCALE_ALLOW_NON_FIPS=true wails generate module
    - A search or listing failure shows an error, not an empty library
    - Upload and download operations
    - Two folders with the same name downloaded together land in two local folders, each with its folder ID in the name
-   - A folder upload with a local folder that cannot be read shows a failed row for it and uploads the rest
-   - A folder of an upload that is refused does not hold back the other folders and files; a dialog names it with the reason
+   - A folder upload with a local folder that cannot be read shows a failed row for it and uploads the rest; one named `lost+found` is skipped by name in the Activity tab, with no row
+   - A folder of an upload that is refused does not hold back the other folders and files; a dialog names it with the reason. When the destination is refused, the upload stops
    - Delete operations with confirmation; restore/purge from Trash
 
 6. **Transfers Tab**
