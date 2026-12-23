@@ -30,7 +30,7 @@ This document catalogs what Rescale Interlink can do. For full command syntax, s
 
 ### Dual Interface
 - **CLI Mode** (default): Command-line interface for automation and scripting. Entry point: `cmd/rescale-int/`
-- **GUI Mode**: Graphical interface with Wails v2 + React/TypeScript frontend. Entry point: root `main.go`, the `rescale-int-gui` binary, which opens the window when started with `--gui` or with no arguments
+- **GUI Mode**: Graphical interface with Wails v2 + React/TypeScript frontend. Entry point: root `main.go`, the `rescale-int-gui` binary, which opens the window when started with `--gui` or with no arguments, and runs a CLI command given to it, with `--cli` in front or without
 
 ### Supported Platforms
 
@@ -73,7 +73,7 @@ All production builds are compiled with `GOFIPS140=certified` (the CMVP-validate
 - Chunked/concurrent download for files larger than 100MB
 - Resume from the 32MB chunks already fetched, via HTTP Range requests (`<file>.encrypted.download.resume` sidecar, beside the downloaded ciphertext) — legacy-format objects over 100MB fetched with several threads only. The current v2 CBC format decrypts sequentially into the output file, so an interrupted download restarts from zero
 - When S3 refuses the ranges of a legacy-format object because the Range header was changed on the way, the object is downloaded in one request without that header, with a notice
-- Files of one download, except in compat mode, whose local names are the same, or on macOS and Windows differ only in upper and lower case, are saved with their file IDs added to the names, with a notice. The names are the same on every run, so a later merge or attempt finds the files
+- Files of one download, except in compat mode, whose local names are the same, or on macOS and Windows differ only in upper and lower case, are saved with their file IDs added to the names, with a notice. The same files get the same names on every run, so a later merge or attempt finds them. When a second file of a name appears on Rescale later, the next download fetches both under names with their IDs, and the copy saved earlier under the plain name stays
 - Progress bars during download
 - Names from the platform are checked before they become local paths: an empty or dot-only name or one with a path separator or a control character, and on Windows also a reserved device name or one with a colon, another character Windows forbids, or a trailing dot or space, is refused for that file, or for that folder and everything in it, and the command exits non-zero. A download never writes through a symbolic link or special file at its destination
 - SHA-512 verification, with the algorithm name matched in any spelling; a file whose listed checksums include no SHA-512 is reported as not verified
@@ -112,7 +112,8 @@ All production builds are compiled with `GOFIPS140=certified` (the CMVP-validate
 - Each unfinished file resumes on a re-run, as a single-file upload does
 - Streaming folder creation (creates remote folders as parent becomes ready)
 - Symbolic links are followed wherever they point; a link that leads back into the folder being uploaded (or a folder containing it), a broken link, and on Windows a link to a folder are skipped, named with the reason, and counted
-- Exits non-zero when any file, directory walk, or folder creation failed, and when a cancel stopped it before every file was uploaded, with an error that says so and, once all files are found, how many never started
+- A local folder that cannot be read, or a file in a folder that cannot be entered, is named among the failed files with the reason, and the rest is uploaded
+- Exits non-zero when a file could not be uploaded, a remote folder could not be created or a local folder could not be read, and when a cancel stopped it before every file was uploaded, with an error that says so and, once all files are found, how many never started
 
 ### Download Directory
 - Recursive folder download recreating local structure
@@ -219,14 +220,14 @@ Background service for automatically downloading completed jobs.
 - **Tag-based source of truth**: The `autodownload:done` tag on the Rescale platform is authoritative (`autoDownloaded:true`, applied by earlier versions, counts too). Removing the tag via the Rescale web UI triggers a re-download on the next poll; a tag-apply failure after a successful download is retried without re-downloading the files.
 - **Multi-client coordination**: When several clients poll the same workspace folders, each puts an `autodownload:started:<client>:<time>` tag on a job before downloading it and reads the job's tags back a few seconds later; only the client whose tag is the earliest downloads the job, provided the computers' clocks agree to within a couple of seconds, as automatic time synchronization normally keeps them. The others skip it, logging which tag holds it and until when, and `daemon status` counts such jobs. A client removes its tag when the attempt fails or the daemon stops (so the job is retryable), retrying a removal that fails at the next poll, and replaces it with `autodownload:done` on success. A tag holds its job for 24 hours at most, so a client that crashed does not hold a job for ever.
 - **Shared transfer engine**: Daemon downloads route through the same `TransferService` the GUI uses. Multi-file jobs download in parallel with adaptive concurrency; there is no parallel transfer implementation inside the daemon. The files are downloaded with the details the job's file list gives, without a request for each.
-- **Unified Transfers tab**: Daemon transfers appear alongside GUI transfers with a `Daemon` badge. Per-row Cancel/Retry works on daemon rows, routed via IPC; Retry on a failed file retries every failed file of that job, and a cancelled file has no Retry. `Cancel All`, shown while one of the app's own transfers is active, cancels both engines' transfers.
+- **Unified Transfers tab**: Daemon transfers appear alongside GUI transfers with a `Daemon` badge. Opening the row of a job lists its files, and per-row Cancel/Retry works on them, routed via IPC; Retry on a failed file retries every failed file of that job, and a cancelled file has no Retry. `Cancel All`, shown while one of the app's own transfers is active, cancels both engines' transfers.
 - **Failures are reported, not just absent**: a scan that throws (expired key, dead network, proxy trouble) records the error, its code, and when it happened. `daemon status` and the Setup tab show it with its age and an actionable hint; the next successful scan clears it. A job's failure names the first file whose transfer failed and its error (`daemon list --failed`). When a daemon has not answered for ten seconds, the app and the tray show the error until it answers, another is started or auto-download is turned off.
 - **Actions that did not happen say so**: a scan trigger that could not start (stopped, paused, or a poll already running) reports why instead of returning success, and "Save all settings" asks the running daemon to reload and reports the result — writing `daemon.conf` alone leaves a running daemon on its old settings, and a daemon that is downloading keeps them until auto-download is restarted, which the message says. Switching **Enable Auto-Download** off stops a running daemon, as **Stop Auto-Download** does.
 - **Pause takes effect during a poll**: the job being checked or downloaded finishes, no other job is started, and the jobs left wait for the first poll after a resume. `daemon status` counts them as left unchecked.
 - **Pre-flight validates the download folder** with the same write probe the config save uses, so a read-only folder is caught before every download fails.
 - **Bounded growth**: the report directory keeps the newest 500 files; state entries are dropped once no scan could select them again (jobs still owed a tag call are exempt); and terminal transfer tasks beyond the 20 most recent batches are cleared, keeping recent auto-downloads visible without accumulating one task per file forever.
 - **The downloaded count is a trailing window, not a lifetime total**: `daemon status` and the Setup tab count the state entries still retained, and retention is `lookback_days` + 30 days — about 37 days at the default. Jobs downloaded before that fall out of the count.
-- **Rate limit and API retry notices** reach a detached daemon's log file and IPC log buffer, not the closed stderr it was started with.
+- **Rate limit, API retry and storage retry notices**, and the notice that a file was fetched in one request, reach a detached daemon's log file and IPC log buffer, not the closed stderr it was started with. For one kind of storage request on one file the first retry in each minute is logged, and the next such line says how many were left out.
 
 ### Subcommands
 - `run` — Start the daemon (foreground, or `--background` on macOS and Linux; optional `--ipc`). Only one runs at a time: every mode claims the PID file under an OS lock (`daemon.pid.lock`) first, and a second launch refuses, naming the PID file to delete if its process is not Interlink's
@@ -281,7 +282,7 @@ Batch job submission pipeline for parallel computational studies.
 - `resume` — Resume interrupted pipeline from state file. Failure markers belonging to stages being retried are cleared, so a run that failed at tar and then resumed cleanly reports success instead of the previous run's failures. A job whose tar and upload both succeeded keeps its submit failure, which is a real unretried outcome; a submit that a cancel cut off stays pending, and the next resume submits it
 - `submit-existing` — Submit jobs using previously uploaded files
 
-A jobs CSV that `make-dirs-csv`, `scan-files`, `doe` or the app writes is saved whole or, if the save fails, not at all, and an existing file stays as it was.
+A jobs CSV that `make-dirs-csv`, `scan-files`, `doe` or the app writes is saved whole or, if the save fails, not at all, and an existing file stays as it was. The save first writes `<output>.tmp` beside it, so the folder has to allow new files.
 
 ### GUI PUR Tab
 - Guided workflow: choose a source, configure, scan, validate, run
@@ -334,7 +335,8 @@ non-zero, `pur run` fails when any job in the pipeline failed, and choosing **Ab
 prompt stops the batch rather than continuing through the rest of the files. A cancelled
 PUR run, download, `files upload` or `folders upload-dir` exits `1`. A command that reads
 only flags refuses any other argument, such as the second name in `--files a.dat b.dat`,
-before it does anything, and says how to give several values.
+before it does anything, and says how to give several values. A command group refuses a word
+that is none of its subcommands, such as `jobs downlaod`, and suggests the nearest one.
 
 ### Visible, Bounded Retries
 Transient storage and API failures are retried automatically and reported: an API call
@@ -378,12 +380,12 @@ and says so once per transition, with a matching notice on reconnect.
 Seven tabs, in order:
 
 1. **Setup Tab**: API configuration, proxy settings, logging configuration, auto-download daemon management. Surfaces the daemon's most recent error with its age and an actionable hint.
-2. **Single Job Tab**: Job template builder with three input modes (directory, local files, remote files). The remote file picker lists the first page of a folder and says when there is more. Tar options for directory mode. A Back button between step one and step two returns to the first step without losing what was entered. The tag field accepts multiple comma-separated tags, and values typed without blurring are still captured on save and on template reload. Form state persists across tab navigation.
+2. **Single Job Tab**: Job template builder with three input modes (directory, local files, remote files). The remote file picker lists the first page of a folder or of your jobs, and says when there is more and how to reach a file that is not listed. Tar options for directory mode. A Back button between step one and step two returns to the first step without losing what was entered. The tag field accepts multiple comma-separated tags, and values typed without blurring are still captured on save and on template reload. Form state persists across tab navigation.
 3. **PUR Tab**: Batch job pipeline with view modes (choice screen, monitoring, configuration), pipeline settings, run queue. Jobs come from a folder scan, a file scan, or a parameter sweep built in the tab with a live case preview
 4. **Job Status Tab**: Paginated listing of your jobs with status badges, an ID, name or status filter, and manual refresh. Pages forward with "Load next"; Refresh is disabled while a page load is in flight, and a tab-switch refresh that supersedes an in-flight page does not wedge the control.
-5. **File Browser Tab**: Two-pane local/remote browser with upload, download, and delete operations. The remote pane offers four browse modes — My Library, My Jobs, Legacy, and Trash. My Library and My Jobs support server-side search within a folder; Legacy adds an owner filter (any / mine / shared with me), server-side sorting by name, size, or created date, and Type / Owner / Created columns. Filters are scoped per mode and cleared on mode switch. A search or listing failure is reported rather than rendered as an empty library. Trash shows soft-deleted entries with restore/purge actions; Upload is disabled in Trash and My Jobs, and the button says why ("N/A in Trash view", "N/A in Jobs view"). An optional setting, **Download jobs without Input/Output split** (`flatten_job_download`), puts a downloaded job folder's files directly under the job folder, as auto-download lays them out. A folder download that is refused opens a dialog with the reason, and files that would share a local path get their file IDs in their names, which their rows show.
-6. **Transfers Tab**: Transfer progress with batch grouping (folder ops, PUR, single-job collapse into single rows), cancel/retry, filter chips, disk space error banner. A cancelled batch reads as cancelled end to end rather than as a clean completion, and storage retries surface on the rows and in the Activity log. Daemon auto-download rows appear inline with a `Daemon` badge and their file counts, and support Cancel and Retry via IPC; Retry works on all failed files of a job at once.
-7. **Activity Logs Tab**: Logs with level filtering (DEBUG/INFO/WARN/ERROR), run history with expandable job tables
+5. **File Browser Tab**: Two-pane local/remote browser with upload, download, and delete operations. The remote pane offers four browse modes — My Library, My Jobs, Legacy, and Trash. My Library and My Jobs support server-side search within a folder; Legacy adds an owner filter (any / mine / shared with me), server-side sorting by name, size, or created date, and Type / Owner / Created columns. Filters are scoped per mode and cleared on mode switch. A search or listing failure is reported rather than rendered as an empty library. Trash shows soft-deleted entries with restore/purge actions; Upload is disabled in Trash and My Jobs, and the button says why ("N/A in Trash view", "N/A in Jobs view"). An optional setting, **Download jobs without Input/Output split** (`flatten_job_download`), puts a downloaded job folder's files directly under the job folder, as auto-download lays them out. A folder download or upload that is refused opens a dialog with the reason, and files that would share a local path get their file IDs in their names, which their rows show. Folders of one selection with the same name, ignoring case, each download into a local folder with their folder ID added (`cfd-run_AbCdEf`), and the status line lists them.
+6. **Transfers Tab**: Transfer progress with batch grouping (folder ops, PUR, single-job collapse into single rows), cancel/retry, filter chips, disk space error banner. A cancelled batch reads as cancelled end to end rather than as a clean completion, and storage retries surface on the rows and in the Activity log. A folder download's row counts the files as the scan finds them. Daemon auto-download batches appear inline with a `Daemon` badge and their file counts; opened, one lists its files, with Cancel and Retry via IPC; Retry works on all failed files of a job at once. The counts at the top and bottom of the tab include them. A Retry that cannot be carried out says why above the list.
+7. **Activity Logs Tab**: Logs with level filtering (DEBUG/INFO/WARN/ERROR), run history with expandable job tables. A past run that cannot be read shows the reason, with **Try again**
 
 ### Transfer Grouping
 Bulk operations collapse into single aggregate batch rows instead of showing thousands of individual rows:
@@ -391,7 +393,7 @@ Bulk operations collapse into single aggregate batch rows instead of showing tho
 - PUR pipeline generates `pur_<timestamp>` batch ID
 - Single-Job generates `job_<timestamp>` batch ID
 - File Browser selections of 50 files or more generate `fb_upload_<timestamp>` / `fb_download_<timestamp>` batch IDs; smaller selections stay as individual rows
-- Expand to see paginated individual tasks (50 per page). Paging filters and slices in one pass, cloning only the rows on the requested page, so asking for 50 rows of a 20,000-file batch does not stall progress updates behind the query
+- Expand to see paginated individual tasks (50 per page); every row on screen is refreshed, also with a status filter on. Paging filters and slices in one pass, cloning only the rows on the requested page, so asking for 50 rows of a 20,000-file batch does not stall progress updates behind the query
 - Batch-level cancel and retry, with the cancelled count carried through to the row even when the tab was in the background while the batch was cancelled
 
 ### Run Session Persistence
@@ -399,6 +401,7 @@ Bulk operations collapse into single aggregate batch rows instead of showing tho
 - Job queue: submit becomes "Queue Run"/"Queue Job" when a run is active
 - Restart recovery: localStorage persistence + historical state file loading, with each job shown as it ended
 - Activity tab shows completed runs with expandable job tables
+- A run starts with the settings on screen: it waits for the last change to be applied, and does not start when the app does not accept one, such as a negative worker count, or while a changed API key, platform or proxy is not in use yet. The tab says why
 - A run takes one consistent set of the app's settings: a change made as it starts applies whole or not at all
 
 ### Error Reporting
@@ -425,8 +428,8 @@ single key and IV are stored in cloud metadata, part N's IV is the last cipherte
 of part N-1, and PKCS7 padding is applied only to the final part. The combined ciphertext
 is identical to whole-file AES-256-CBC, which is what lets the Rescale platform decrypt
 it. No temporary encrypted file is needed. Parts are read and encrypted whole, so an upload
-holds several of them in memory at once, within a memory budget that concurrent uploads
-share.
+holds several of them in memory at once, up to four of them waiting to be sent, within a
+memory budget that concurrent uploads share.
 
 The v3.1.x per-part HKDF-SHA256 format is still readable for backward compatibility but is
 not used for new uploads.
@@ -467,7 +470,7 @@ Thread-safe `ConflictResolver[A comparable]` generic type with automatic escalat
 - **TLS**: 1.2+ with FIPS-approved cipher suites
 
 ### Proxy Support
-Modes: `no-proxy`, `system`, `basic`, and `ntlm` where supported. FIPS-tagged builds disable NTLM at build and backend-validation time; FedRAMP platforms also disable NTLM in the GUI. Proxy warmup for authentication. `NO_PROXY` bypass rules fully wired. Where no `proxy_host` is set, `HTTPS_PROXY` gives the host and port, from a URL or `host:port`, with or without a login; no part of a login is stored.
+Modes: `no-proxy`, `system`, `basic`, and `ntlm` where supported. FIPS-tagged builds disable NTLM at build and backend-validation time; FedRAMP platforms also disable NTLM in the GUI. Proxy warmup for authentication. `NO_PROXY` bypass rules fully wired. Where no `proxy_host` is set, `HTTPS_PROXY` gives the host and port, from a URL or `host:port`, with or without a login; no part of a login is stored. A line on standard error says when the address cannot be read.
 
 ### S3 FIPS Endpoints
 ITAR platforms (`itar.rescale.com`, `itar.rescale-gov.com`) automatically route S3 traffic through AWS FIPS-validated endpoints. No user configuration required.
@@ -495,6 +498,9 @@ Token bucket algorithm with a cross-process coordinator per user (Unix socket / 
 
 ### Adaptive Concurrency
 Dynamic scaling based on file size distribution: <100MB → up to 20 workers, 100MB–1GB → up to 10, >1GB → up to 5. Bounded by the command's `--max-concurrent` cap, and validated against thread pool and memory constraints.
+
+### Memory Limit
+The CLI, the app and the daemon set a soft limit on their own memory when they start: about 3 GB on macOS and Linux, and on Windows the physical memory that is free then. A `GOMEMLIMIT` in the environment is used instead.
 
 ### FileInfo Enrichment
 Folder and job file listings parse full metadata. Downloads of folders and jobs, auto-download's included, skip per-file `GetFileInfo()` API calls, and so does a retry of one of their files from the Transfers tab. Eliminates hours of overhead for large folders.
