@@ -24,8 +24,9 @@ import (
 
 // A run is refused, or cannot be set up, after the app has started it. The
 // status the GUI reads then says failed, with the reason, and never idle, which
-// the GUI takes for a completed run. One completion event goes out, and no
-// error report: the user can resolve each of these.
+// the GUI takes for a completed run. One completion event goes out, one error
+// line gives the reason in the Activity log, and there is no error report: the
+// user can resolve each of these.
 func TestARunThatDoesNotStartIsShownAsFailed(t *testing.T) {
 	job := JobSpecDTO{JobName: "job1", AnalysisCode: "user_included", Command: "./run.sh",
 		CoreType: "emerald", CoresPerSlot: 1, Slots: 1, WalltimeHours: 1}
@@ -92,6 +93,7 @@ func TestARunThatDoesNotStartIsShownAsFailed(t *testing.T) {
 			}
 			a := &App{engine: eng, reporter: reporting.NewReporter(eng.Events())}
 			ended, reports := eng.Events().Subscribe(events.EventComplete), eng.Events().Subscribe(events.EventReportableError)
+			logs := eng.Events().Subscribe(events.EventLog)
 
 			if _, err := tc.start(t, a); err != nil {
 				t.Fatal(err)
@@ -110,10 +112,50 @@ func TestARunThatDoesNotStartIsShownAsFailed(t *testing.T) {
 			if len(ended) != 1 || (<-ended).(*events.CompleteEvent).FailedJobs != 1 {
 				t.Errorf("want one completion event, with one failed job")
 			}
+			var errorLines []string
+			for len(logs) > 0 {
+				if e := (<-logs).(*events.LogEvent); e.Level == events.ErrorLevel {
+					errorLines = append(errorLines, e.Message)
+				}
+			}
+			if len(errorLines) != 1 || !strings.Contains(errorLines[0], tc.want) {
+				t.Errorf("the Activity log's error lines are %q, want one with %q", errorLines, tc.want)
+			}
 			if len(reports) != 0 {
 				t.Errorf("the run offered an error report on %q", (<-reports).(*events.ReportableErrorEvent).ErrorMessage)
 			}
 		})
+	}
+}
+
+// A cancel while a single job's files upload is the user's own: the Activity log
+// says that the job was not submitted, and has no error line.
+func TestACancelledSingleJobLogsNoError(t *testing.T) {
+	setIsolatedUserConfigEnv(t)
+	a, eng := appWithEngine(t)
+	eng.EndRun()
+	input := t.TempDir()
+	writeScanFile(t, input, "model.inp")
+	eng.TransferService().SetAPIClient(platformForOneUpload(t, func() { _ = a.CancelRun() }))
+	logs := eng.Events().Subscribe(events.EventLog)
+	if _, err := a.StartSingleJob(SingleJobInputDTO{InputMode: "localFiles", LocalFiles: []string{input}, Job: JobSpecDTO{JobName: "job1"}}); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(30 * time.Second); eng.IsRunActive(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the run did not end")
+		}
+	}
+	said := false
+	for len(logs) > 0 {
+		e := (<-logs).(*events.LogEvent)
+		said = said || strings.HasPrefix(e.Message, "Job job1 was not submitted: ")
+		if e.Level == events.ErrorLevel {
+			t.Errorf("the Activity log has the error %q after a cancel", e.Message)
+		}
+	}
+	if !said {
+		t.Error("the Activity log does not say that the job was not submitted")
 	}
 }
 

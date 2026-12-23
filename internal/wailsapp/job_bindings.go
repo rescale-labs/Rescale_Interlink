@@ -786,7 +786,8 @@ func (a *App) StartSingleJob(input SingleJobInputDTO) (string, error) {
 	return runID, nil
 }
 
-// failSingleJob reports a single-job failure to backend state and the event bus.
+// failSingleJob reports a single-job failure to backend state, the Activity log
+// and the event bus.
 //
 // If EnsureSingleJobState has already created the row (localFiles upload
 // path), update it in place instead of creating a duplicate at Index 0.
@@ -817,6 +818,12 @@ func (a *App) failSingleJob(jobName string, err error) {
 			})
 		}
 	}
+
+	level := "ERROR"
+	if errors.Is(err, context.Canceled) { // the user's own doing
+		level = "INFO"
+	}
+	a.log(level, "run", fmt.Sprintf("Job %s was not submitted: %s", jobName, errMsg))
 
 	// Publish completion event so the GUI transitions out of "executing"
 	if a.engine.Events() != nil {
