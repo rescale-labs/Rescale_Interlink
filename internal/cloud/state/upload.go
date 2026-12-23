@@ -282,7 +282,6 @@ type UploadLock struct {
 	LockFilePath string
 	ProcessID    int
 	OwnerToken   string
-	AcquiredAt   time.Time
 }
 
 type uploadLockState struct {
@@ -509,7 +508,6 @@ func createLockFile(lockFilePath, localPath string, newLock uploadLockState, dat
 		LockFilePath: lockFilePath,
 		ProcessID:    newLock.ProcessID,
 		OwnerToken:   newLock.OwnerToken,
-		AcquiredAt:   newLock.AcquiredAt,
 	}, nil
 }
 
