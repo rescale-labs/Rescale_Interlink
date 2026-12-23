@@ -1440,7 +1440,7 @@ rescale-int folders upload-dir <directory> [flags]
 **Conflict Handling Modes:**
 - **Skip** (`-S`): Skip subfolders that already exist on Rescale. The root folder cannot be skipped — if it already exists, the upload is cancelled with an error
 - **Merge** (`-m`): Use existing folders and skip files that already exist
-- **Interactive mode (no flags)**: Prompts for conflict handling mode when a folder exists. Choosing to overwrite a file deletes the one on Rescale before the upload; when the local file cannot be read, the one on Rescale is kept and the file is listed as failed
+- **Interactive mode (no flags)**: Prompts for conflict handling mode when a folder exists. Choosing to overwrite a file deletes the one on Rescale before the upload; when the local file cannot be read, the one on Rescale is kept and the file is listed as failed. When the upload fails after the one on Rescale was deleted, the file's line ends with `(the existing remote file is already deleted, so upload this one again)`
 - **Non-interactive**: With no terminal to prompt on, an upload into a folder that already exists fails and names `--skip-folder-conflicts` / `--merge-folder-conflicts`; one that creates its folder needs neither
 
 Only one of `--skip-folder-conflicts`, `--merge-folder-conflicts` and
