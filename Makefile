@@ -32,7 +32,6 @@ GOFIPS := GOFIPS140=certified
 FIPS_TAGS := fips
 FIPS_BUILD_TAGS := -tags $(FIPS_TAGS)
 FIPS_INTERNAL_BUILD_TAGS := -tags $(FIPS_TAGS),internal
-FIPS_MESA_BUILD_TAGS := -tags $(FIPS_TAGS),mesa
 
 # Suppress macOS linker warning about duplicate libraries
 CGO_LDFLAGS_MACOS := CGO_LDFLAGS="-Wl,-no_warn_duplicate_libraries"
@@ -43,7 +42,6 @@ DARWIN_ARM64_DIR := $(BIN_DIR)/darwin-arm64
 DARWIN_AMD64_DIR := $(BIN_DIR)/darwin-amd64
 LINUX_AMD64_DIR := $(BIN_DIR)/linux-amd64
 WINDOWS_AMD64_DIR := $(BIN_DIR)/windows-amd64
-WINDOWS_AMD64_MESA_DIR := $(BIN_DIR)/windows-amd64-mesa
 
 # Internal-build output directories (dev/staging platform URLs enabled).
 # These live alongside production output under bin/$(VERSION)/ with an
@@ -97,25 +95,13 @@ build-linux-amd64:
 	@$(GOFIPS) GOOS=linux GOARCH=amd64 go build -trimpath $(FIPS_BUILD_TAGS) $(LDFLAGS) -o $(LINUX_AMD64_DIR)/$(BINARY_NAME) ./cmd/rescale-int
 	@echo "✅ Built: $(LINUX_AMD64_DIR)/$(BINARY_NAME) [FIPS 140-3]"
 
-# Build Windows binary - standard (smaller, requires GPU)
+# Build Windows binary (FIPS 140-3 compliant)
 .PHONY: build-windows-amd64
 build-windows-amd64:
-	@echo "Building Windows AMD64 binary [FIPS 140-3] (standard, no Mesa)..."
+	@echo "Building Windows AMD64 binary [FIPS 140-3]..."
 	@mkdir -p $(WINDOWS_AMD64_DIR)
 	@$(GOFIPS) GOOS=windows GOARCH=amd64 go build -trimpath $(FIPS_BUILD_TAGS) $(LDFLAGS) -o $(WINDOWS_AMD64_DIR)/$(BINARY_NAME).exe ./cmd/rescale-int
-	@echo "✅ Built: $(WINDOWS_AMD64_DIR)/$(BINARY_NAME).exe [FIPS 140-3] (requires GPU)"
-
-# Build Windows binary with Mesa (larger, software rendering for VMs/RDP)
-# Also copies manifest and .local file for DLL redirection
-.PHONY: build-windows-amd64-mesa
-build-windows-amd64-mesa:
-	@echo "Building Windows AMD64 binary [FIPS 140-3] (with Mesa software rendering)..."
-	@mkdir -p $(WINDOWS_AMD64_MESA_DIR)
-	@$(GOFIPS) GOOS=windows GOARCH=amd64 go build -trimpath $(FIPS_MESA_BUILD_TAGS) $(LDFLAGS) -o $(WINDOWS_AMD64_MESA_DIR)/$(BINARY_NAME).exe ./cmd/rescale-int
-	@echo "Copying manifest and .local file for DLL redirection..."
-	@cp cmd/rescale-int/rescale-int.manifest $(WINDOWS_AMD64_MESA_DIR)/$(BINARY_NAME).exe.manifest 2>/dev/null || true
-	@cp cmd/rescale-int/rescale-int.exe.local $(WINDOWS_AMD64_MESA_DIR)/$(BINARY_NAME).exe.local 2>/dev/null || true
-	@echo "✅ Built: $(WINDOWS_AMD64_MESA_DIR)/$(BINARY_NAME).exe [FIPS 140-3] (Mesa software rendering)"
+	@echo "✅ Built: $(WINDOWS_AMD64_DIR)/$(BINARY_NAME).exe [FIPS 140-3]"
 
 # =============================================================================
 # Internal builds (dev/staging platform URLs enabled, -internal version tag)
@@ -147,24 +133,15 @@ build-internal-windows-amd64:
 	@$(GOFIPS) GOOS=windows GOARCH=amd64 go build -trimpath $(FIPS_INTERNAL_BUILD_TAGS) $(LDFLAGS_INTERNAL) -o $(WINDOWS_AMD64_INTERNAL_DIR)/$(BINARY_NAME).exe ./cmd/rescale-int
 	@echo "✅ Built: $(WINDOWS_AMD64_INTERNAL_DIR)/$(BINARY_NAME).exe [FIPS 140-3, INTERNAL]"
 
-# Build all Windows variants
-.PHONY: build-windows-all
-build-windows-all: build-windows-amd64 build-windows-amd64-mesa
-	@echo ""
-	@echo "✅ All Windows binaries built:"
-	@echo "   - Standard (GPU): $(WINDOWS_AMD64_DIR)/$(BINARY_NAME).exe"
-	@echo "   - Mesa (VMs/RDP): $(WINDOWS_AMD64_MESA_DIR)/$(BINARY_NAME).exe"
-
 # Build all platform binaries
 .PHONY: build-all
-build-all: build-darwin-arm64 build-darwin-amd64 build-linux-amd64 build-windows-all
+build-all: build-darwin-arm64 build-darwin-amd64 build-linux-amd64 build-windows-amd64
 	@echo ""
 	@echo "✅ All platform binaries built successfully!"
 	@echo "   - macOS Apple Silicon: $(DARWIN_ARM64_DIR)/$(BINARY_NAME)"
 	@echo "   - macOS Intel:         $(DARWIN_AMD64_DIR)/$(BINARY_NAME)"
 	@echo "   - Linux AMD64:         $(LINUX_AMD64_DIR)/$(BINARY_NAME)"
-	@echo "   - Windows AMD64:       $(WINDOWS_AMD64_DIR)/$(BINARY_NAME).exe (standard)"
-	@echo "   - Windows AMD64 Mesa:  $(WINDOWS_AMD64_MESA_DIR)/$(BINARY_NAME).exe (software rendering)"
+	@echo "   - Windows AMD64:       $(WINDOWS_AMD64_DIR)/$(BINARY_NAME).exe"
 
 # Package binaries for GitHub releases
 .PHONY: package
@@ -175,7 +152,6 @@ package:
 	@cd $(DARWIN_AMD64_DIR) && tar -czf ../../../dist/$(BINARY_NAME)-$(VERSION)-darwin-amd64.tar.gz $(BINARY_NAME)
 	@cd $(LINUX_AMD64_DIR) && tar -czf ../../../dist/$(BINARY_NAME)-$(VERSION)-linux-amd64.tar.gz $(BINARY_NAME)
 	@cd $(WINDOWS_AMD64_DIR) && zip -q ../../../dist/$(BINARY_NAME)-$(VERSION)-windows-amd64.zip $(BINARY_NAME).exe
-	@cd $(WINDOWS_AMD64_MESA_DIR) && zip -q ../../../dist/$(BINARY_NAME)-$(VERSION)-windows-amd64-mesa.zip $(BINARY_NAME).exe
 	@echo ""
 	@echo "✅ Release packages created in dist/:"
 	@ls -lh dist/$(BINARY_NAME)-$(VERSION)-*
@@ -294,10 +270,8 @@ help:
 	@echo "  build-darwin-arm64      Build macOS Apple Silicon binary"
 	@echo "  build-darwin-amd64      Build macOS Intel binary"
 	@echo "  build-linux-amd64       Build Linux AMD64 binary"
-	@echo "  build-windows-amd64     Build Windows AMD64 binary (standard, requires GPU)"
-	@echo "  build-windows-amd64-mesa Build Windows AMD64 binary (Mesa software rendering)"
-	@echo "  build-windows-all       Build both Windows variants"
-	@echo "  build-all               Build all platform binaries (including both Windows variants)"
+	@echo "  build-windows-amd64     Build Windows AMD64 binary"
+	@echo "  build-all               Build all platform binaries"
 	@echo ""
 	@echo "Internal Build Targets (dev/staging URLs enabled — NEVER release):"
 	@echo "  build-internal-darwin-arm64    macOS Apple Silicon internal binary"
