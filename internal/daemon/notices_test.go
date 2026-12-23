@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -49,6 +50,24 @@ func TestTransferNoticesReachTheDaemonLog(t *testing.T) {
 	if len(lines) != 2 || !strings.HasSuffix(lines[0], " [warn] transfer: "+oneRequest) ||
 		!strings.Contains(lines[1], " [warn] transfer: a.dat: retried after Get ") || !strings.Contains(lines[1], "sig=REDACTED") || strings.Contains(lines[1], "SECRET") {
 		t.Errorf("the log holds\n%s\nwant both notices, redacted, once each", strings.Join(lines, "\n"))
+	}
+}
+
+// An error can span lines, as Azure storage's do, but its notice is one line of
+// the log, so that a search for the file or the stage finds the cause too.
+// Credentials are redacted from it.
+func TestATransferNoticeIsOneLineOfTheDaemonLog(t *testing.T) {
+	d, log := daemonLog(t)
+	azure := errors.New("GET https://a.blob.core.windows.net/c/f\n--------\nRESPONSE 503: 503 The server is busy.\nERROR CODE: ServerBusy\n--------\n<?xml version=\"1.0\"?>\n\t<Error>\n--------\n")
+	d.bus.PublishLog(events.WarnLevel, "a.dat: "+cloud.RetryEvent{Operation: "DownloadPart 3", Attempt: 2, MaxAttempts: 10,
+		Cause: "server", Err: azure, NextDelay: time.Second}.Notice(), "transfer", "")
+	d.bus.PublishLog(events.WarnLevel, "b.dat: the proxy answered:\r\nBearer abc123def456\r\nfor this request", "transfer", "")
+	lines := log()
+	if len(lines) != 2 ||
+		!strings.HasSuffix(lines[0], ` [warn] transfer: a.dat: ⟳ Retrying DownloadPart 3 (attempt 2/10, server): GET https://a.blob.core.windows.net/c/f -------- `+
+			`RESPONSE 503: 503 The server is busy. ERROR CODE: ServerBusy -------- <?xml version="1.0"?> <Error> -------- — waiting 1s`) ||
+		!strings.Contains(lines[1], " [warn] transfer: b.dat: the proxy answered: ") || !strings.HasSuffix(lines[1], " for this request") || strings.Contains(lines[1], "abc123def456") {
+		t.Errorf("the log holds\n%s\nwant one line for each notice, with its cause and without the credential", strings.Join(lines, "\n"))
 	}
 }
 

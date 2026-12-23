@@ -10,6 +10,7 @@ import (
 
 	"github.com/rescale/rescale-int/internal/events"
 	"github.com/rescale/rescale-int/internal/logging"
+	"github.com/rescale/rescale-int/internal/reporting"
 )
 
 // retryNoticeInterval is how often the retries of one operation on one file are
@@ -34,7 +35,10 @@ func logNotices(notices <-chan events.Event, logger *logging.Logger) {
 		if !ok {
 			continue
 		}
-		message, now := notice.Message, notice.Timestamp()
+		// One line, whatever the error in it spans, and redacted first, as in
+		// fileFailure.
+		message := strings.Join(strings.Fields(reporting.RedactSecrets(notice.Message)), " ")
+		now := notice.Timestamp()
 		if retried := retriedOperation(message); retried != "" {
 			last, again := seen[retried]
 			if again && now.Sub(last.logged) < retryNoticeInterval {
