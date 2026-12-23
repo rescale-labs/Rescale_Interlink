@@ -296,11 +296,9 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
       // Refresh expanded batch tasks. Awaited so the caller's tick covers the
       // whole cost of the poll instead of leaving N requests in flight.
       if (refreshExpanded) {
-        const { expandedBatches, batches: listed, batchTasks } = get()
+        const { expandedBatches, batchTasks } = get()
         await Promise.all(
-          [...expandedBatches]
-            .filter(batchID => !isDaemonBatch(listed, batchID)) // refreshed with their snapshot
-            .map(batchID => get().fetchBatchTasks(batchID, 0, refreshLimit(batchTasks, batchID)))
+          [...expandedBatches].map(batchID => get().fetchBatchTasks(batchID, 0, refreshLimit(batchTasks, batchID)))
         )
       }
 
