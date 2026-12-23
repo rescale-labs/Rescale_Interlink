@@ -1338,10 +1338,7 @@ func (q *Queue) RetryFailedInBatch(batchID string) error {
 	q.mu.RUnlock()
 
 	for _, taskID := range failedTaskIDs {
-		if _, err := q.Retry(taskID); err != nil {
-			// Log but continue — don't fail the whole batch retry for one task
-			continue
-		}
+		_, _ = q.Retry(taskID) // one task that cannot be retried does not stop the rest
 	}
 	return nil
 }

@@ -145,18 +145,12 @@ func DownloadFile(ctx context.Context, params DownloadParams) error {
 	// Create download orchestrator and execute download
 	downloader := cloudtransfer.NewDownloader(provider)
 
-	// Convert ProgressCallback type (same signature, different types)
-	var cloudProgressCallback cloud.ProgressCallback
-	if params.ProgressCallback != nil {
-		cloudProgressCallback = cloud.ProgressCallback(params.ProgressCallback)
-	}
-
 	downloadParams := cloud.DownloadParams{
 		RemotePath:       remotePath,
 		LocalPath:        params.LocalPath,
 		FileInfo:         fileInfo,
 		TransferHandle:   params.TransferHandle,
-		ProgressCallback: cloudProgressCallback,
+		ProgressCallback: params.ProgressCallback,
 		OutputWriter:     params.OutputWriter,
 	}
 

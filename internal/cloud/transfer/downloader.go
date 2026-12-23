@@ -241,7 +241,7 @@ func (d *Downloader) Download(ctx context.Context, params cloud.DownloadParams) 
 
 		// Use IV from metadata if available (for legacy format), otherwise use from FileInfo
 		effectiveIV := iv
-		if metadataIV != nil && len(metadataIV) > 0 {
+		if len(metadataIV) > 0 {
 			effectiveIV = metadataIV
 		}
 
