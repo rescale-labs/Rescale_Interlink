@@ -230,10 +230,12 @@ function cancelFailure(results: (string | null)[]): string | null {
 }
 
 // Stopped auto-download takes its rows with it, and started again it lists none
-// of them, so there is no Retry to go back to: its next checks take the job up.
+// of them, so there is no Retry to go back to: its next checks take the job up,
+// unless its attempts are used up (MaxDownloadAttempts in internal/daemon).
 function retryFailure(what: string, error: unknown, sourceLabel?: string): string {
   const hint = sourceLabel === 'Daemon'
-    ? ' If auto-download is not running, start it in the Setup tab: it tries unfinished jobs again by itself.'
+    ? ' If auto-download is not running, start it in the Setup tab: it tries unfinished jobs again by itself.' +
+      ' After 5 failed attempts it holds a job until you run: rescale-int daemon retry --all'
     : ''
   return `Could not retry ${what}: ${errorText(error)}.${hint}`
 }
