@@ -63,10 +63,8 @@ type StreamingConcurrentUploader interface {
 
 // StreamingUploadInitParams contains parameters for initializing a streaming upload.
 type StreamingUploadInitParams struct {
-	LocalPath    string    // Path to the file to upload
-	FileSize     int64     // Size of the file in bytes
-	FolderID     string    // Target folder ID (empty = MyLibrary)
-	OutputWriter io.Writer // Optional output for status messages
+	LocalPath string // Path to the file to upload
+	FileSize  int64  // Size of the file in bytes
 
 	// Plan is the pipeline geometry the caller reserved for this upload.
 	// Providers take PartSize from it. Nil means the caller did not plan; see

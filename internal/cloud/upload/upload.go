@@ -601,10 +601,9 @@ func uploadStreaming(ctx context.Context, provider cloud.CloudTransfer, params U
 		resumed = streamingResume{}
 
 		initParams := transfer.StreamingUploadInitParams{
-			LocalPath:    params.LocalPath,
-			FileSize:     fileSize,
-			OutputWriter: params.OutputWriter,
-			Plan:         &plan,
+			LocalPath: params.LocalPath,
+			FileSize:  fileSize,
+			Plan:      &plan,
 		}
 
 		uploadState, err = streamingUploader.InitStreamingUpload(ctx, initParams)
@@ -821,7 +820,7 @@ func uploadStreaming(ctx context.Context, provider cloud.CloudTransfer, params U
 	var workerCount int32 = int32(concurrency)
 
 	// Upload worker function - shared by initial workers and dynamically spawned workers
-	uploadWorker := func(workerID int) {
+	uploadWorker := func() {
 		for enc := range encryptedChan {
 			// Check for cancellation
 			select {
@@ -852,10 +851,10 @@ func uploadStreaming(ctx context.Context, provider cloud.CloudTransfer, params U
 	var uploadWg sync.WaitGroup
 	for i := 0; i < concurrency; i++ {
 		uploadWg.Add(1)
-		go func(workerID int) {
+		go func() {
 			defer uploadWg.Done()
-			uploadWorker(workerID)
-		}(i)
+			uploadWorker()
+		}()
 	}
 
 	// Background scaler - dynamically spawns additional workers when threads become available.
@@ -891,12 +890,12 @@ func uploadStreaming(ctx context.Context, provider cloud.CloudTransfer, params U
 				if acquired > 0 {
 					// Spawn additional workers
 					for i := 0; i < acquired; i++ {
-						newWorkerID := int(atomic.AddInt32(&workerCount, 1))
+						atomic.AddInt32(&workerCount, 1)
 						uploadWg.Add(1)
-						go func(wid int) {
+						go func() {
 							defer uploadWg.Done()
-							uploadWorker(wid)
-						}(newWorkerID)
+							uploadWorker()
+						}()
 					}
 				}
 			}
