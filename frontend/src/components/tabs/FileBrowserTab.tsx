@@ -1040,7 +1040,7 @@ export function FileBrowserTab() {
                 onClick={handleConflictMerge}
                 className="w-full px-4 py-2 text-sm text-white bg-blue-500 hover:bg-blue-600 rounded"
               >
-                Merge — skip existing files
+                Merge — replace only files whose size differs
               </button>
               <button
                 onClick={handleConflictOverwrite}

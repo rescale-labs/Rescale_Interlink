@@ -382,7 +382,7 @@ describe('FileBrowserTab folder download', () => {
   })
 
   it.each([
-    ['Merge', ['AbCdEf > cfd-run_AbCdEf', 'GhIjKl > cfd-run_GhIjKl'], ['merge', 'merge']],
+    ['Merge — replace only files whose size differs', ['AbCdEf > cfd-run_AbCdEf', 'GhIjKl > cfd-run_GhIjKl'], ['merge', 'merge']],
     ['Overwrite', ['AbCdEf > cfd-run_AbCdEf', 'GhIjKl > cfd-run_GhIjKl'], ['overwrite', 'merge']],
     ['Skip conflicting', ['GhIjKl > cfd-run_GhIjKl'], ['merge']],
   ])('asks about the local folder that will be written, then does %s to that alone', async (choice, want, modes) => {

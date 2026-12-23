@@ -589,7 +589,7 @@ var folderDownloadAPI = func(a *App) *api.Client { return a.engine.API() }
 // to TransferService. Returns immediately. A folder's downloads begin once it is listed:
 // where a file goes depends on whether another has its name.
 // folderName: the display name for the folder (used as the local folder name).
-// conflictMode: "merge" (skip existing files), "overwrite" (delete existing folder first), or "" (default, same as merge).
+// conflictMode: "merge" (replace only files whose size differs), "overwrite" (delete existing folder first), or "" (default, same as merge).
 func (a *App) StartFolderDownload(folderID string, folderName string, destPath string, conflictMode string) FolderDownloadResultDTO {
 	displayName := folderName
 	if displayName == "" {
