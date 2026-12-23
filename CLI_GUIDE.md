@@ -2100,6 +2100,10 @@ The daemon automatically loads settings from the config file. CLI flags override
 so global flags such as `--api-key`, `--token-file`, `--config` and `--api-url`, and
 `--once`, reach the background daemon, which reads `daemon.conf` for itself.
 
+Files of one job that would land on one local path each get their file ID in the name, as in
+[jobs download](#jobs-download), and a line in the log says so. The names are the same at
+every attempt, so a later one finds the files it already has.
+
 Only one daemon per user runs at a time. Every mode, foreground and `--once` included,
 first claims the PID file (`~/.config/rescale/daemon.pid`, or
 `%LOCALAPPDATA%\Rescale\Interlink\daemon.pid` on Windows) under an
@@ -2401,7 +2405,9 @@ seventh another client's claim:
    `daemon list --failed` shows each job's next attempt. A download cut short
    because the daemon was stopping does not count as an attempt. An attempt fails
    when any file the job lists cannot be downloaded, including a file whose name this
-   computer cannot use (`1 of 2 files could not be downloaded: …`).
+   computer cannot use (`1 of 2 files could not be downloaded: …`). When a transfer
+   failed, the job's record and the log give the counts and name the first file that
+   failed with its reason: `1 failed + 0 cancelled of 3 files; first failure: b.dat: …`.
 7. Another client is downloading it: the job carries another client's
    `autodownload:started:<client>:<time>` tag that still holds it. The daemon logs
    which tag holds the job and until when, and `daemon status` counts such jobs.
@@ -2552,7 +2558,8 @@ rescale-int daemon status [flags]
   left to other clients downloading them, how many workspace folders it skipped, how
   many jobs it left out as older than the lookback window, and how many it left
   unchecked for the next poll
-- Recent download history, and failed downloads with their error text
+- Recent download history, and failed downloads with their error text, which for a
+  failed transfer names the first file and its reason
 
 "Whether a daemon process was found" is decided by the PID file, which every
 `daemon run` writes. When a process holds the PID file but does not answer, the command
@@ -2574,7 +2581,7 @@ rescale-int daemon list [flags]
 
 **Flags:**
 - `--state-file string` - Path to daemon state file (default `~/.config/rescale/daemon-state.json` on macOS/Linux, `%LOCALAPPDATA%\Rescale\Interlink\state\daemon-state.json` on Windows)
-- `--failed` - Show failed downloads instead of successful ones, each with its `Next attempt:`
+- `--failed` - Show failed downloads instead of successful ones, each with its error, which for a failed transfer names the first file and its reason, and its `Next attempt:`
 - `--limit int` - Limit number of entries shown (0 = all)
 
 **Examples:**
