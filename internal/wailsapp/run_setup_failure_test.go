@@ -49,7 +49,7 @@ func TestARunThatDoesNotStartIsShownAsFailed(t *testing.T) {
 				}))
 				return a.StartSingleJob(SingleJobInputDTO{InputMode: "localFiles", LocalFiles: []string{filepath.Join(input, "model.inp")}, Job: job})
 			},
-			want: "the connection settings were changed and the new ones are not in use yet",
+			want: "the connection settings were changed after this run was checked: start it again",
 		},
 		"PUR run, an upload folder that cannot be resolved": {
 			start: func(_ *testing.T, a *App) (string, error) {

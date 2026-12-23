@@ -86,7 +86,8 @@ func TestANewClientClearsTheCatalogCache(t *testing.T) {
 func TestNoRunBeforeTheNewClientIsInPlace(t *testing.T) {
 	a, eng := appWithEngine(t)
 	eng.ChangeConfig(func(cfg *config.Config) { cfg.APIKey = "another-account" })
-	if _, err := a.runConfig(nil); !errors.Is(err, core.ErrClientNotCurrent) {
-		t.Errorf("a run with the earlier key's client: %v, want %v", err, core.ErrClientNotCurrent)
+	const want = "the connection settings were changed and the new ones are not in use yet: wait a moment and start again, or apply them again in the Setup tab"
+	if _, err := a.runConfig(nil); !errors.Is(err, core.ErrClientNotCurrent) || err.Error() != want {
+		t.Errorf("a run with the earlier key's client: %v, want %q", err, want)
 	}
 }

@@ -60,7 +60,7 @@ func TestARunThatCannotBeSetUpEndsAsFailed(t *testing.T) {
 		before func(*Engine)
 		want   string
 	}{
-		"settings changed since the run was checked": {before: changeKey, want: "the connection settings were changed"},
+		"settings changed since the run was checked": {before: changeKey, want: "the connection settings were changed after this run was checked: start it again"},
 		"upload folder the platform refuses":         {opts: RunOptions{UploadFolder: "runs"}, want: "failed to resolve upload folder: "},
 		"upload folder that is no path":              {opts: RunOptions{UploadFolderParent: "parent", UploadFolder: "../runs"}, want: `invalid folder path "../runs"`},
 		"common input file that does not upload":     {opts: RunOptions{CommonInputFiles: []string{common}}, want: "failed to upload shared file"},
