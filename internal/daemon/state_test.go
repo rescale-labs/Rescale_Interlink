@@ -532,8 +532,7 @@ func TestMarkFailed_StampsEachFailureApartOnAStoppedClock(t *testing.T) {
 // start, the daemon says so, and it does this once: the next count is its own.
 func TestNew_GivesAFailureFromAnEarlierVersionOneAttempt(t *testing.T) {
 	isolateHome(t)
-	cfg := DefaultConfig()
-	cfg.StateFile = filepath.Join(t.TempDir(), "state.json")
+	cfg := &Config{StateFile: filepath.Join(t.TempDir(), "state.json")}
 	writeFile(t, cfg.StateFile, `{"version": "1.0.0", "downloaded": {"j1": {"job_id": "j1", "error": "boom", "retry_count": 147}}}`)
 	start := func() (*State, string) {
 		var log bytes.Buffer
@@ -593,8 +592,7 @@ func TestLoad_ChangesNothing(t *testing.T) {
 func TestNew_MovesALegacyStateFileInUnderTheLock(t *testing.T) {
 	home := isolateHome(t)
 	legacy := filepath.Join(home, ".config", "rescale-int", "daemon-state.json")
-	cfg := DefaultConfig()
-	cfg.StateFile = filepath.Join(home, "state", "daemon-state.json") // no folder yet
+	cfg := &Config{StateFile: filepath.Join(home, "state", "daemon-state.json")} // no folder yet
 	start := func() error {
 		writeFile(t, legacy, `{"version": "1.1.0"}`)
 		_, err := New(&config.Config{APIKey: "test-key", APIBaseURL: "https://platform.rescale.com"}, cfg, logging.NewLoggerWithWriter(new(bytes.Buffer)))

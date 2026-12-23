@@ -33,8 +33,7 @@ func startRefusingDaemon(t *testing.T) {
 	}
 	t.Cleanup(daemon.RemovePIDFile)
 	logger := logging.NewLoggerWithWriter(io.Discard)
-	cfg := daemon.DefaultConfig()
-	cfg.StateFile = filepath.Join(t.TempDir(), "state.json")
+	cfg := &daemon.Config{StateFile: filepath.Join(t.TempDir(), "state.json")}
 	d, err := daemon.New(&config.Config{APIKey: "test-key", APIBaseURL: "https://platform.rescale.com"}, cfg, logger)
 	if err != nil {
 		t.Fatalf("daemon.New: %v", err)

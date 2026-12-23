@@ -16,6 +16,7 @@ import (
 
 	"github.com/rescale/rescale-int/internal/api"
 	"github.com/rescale/rescale-int/internal/config"
+	"github.com/rescale/rescale-int/internal/constants"
 	"github.com/rescale/rescale-int/internal/crypto" // package name is 'encryption'
 	"github.com/rescale/rescale-int/internal/events"
 	"github.com/rescale/rescale-int/internal/logging"
@@ -31,11 +32,13 @@ func newDownloadTestDaemon(t *testing.T, baseURL, downloadDir string, elig Eligi
 	t.Helper()
 	isolateHome(t)
 	appCfg := &config.Config{APIKey: "test-key", APIBaseURL: baseURL, ProxyMode: "no-proxy"}
-	cfg := DefaultConfig()
-	cfg.StateFile = filepath.Join(t.TempDir(), "state.json")
-	cfg.DownloadDir = downloadDir
-	cfg.UseJobNameDir = false
-	cfg.Eligibility = elig
+	cfg := &Config{
+		PollInterval:  5 * time.Minute,
+		DownloadDir:   downloadDir,
+		MaxConcurrent: constants.DefaultMaxConcurrent,
+		StateFile:     filepath.Join(t.TempDir(), "state.json"),
+		Eligibility:   elig,
+	}
 	return newDaemon(appCfg, cfg, api.NewClientForTest(appCfg), NewState(cfg.StateFile), logging.NewLogger("daemon-test", nil))
 }
 
