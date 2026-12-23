@@ -12,8 +12,9 @@ import (
 
 // Scripts and installers of earlier versions still call the service commands
 // those versions had. Each, and any other word, fails the same way on every
-// OS, as a usage error saying where auto-download went; the group alone, or
-// with --help, prints its help with a usage line naming what remains.
+// OS, as a usage error saying where auto-download went; the group alone, with
+// an empty word, as a script's unset variable leaves, or with --help, prints
+// its help with a usage line naming what remains.
 func TestServiceRefusesTheRemovedCommands(t *testing.T) {
 	home := t.TempDir()
 	for _, env := range []string{"HOME", "USERPROFILE", "XDG_CONFIG_HOME", "LOCALAPPDATA"} {
@@ -40,9 +41,9 @@ func TestServiceRefusesTheRemovedCommands(t *testing.T) {
 			t.Errorf("service %s saved an error report to %s", word, saved)
 		}
 	}
-	for _, args := range [][]string{nil, {"--help"}} {
+	for _, args := range [][]string{nil, {""}, {"--help"}} {
 		if out, err := run(args...); err != nil || !strings.Contains(out, "Usage:\n  rescale-int service uninstall") {
-			t.Errorf("service %v: %v, want its help with the usage line\n%s", args, err, out)
+			t.Errorf("service %q: %v, want its help with the usage line\n%s", args, err, out)
 		}
 	}
 }

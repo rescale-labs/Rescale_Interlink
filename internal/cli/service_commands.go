@@ -33,7 +33,7 @@ func newServiceCmd() *cobra.Command {
 		Short:  "Legacy Windows service cleanup",
 		Hidden: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if len(args) > 0 {
+			if len(withoutEmpty(args)) > 0 {
 				return errServiceRemoved
 			}
 			return cmd.Help()
