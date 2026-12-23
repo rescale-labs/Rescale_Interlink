@@ -292,7 +292,7 @@ A jobs CSV that `make-dirs-csv`, `scan-files`, `doe` or the app writes is saved 
 - Common input files from **Add Files**, **Add Folder** or **Browse Rescale Library**, listed as in Single Job
 - Pipeline Settings (workers, tar options)
 - Real-time monitoring dashboard with live progress
-- Run queue: "Queue Run" when another run is active, auto-start when that run ends. One run can be queued at a time; it is shown at the top of both job tabs until it has started, and can be discarded while it waits. A queued run that is refused when its turn comes is kept, with the reason, until it is started again or discarded
+- Run queue: "Queue Run" when another run is active, auto-start when that run ends. One run can be queued at a time; it is shown at the top of both job tabs until it has started, and can be discarded while it waits. A queued run that is refused when its turn comes is kept, with the reason, until it is started again or discarded. While a cancelled run is still stopping, both job tabs and the status bar say so, and no other run starts
 
 ---
 
