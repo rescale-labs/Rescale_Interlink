@@ -93,8 +93,8 @@ type StatusData struct {
 	// ActiveDownloads is the number of downloads currently in progress
 	ActiveDownloads int `json:"active_downloads"`
 
-	// LastError is the most recent error message (if any), as canonical
-	// English text (see CanonicalText in errors.go).
+	// LastError is the most recent error message (if any): canonical English
+	// text (see CanonicalText in errors.go), then the scan's own error.
 	LastError string `json:"last_error,omitempty"`
 
 	// LastErrorCode is the machine-readable ErrorCode for LastError. Optional
@@ -152,10 +152,10 @@ type LogEntryData struct {
 	// Timestamp is the log entry time in RFC3339 format
 	Timestamp string `json:"timestamp"`
 
-	// Level is the log level (DEBUG, INFO, WARN, ERROR)
+	// Level is the log level as zerolog names it (debug, info, warn, error)
 	Level string `json:"level"`
 
-	// Stage identifies the component (Daemon, Monitor, Download, etc.)
+	// Stage is the entry's stage field, empty for an entry logged without one
 	Stage string `json:"stage"`
 
 	// Message is the log message text
@@ -220,10 +220,9 @@ type BatchStatsInfo struct {
 }
 
 // DaemonTransferSnapshot is a point-in-time view of the daemon's transfer
-// queue, filtered to SourceLabel=Daemon. Replaces the earlier
-// TransferStatusData/TransferBatchInfo shape. Frontend merges this into
-// its unified tasks/batches arrays so daemon transfers render alongside
-// GUI transfers in one list.
+// queue, filtered to SourceLabel=Daemon. Frontend merges this into its
+// unified tasks/batches arrays so daemon transfers render alongside GUI
+// transfers in one list.
 type DaemonTransferSnapshot struct {
 	Tasks   []TransferTaskInfo `json:"tasks"`
 	Batches []BatchStatsInfo   `json:"batches"`

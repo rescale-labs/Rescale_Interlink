@@ -17,16 +17,16 @@ import (
 const PendingTimeout = 10 * time.Second
 
 // InstallationState describes whether and how a service-level installation
-// exists. On macOS, Linux, and Windows portable builds there is no SCM
-// concept, so Installation collapses to InstallationSubprocessOnly.
+// exists. On macOS and Linux there is no SCM, so Installation is always
+// InstallationSubprocessOnly.
 type InstallationState int
 
 const (
 	InstallationUnknown InstallationState = iota
 
-	// InstallationSubprocessOnly — no system service is possible on this
-	// platform (macOS, Linux, Windows without MSI). A user-session
-	// subprocess daemon is the only option.
+	// InstallationSubprocessOnly — only the user's own daemon counts: always
+	// on macOS and Linux, and on Windows while no old service runs but that
+	// daemon does, or its pipe exists.
 	InstallationSubprocessOnly
 
 	// InstallationNotInstalled — no service from an earlier version is

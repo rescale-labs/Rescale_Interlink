@@ -34,7 +34,7 @@ type DaemonLogConfig struct {
 	// LogFile is the path to write logs (empty = no file logging)
 	LogFile string
 
-	// Console enables console output (default: true for foreground, false for background)
+	// Console enables console output, for a daemon run in the foreground
 	Console bool
 
 	// BufferSize is the number of log entries to keep in memory for IPC

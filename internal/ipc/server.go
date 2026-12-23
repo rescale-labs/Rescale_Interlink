@@ -58,7 +58,7 @@ func (s *Server) acceptLoop() {
 		default:
 		}
 
-		// Accept with timeout to allow checking context
+		// Waits for a client, or for Stop, which closes the listener
 		conn, err := s.listener.Accept()
 		if err != nil {
 			select {

@@ -99,8 +99,7 @@ const (
 	ReasonAutoDownloadUnrecognized SkipReasonCode = "auto_download_unrecognized"
 
 	// ReasonHasDownloadedTag — job already carries the "downloaded" tag on
-	// the Rescale side. Logged (useful diagnostic when users expect
-	// re-download after tag removal).
+	// the Rescale side. Silent: it is the common case at every poll.
 	ReasonHasDownloadedTag SkipReasonCode = "has_downloaded_tag"
 
 	// ReasonHasStartedTag — another client's started tag holds the job: that
@@ -117,10 +116,10 @@ const (
 	// job lacks the configured auto-download tag.
 	ReasonConditionalMissingTag SkipReasonCode = "conditional_missing_tag"
 
-	// ReasonFieldCheckAPIError — fetching the "Auto Download" custom field
-	// failed. Silent, matching current behavior at monitor.go when field
-	// lookup errors; a workspace without the field returns an error here
-	// rather than a value, which would otherwise spam WARN for every job.
+	// ReasonFieldCheckAPIError — fetching the job's custom fields failed.
+	// Silent: a workspace without custom fields refuses it for every job at
+	// every poll. One that has them but not "Auto Download" gives
+	// ReasonAutoDownloadUnset instead.
 	ReasonFieldCheckAPIError SkipReasonCode = "field_check_api_error"
 
 	// ReasonDownloadedTagCheckAPIError — fetching the job's tags, which the
@@ -199,7 +198,7 @@ type CheckEligibilityResult struct {
 	DownloadPath string
 }
 
-// Monitor watches for completed jobs and triggers downloads.
+// Monitor finds completed jobs and checks whether each is to be downloaded.
 type Monitor struct {
 	apiClient   *api.Client
 	state       *State
@@ -250,8 +249,8 @@ func NewMonitor(client *api.Client, state *State, filter *JobFilter, eligibility
 //
 // The tag check is step 1 so a user who revokes the `downloaded` tag in
 // the Rescale web UI triggers a re-download on the next poll.
-// Field lookup failures are silent (workspaces without the Auto Download
-// field error here for every job, so logging each would be noise).
+// Field lookup failures are silent (a workspace without custom fields refuses
+// the lookup for every job, so logging each would be noise).
 func (m *Monitor) CheckEligibility(ctx context.Context, job *CompletedJob) CheckEligibilityResult {
 	jobID := job.ID
 
