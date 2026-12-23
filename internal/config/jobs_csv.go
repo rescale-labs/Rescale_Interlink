@@ -198,11 +198,6 @@ func LoadJobsCSV(path string) ([]models.JobSpec, error) {
 
 // validateLicenseJSON validates that license settings is a non-empty JSON object
 func validateLicenseJSON(licenseJSON string) error {
-	licenseJSON = strings.TrimSpace(licenseJSON)
-	if licenseJSON == "" {
-		return fmt.Errorf("LicenseSettings is required and must be valid JSON")
-	}
-
 	var obj map[string]interface{}
 	if err := json.Unmarshal([]byte(licenseJSON), &obj); err != nil {
 		return fmt.Errorf("LicenseSettings must be valid JSON: %w", err)
