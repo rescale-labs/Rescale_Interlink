@@ -12,10 +12,9 @@ import (
 	"github.com/rescale/rescale-int/internal/events"
 )
 
-// Logger wraps zerolog with mode-specific behavior.
+// Logger wraps zerolog with an output that can be replaced.
 type Logger struct {
 	zlog     zerolog.Logger
-	mode     string // "cli" or "gui"
 	eventBus *events.EventBus
 	output   io.Writer // current output writer
 }
@@ -74,7 +73,6 @@ func NewLogger(mode string, eventBus *events.EventBus) *Logger {
 
 	return &Logger{
 		zlog:     logger,
-		mode:     mode,
 		eventBus: eventBus,
 		output:   output,
 	}
@@ -89,10 +87,8 @@ func NewLoggerWithWriter(writer io.Writer) *Logger {
 		Logger()
 
 	return &Logger{
-		zlog:     logger,
-		mode:     "daemon",
-		eventBus: nil,
-		output:   writer,
+		zlog:   logger,
+		output: writer,
 	}
 }
 
@@ -116,16 +112,6 @@ func (l *Logger) Warn() *zerolog.Event {
 	return l.zlog.Warn()
 }
 
-// Fatal returns a fatal level event.
-func (l *Logger) Fatal() *zerolog.Event {
-	return l.zlog.Fatal()
-}
-
-// With creates a child logger with additional context.
-func (l *Logger) With() zerolog.Context {
-	return l.zlog.With()
-}
-
 // WithOutput returns a copy of the logger that writes to w, leaving this logger
 // untouched. Used to route a command's logs through its progress display for the
 // duration of a transfer: the output goes through a ConsoleWriter, so what mpb
@@ -133,22 +119,17 @@ func (l *Logger) With() zerolog.Context {
 //
 // Prefer this over SetOutput when transfer goroutines are already running — they
 // share the logger, and swapping its writer underneath them is a data race.
-//
-// Like SetOutput, this rebuilds the zerolog logger from scratch, so context
-// fields added via With() are dropped. Call it before adding per-operation
-// fields, not after.
 func (l *Logger) WithOutput(w io.Writer) *Logger {
 	out := NewConsoleWriter(w)
 	return &Logger{
 		zlog:     zerolog.New(out).With().Timestamp().Logger(),
-		mode:     l.mode,
 		eventBus: l.eventBus,
 		output:   out,
 	}
 }
 
-// SetOutput changes the output writer for the logger.
-// This is useful for redirecting logs through progress bars.
+// SetOutput changes the output writer for the logger. Call it before the logger
+// is shared; WithOutput is for one already in use.
 func (l *Logger) SetOutput(w io.Writer) {
 	l.output = w
 	l.zlog = zerolog.New(NewConsoleWriter(w)).With().Timestamp().Logger()
@@ -157,11 +138,6 @@ func (l *Logger) SetOutput(w io.Writer) {
 // Output returns the current output writer.
 func (l *Logger) Output() io.Writer {
 	return l.output
-}
-
-// Errorf logs an error message with printf-style formatting.
-func (l *Logger) Errorf(format string, args ...interface{}) {
-	l.zlog.Error().Msgf(format, args...)
 }
 
 // SetGlobalLevel sets the global log level.
