@@ -930,10 +930,6 @@ func (p *Pipeline) jobFailed(err error) string {
 // state file carrying a stale failure that the CSV, the GUI and the next resume
 // all still read.
 func clearStaleFailures(state *models.JobState) bool {
-	if state == nil {
-		return false
-	}
-
 	clear := func(status *string) bool {
 		if *status == "failed" {
 			*status = "pending"
@@ -973,14 +969,8 @@ func (p *Pipeline) countFailedJobs() int {
 // authoritative record (it is what --state resume reads back), so reading it
 // covers every failure path without a list kept at each one.
 func (p *Pipeline) FailedJobs() []*models.JobState {
-	if p.stateMgr == nil {
-		return nil
-	}
 	var failed []*models.JobState
 	for _, st := range p.stateMgr.GetAllStates() {
-		if st == nil {
-			continue
-		}
 		if st.TarStatus == "failed" || st.UploadStatus == "failed" || st.SubmitStatus == "failed" {
 			failed = append(failed, st)
 		}
@@ -1003,9 +993,6 @@ func (p *Pipeline) FinishedJobs() (finished, total int) {
 // of, in state order. They are counted apart from failures: a failure is work
 // to retry, while these may be running and billing already.
 func (p *Pipeline) indeterminateJobNames() []string {
-	if p.stateMgr == nil {
-		return nil
-	}
 	var names []string
 	for _, st := range p.stateMgr.GetAllStates() {
 		if state.MayAlreadyExist(st) {

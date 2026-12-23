@@ -485,15 +485,6 @@ func TestCountFailedJobs(t *testing.T) {
 	}
 }
 
-// TestCountFailedJobsNoStateManager guards the nil path — Run calls this
-// unconditionally.
-func TestCountFailedJobsNoStateManager(t *testing.T) {
-	p := &Pipeline{}
-	if got := p.countFailedJobs(); got != 0 {
-		t.Errorf("countFailedJobs() = %d, want 0", got)
-	}
-}
-
 // TestClearStaleFailures covers the resume case: a "failed" left by an earlier
 // attempt belongs to a stage this run is about to retry, so it must not be
 // counted as this run's failure — while a failure whose stage is NOT being
@@ -560,10 +551,6 @@ func TestClearStaleFailures(t *testing.T) {
 				t.Errorf("ErrorMessage = %q, want %q", tt.state.ErrorMessage, tt.want.ErrorMessage)
 			}
 		})
-	}
-
-	if clearStaleFailures(nil) {
-		t.Error("nil state must report no change")
 	}
 }
 
