@@ -728,6 +728,14 @@ func uploadStreaming(ctx context.Context, provider cloud.CloudTransfer, params U
 				// Buffer partially filled at end of data: the genuine final part.
 				readErr = io.EOF
 			}
+			// Before anything read is encrypted: the bytes a failed read did return
+			// are not a whole part, and a checkpoint that counted them as one would
+			// have the next attempt go on after the part's planned end.
+			if readErr != nil && readErr != io.EOF {
+				errOnce.Do(func() { firstErr = fmt.Errorf("failed to read file: %w", readErr) })
+				cancelUpload()
+				return
+			}
 
 			// Handle empty file: first read returns (0, io.EOF)
 			// Emit one encrypted empty part so the pipeline completes correctly
@@ -806,11 +814,6 @@ func uploadStreaming(ctx context.Context, provider cloud.CloudTransfer, params U
 			}
 
 			if readErr == io.EOF {
-				return
-			}
-			if readErr != nil {
-				errOnce.Do(func() { firstErr = fmt.Errorf("failed to read file: %w", readErr) })
-				cancelUpload()
 				return
 			}
 		}

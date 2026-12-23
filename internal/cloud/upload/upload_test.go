@@ -621,6 +621,9 @@ func TestUploadStreamingReadErrorAborts(t *testing.T) {
 	if fake.completeCalled {
 		t.Error("CompleteStreamingUpload must not run after a read failure")
 	}
+	if len(fake.encryptCalls) != 1 {
+		t.Errorf("%d parts were encrypted, want the first alone: the read failed inside the second", len(fake.encryptCalls))
+	}
 }
 
 // TestUploadStreamingEncryptError verifies proper error handling when
