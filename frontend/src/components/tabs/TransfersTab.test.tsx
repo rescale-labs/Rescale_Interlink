@@ -160,7 +160,7 @@ describe('TransfersTab auto-download failures', () => {
     fireEvent.click(batchRow)
     fireEvent.click(retryButtons()[1]) // the file's
     expect(await screen.findByText(
-      'Could not retry a.dat: daemon not reachable. If auto-download is not running, start it in the Setup tab, then try again.',
+      'Could not retry a.dat: daemon not reachable. If auto-download is not running, start it in the Setup tab: it tries unfinished jobs again by itself.',
     )).toBeInTheDocument()
     act(() => useTransferStore.setState({ batches: [], tasks: [] }))
     expect(screen.getByText(/^Could not retry a\.dat/)).toBeInTheDocument()

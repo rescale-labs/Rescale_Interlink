@@ -188,10 +188,12 @@ function matchesStatusFilter(state: string, filter: string): boolean {
   return !filter || state === filter
 }
 
+// Stopped auto-download takes its rows with it, and started again it lists none
+// of them, so there is no Retry to go back to: its next checks take the job up.
 function retryFailure(what: string, error: unknown, sourceLabel?: string): string {
   const reason = error instanceof Error ? error.message : String(error)
   const hint = sourceLabel === 'Daemon'
-    ? ' If auto-download is not running, start it in the Setup tab, then try again.'
+    ? ' If auto-download is not running, start it in the Setup tab: it tries unfinished jobs again by itself.'
     : ''
   return `Could not retry ${what}: ${reason}.${hint}`
 }
