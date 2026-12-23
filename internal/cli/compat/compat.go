@@ -34,9 +34,7 @@ type CompatContext struct {
 	APIKey     string
 	APIBaseURL string
 	Quiet      bool
-	NoPrompt   bool
 	Profile    string      // CLI configuration profile name
-	AuthEmail  string      // cached from GetUserProfile after auth
 	apiClient  *api.Client // lazily created, cached
 }
 

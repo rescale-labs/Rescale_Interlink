@@ -54,7 +54,6 @@ Exit codes:
 				if err != nil {
 					return fmt.Errorf("authentication failed: %w", err)
 				}
-				cc.AuthEmail = profile.Email
 				fmt.Fprintln(os.Stdout, FormatAuthLine(profile.Email))
 			}
 
@@ -69,7 +68,7 @@ Exit codes:
 	rootCmd.PersistentFlags().StringVarP(&cc.APIKey, "api-token", "p", "", "API token for authentication")
 	rootCmd.PersistentFlags().StringVarP(&cc.APIBaseURL, "api-base-url", "X", "", "Rescale API base URL")
 	rootCmd.PersistentFlags().BoolVarP(&cc.Quiet, "quiet", "q", false, "Suppress informational output")
-	rootCmd.PersistentFlags().BoolVar(&cc.NoPrompt, "no-prompt", false, "Disable interactive prompts (default behavior)")
+	rootCmd.PersistentFlags().Bool("no-prompt", false, "Disable interactive prompts (default behavior)")
 
 	// Profile flag — selects apiconfig INI section for credentials
 	rootCmd.PersistentFlags().StringVar(&cc.Profile, "profile", "", "CLI configuration profile name")
