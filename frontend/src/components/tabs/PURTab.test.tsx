@@ -345,9 +345,10 @@ describe('PURTab results for unconfirmed creations', () => {
   })
 })
 
-it.each(['auto', 'monitor'] as const)('PURTab does not call a run without a result complete (%s view)', (purViewMode) => {
+it.each(['auto', 'monitor', 'configure'] as const)('PURTab does not call a run without a result complete (%s view)', (purViewMode) => {
   useRunStore.getState().registerRun('run_1', 'pur', 1, [{ ...doneRow('Run_1'), submitStatus: 'pending', jobId: '' }])
   useRunStore.setState((s) => ({ activeRun: { ...s.activeRun!, status: 'interrupted' }, purViewMode }))
+  useJobStore.setState({ workflowState: 'executing' })
 
   render(<PURTab />)
 
@@ -414,6 +415,21 @@ describe('PURTab with a queued run that was refused', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
     expect(screen.queryByText(/2 queued jobs/)).toBeNull()
     expect(useRunStore.getState().queuedJob).toBeNull()
+  })
+
+  it.each([
+    ['queued', 'Run Queued'],
+    ['failed: FAKE: refused', 'Queue Run'],
+  ])('lets no second run be queued while one is %s', (queueStatus, label) => {
+    useRunStore.getState().registerRun('run_0', 'single', 1, [])
+    useRunStore.setState({
+      queueStatus,
+      queuedJob: { runType: 'pur', source: jobs, input: { jobs, opts: initialPURRunOptions as wailsapp.PURRunOptionsDTO } },
+    })
+    useJobStore.setState({ workflowState: 'jobsValidated', scannedJobs: [{ ...DEFAULT_JOB_TEMPLATE }] })
+    render(<PURTab />)
+
+    expect(screen.getByRole('button', { name: label })).toBeDisabled()
   })
 
   it('lets it go on Discard', async () => {

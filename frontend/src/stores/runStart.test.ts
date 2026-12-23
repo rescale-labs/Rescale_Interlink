@@ -25,6 +25,7 @@ const app = vi.hoisted(() => ({
   GetRunStatus: vi.fn(() => Promise.resolve({ state: 'idle' })),
   GetJobRows: vi.fn(() => Promise.resolve([])),
   CancelRun: vi.fn(() => Promise.resolve()),
+  ResetRun: vi.fn(() => Promise.resolve()),
 }))
 vi.mock('../../wailsjs/go/wailsapp/App', () => app)
 
@@ -276,6 +277,32 @@ describe('a queued run starts when the run before it ends', () => {
     expect(useRunStore.getState().activeRun?.runId).toBe('run_1')
   })
 
+  it('once, when the completion event comes after a poll has seen the end', async () => {
+    run0()
+    useRunStore.getState().startPolling(3000)
+    await vi.advanceTimersByTimeAsync(0)
+    runtime.handlers.get('interlink:complete')!({ totalJobs: 1, successJobs: 1, failedJobs: 0, unconfirmedJobs: 0 })
+    app.StartBulkRunWithOptions.mockReturnValueOnce(new Promise((r) => setTimeout(() => r('run_1'), 2000)))
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(app.StartBulkRunWithOptions).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancelled, and is still running when the cancel has finished', async () => {
+    run0()
+    void useRunStore.getState().cancelRun()
+    runtime.handlers.get('interlink:complete')!({ totalJobs: 1, successJobs: 0, failedJobs: 0, unconfirmedJobs: 0 })
+    await vi.advanceTimersByTimeAsync(400)
+    app.StartBulkRunWithOptions.mockImplementationOnce(() => {
+      app.GetRunStatus.mockResolvedValue({ state: 'running' })
+      return Promise.resolve('run_1')
+    })
+    await vi.advanceTimersByTimeAsync(10_000)
+    app.GetRunStatus.mockResolvedValue({ state: 'idle' })
+
+    expect(useRunStore.getState().activeRun).toMatchObject({ runId: 'run_1', status: 'active' })
+  })
+
   it('cancelled before its pipeline began', async () => {
     run0()
     void useRunStore.getState().cancelRun()
@@ -323,6 +350,25 @@ describe('a queued run that was refused', () => {
     endRun()
     await vi.advanceTimersByTimeAsync(1000)
     expect(app.StartBulkRunWithOptions).toHaveBeenCalledTimes(2)
+  })
+
+  it('stays, with the reason, when the results of the run before it are left', async () => {
+    await refuseQueued()
+    await useRunStore.getState().clearActiveRun()
+
+    expect(useRunStore.getState().queuedJob).not.toBeNull()
+    expect(useRunStore.getState().queueStatus).toBe('failed: FAKE: refused')
+  })
+
+  it('is kept as well when the backend does not end the run before it', async () => {
+    app.GetRunStatus.mockResolvedValue({ state: 'running' })
+    queuedPUR.start()
+    await vi.advanceTimersByTimeAsync(10_000)
+    app.GetRunStatus.mockResolvedValue({ state: 'idle' })
+
+    expect(app.StartBulkRunWithOptions).not.toHaveBeenCalled()
+    expect(useRunStore.getState().queuedJob).not.toBeNull()
+    expect(useRunStore.getState().queueStatus).toBe('failed: run still active after retries')
   })
 
   // Otherwise the same jobs could be created twice.
