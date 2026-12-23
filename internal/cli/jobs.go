@@ -363,7 +363,8 @@ Examples:
 
   # Create and submit job (default behavior)
   rescale-int jobs submit --script run.sh --submit
-  rescale-int jobs submit --script run.sh  # same as above
+  # Same as above
+  rescale-int jobs submit --script run.sh
 
   # Upload files and submit
   rescale-int jobs submit --script run.sh --files input.dat,config.txt
