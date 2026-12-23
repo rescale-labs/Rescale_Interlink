@@ -7,18 +7,14 @@ import (
 )
 
 // Reporter is a convenience wrapper for the GUI path.
-// It holds a Builder and an EventBus reference for timeline snapshots.
+// It holds an EventBus reference for timeline snapshots.
 type Reporter struct {
-	builder  *Builder
 	eventBus *events.EventBus
 }
 
 // NewReporter creates a Reporter for GUI use.
 func NewReporter(eventBus *events.EventBus) *Reporter {
-	return &Reporter{
-		builder:  NewBuilder("gui"),
-		eventBus: eventBus,
-	}
+	return &Reporter{eventBus: eventBus}
 }
 
 // Report classifies an error and, if reportable, snapshots the timeline
@@ -31,9 +27,6 @@ func (r *Reporter) Report(err error, category ErrorCategory, operation, backend 
 	}
 
 	classified := Classify(err, category, operation, backend)
-	if classified == nil {
-		return ""
-	}
 
 	// Snapshot and redact timeline from ring buffer
 	var timeline []events.SanitizedTimelineEntry
@@ -73,9 +66,6 @@ func ClassifyAndPublish(eventBus *events.EventBus, err error, category ErrorCate
 	}
 
 	classified := Classify(err, category, operation, backend)
-	if classified == nil {
-		return ""
-	}
 
 	raw := eventBus.RecentEvents()
 	timeline := RedactTimeline(raw, 20)

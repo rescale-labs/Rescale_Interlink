@@ -35,9 +35,6 @@ type ErrorReport struct {
 	ErrorMessage string `json:"errorMessage"`
 	ErrorClass   string `json:"errorClass"`
 
-	// Runtime facts (allowlisted only)
-	MaxConcurrent int `json:"maxConcurrent,omitempty"`
-
 	// Timeline (last 20 events, redacted — GUI only, empty for CLI/daemon)
 	Timeline []events.SanitizedTimelineEntry `json:"timeline"`
 

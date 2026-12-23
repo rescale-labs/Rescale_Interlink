@@ -183,15 +183,7 @@ func HandleCLIError(err error, mode, operation, backend string) string {
 	}
 
 	classified := Classify(err, category, operation, backend)
-	if classified == nil {
-		return ""
-	}
-
-	builder := NewBuilder(mode)
-	report := builder.Build(classified, nil, "") // No timeline in CLI/daemon
-	if report == nil {
-		return ""
-	}
+	report := NewBuilder(mode).Build(classified, nil, "") // No timeline in CLI/daemon
 
 	// The diagnostic summary is the part the user asked for by hitting an error,
 	// so print it first and unconditionally. Whether a report file could also be
