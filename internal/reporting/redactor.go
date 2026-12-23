@@ -18,6 +18,13 @@ import (
 // JSON error body keeps its structure, and so its error code, without it.
 const credentialValue = `[^\s"'\\<&,;})\]]+`
 
+// A bearer or token credential on its own is told from prose by its place, in
+// any case: it fills a whole field, from the start of a line, a quote, bracket,
+// tag or separator to the end of one, as "token abc" does and "Token file could
+// not be read" does not. A line also starts after a break written as an escape,
+// as a JSON log entry holds an error's.
+const bareCredential = `((?:^|["'\[(=:,>]\s*|\\[nrt](?:\\[nrt]|\s)*)(?:bearer|token)\s+)[\w.~+/=-]+([\r"'\])\\,;&<]|$)`
+
 // Credentials an error's text can carry, removed by RedactSecrets.
 var (
 	// A parameter of a signed URL's query: each one azblob's SAS parser knows
@@ -44,15 +51,10 @@ var (
 	// parameters, escaped or not. A quote that opens on a space or closes before
 	// a word is the next field's, as status's is in
 	// error="Authorization: Basic YQ==" status="401".
-	// A bearer or token credential on its own is told from prose by its place,
-	// in any case: it fills a whole field, from the start of a line, a quote,
-	// bracket, tag or separator to the end of one, as "token abc" does and
-	// "Token file could not be read" does not. A line also starts after a
-	// break written as an escape, as a JSON log entry holds an error's.
 	reAuthorization = regexp.MustCompile(`(?im)(authorization["']?\s*[:=]\s*\[?\s*["']\s*(?:[a-z][\w-]*\s+)?)(?:\\.|[^"'\\\r\n])+|` +
 		`(authorization\\"\s*[:=]\s*\[?\s*\\"\s*(?:[a-z][\w-]*\s+)?)[^\\\r\n]+|` +
-		`(authorization\s*[:=]\s*\[?\s*(?:[a-z][\w-]*\s+)?)(?:=\s*(?:"(?:[^\s"][^"\r\n]*)?"|\\"(?:[^\s"\\][^"\\\r\n]*)?\\")\B|[^\r\n"'\[\])\\&<])+|` +
-		`((?:^|["'\[(=:,>]\s*|\\[nrt](?:\\[nrt]|\s)*)(?:bearer|token)\s+)[\w.~+/=-]+([\r"'\])\\,;&<]|$)`)
+		`(authorization\s*[:=]\s*\[?\s*(?:[a-z][\w-]*\s+)?)(?:=\s*(?:"(?:[^\s"][^"\r\n]*)?"|\\"(?:[^\s"\\][^"\\\r\n]*)?\\")\B|[^\r\n"'\[\])\\&<])+|` + bareCredential)
+	reBareCredential = regexp.MustCompile(`(?im)` + bareCredential)
 	// Each value of an Authorization list, as JSON, Python or Go's %q prints a
 	// header's, on one line or indented over several: reAuthorization takes
 	// only the first.
@@ -75,8 +77,23 @@ func RedactSecrets(s string) string {
 		return list[:i] + reListValue.ReplaceAllString(list[i:], "${1}${3}REDACTED${2}${4}")
 	})
 	s = reAuthorization.ReplaceAllString(s, "${1}${2}${3}${4}REDACTED${5}")
+	s = redactBareCredentials(s)
 	s = reAWSAccessKeyID.ReplaceAllString(s, "[REDACTED_AWS_KEY]")
 	return s
+}
+
+// redactBareCredentials replaces each bareCredential's value. The search goes on
+// from the end of a value, so a list or consecutive lines are read value by value.
+func redactBareCredentials(s string) string {
+	var b strings.Builder
+	for {
+		m := reBareCredential.FindStringSubmatchIndex(s)
+		if m == nil {
+			return b.String() + s
+		}
+		b.WriteString(s[:m[3]] + "REDACTED")
+		s = s[m[4]:]
+	}
 }
 
 // redactJSONKeys replaces each reJSONKey field's whole string value, escapes

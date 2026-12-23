@@ -12,6 +12,7 @@ func TestRedactSecretsStartsALineAtAnEscapedBreak(t *testing.T) {
 		`{"level":"error","error":"the proxy answered:\nBearer abc123def456\nfor this request"}`,
 		`{"level":"error","error":"the proxy answered:\r\ntoken abc123def456\r\n"}`,
 		`{"level":"error","error":"first line\n\tBearer abc123def456"}`,
+		`{"level":"error","error":"the proxy answered:\nBearer one\nToken abc123def456\nBearer abc123def456"}`,
 	} {
 		if got := RedactSecrets(entry); strings.Contains(got, "abc123def456") {
 			t.Errorf("%s\nbecame\n%s\nwant the credential gone", entry, got)
