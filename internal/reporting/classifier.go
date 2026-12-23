@@ -336,8 +336,11 @@ func classifyMessage(msg string, status int, response string) ErrorClass {
 	// The local file system's words come before the network and timeout
 	// words, which a path can hold: ".../timeout_study/in.dat: permission denied".
 	// "disc quota" is the macOS/BSD spelling of EDQUOT; Linux says "disk quota".
+	// "insufficient disk space" is diskspace.InsufficientSpaceError, which a
+	// download returns when the file will not fit.
 	case strings.Contains(lower, "no space left") || strings.Contains(lower, "disk quota") ||
-		strings.Contains(lower, "disc quota") || strings.Contains(lower, "not enough space on the disk"):
+		strings.Contains(lower, "disc quota") || strings.Contains(lower, "not enough space on the disk") ||
+		strings.Contains(lower, "insufficient disk space"):
 		return ClassDiskSpace
 	// Local filesystem refusals, in Unix wording and then Windows'. These come
 	// from the user's own machine — a directory macOS privacy protection guards,

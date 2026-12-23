@@ -17,6 +17,7 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 
 	"github.com/rescale/rescale-int/internal/cloud/state"
+	"github.com/rescale/rescale-int/internal/diskspace"
 	"github.com/rescale/rescale-int/internal/events"
 )
 
@@ -136,6 +137,8 @@ func TestClassifyErrorClass(t *testing.T) {
 		{`open C:\sweep\Run_503\in.dat: The system cannot find the file specified.`, ClassLocalFS},
 		{`open C:\sweep\Run_7\in.dat: Access is denied.`, ClassLocalFS},
 		{`write C:\sweep\Run_7\out.tar: There is not enough space on the disk.`, ClassDiskSpace},
+		// Interlink's own refusal of a download that will not fit.
+		{(&diskspace.InsufficientSpaceError{Path: "/Users/jd/sweep/out.dat", RequiredBytes: 2 << 30, AvailableBytes: 1 << 30}).Error(), ClassDiskSpace},
 		{s3InternalError("Run_404"), ClassServerError},
 		{s3InternalError("network_model"), ClassServerError},
 		{"failed to stage block 0: PUT https://acct.blob.core.windows.net/c/Run_404/in.dat\n---\n" +
