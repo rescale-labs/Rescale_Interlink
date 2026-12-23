@@ -91,9 +91,9 @@ function ErrorDialog({ isOpen, title, message, onClose }: ErrorDialogProps) {
           <div className="p-2 bg-red-100 dark:bg-red-900/30 rounded-full">
             <ExclamationTriangleIcon className="w-6 h-6 text-red-600 dark:text-red-400" />
           </div>
-          <div>
+          <div className="min-w-0">
             <h3 className="text-lg font-medium text-red-600 dark:text-red-400">{title}</h3>
-            <p className="text-sm text-gray-600 dark:text-gray-400 mt-2 whitespace-pre-line">
+            <p className="text-sm text-gray-600 dark:text-gray-400 mt-2 whitespace-pre-line break-words max-h-[60vh] overflow-y-auto">
               {message}
             </p>
           </div>
@@ -545,15 +545,23 @@ export function FileBrowserTab() {
         switchToTab('Transfers')
       }
 
-      // Download folders using recursive folder download
+      // Download folders using recursive folder download. A refused folder does
+      // not hold back the rest.
+      const refused: string[] = []
       for (const folder of folders) {
         setStatus(`Scanning folder: ${folder.name}...`)
         const result = await App.StartFolderDownload(folder.id, folder.name, destLocalPath, conflictMode)
         if (result.error) {
           console.error(`Folder download error for ${folder.name}:`, result.error)
+          refused.push(`${folder.name}: ${result.error}`)
         } else {
           setStatus(`Downloading folder: ${folder.name}...`)
         }
+      }
+      if (refused.length > 0) {
+        // The dialog belongs to this tab, so it is seen only from here.
+        switchToTab('File Browser')
+        setErrorDialog({ title: 'Folder Download Failed', message: refused.join('\n\n') })
       }
 
       // Download individual files using transfer queue
@@ -577,12 +585,15 @@ export function FileBrowserTab() {
 
       clearRemoteSelection()
 
+      const startedParts = []
+      if (folders.length > refused.length) startedParts.push(`${folders.length - refused.length} folder(s)`)
+      if (files.length > 0) startedParts.push(`${files.length} file(s)`)
       const statusParts = []
-      if (folders.length > 0) statusParts.push(`${folders.length} folder(s)`)
-      if (files.length > 0) statusParts.push(`${files.length} file(s)`)
-      setStatus(`Download started: ${statusParts.join(' and ')}.`)
+      if (startedParts.length > 0) statusParts.push(`Download started: ${startedParts.join(' and ')}.`)
+      if (refused.length > 0) statusParts.push(`Not downloaded: ${refused.length} folder(s).`)
+      setStatus(statusParts.join(' '))
 
-      if (files.length > 0 || folders.length > 0) {
+      if (refused.length === 0) {
         switchToTab('Transfers')
       }
 

@@ -7,8 +7,9 @@ import { RemoteBrowserState, useFileBrowserStore } from '../../stores'
 
 // The tab reads the active tab name from App's navigation context; mock the
 // hook so the tab can be mounted on its own.
+const { switchToTab } = vi.hoisted(() => ({ switchToTab: vi.fn() }))
 vi.mock('../../App', () => ({
-  useTabNavigation: () => ({ activeTabName: 'File Browser', switchToTab: vi.fn() }),
+  useTabNavigation: () => ({ activeTabName: 'File Browser', switchToTab }),
 }))
 
 const fileItem = (id: string, name: string) => ({
@@ -194,6 +195,44 @@ describe('FileBrowserTab upload destination', () => {
     expect(App.StartTransfers).toHaveBeenCalledWith([
       expect.objectContaining({ dest: 'lib-folder-123' }),
     ])
+  })
+})
+
+describe('FileBrowserTab folder download', () => {
+  const folderItem = (name: string) => ({ ...fileItem(name, name), isFolder: true })
+  const refusal = 'Failed to create root folder: a file named runs is in the way in /home/user'
+  const refused = wailsapp.FolderDownloadResultDTO.createFrom({ error: refusal })
+
+  // Selects the folders, confirms the download, and waits for its outcome.
+  async function downloadFolders(...names: string[]) {
+    seedStore({
+      currentFolderId: 'lib-folder-123',
+      breadcrumb: [{ id: 'lib-folder-123', name: 'My Library' }],
+      items: names.map(folderItem),
+      selection: { selectedIds: new Set(names), lastSelectedId: null },
+    })
+    render(<FileBrowserTab />)
+    fireEvent.click(screen.getByRole('button', { name: /Download \d/ }))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Download' })) })
+    await waitFor(() => expect(App.StartFolderDownload).toHaveBeenCalledTimes(names.length))
+  }
+
+  it('shows a refusal on the tab its dialog is part of, and claims no start', async () => {
+    vi.mocked(App.StartFolderDownload).mockResolvedValueOnce(refused)
+    await downloadFolders('runs')
+
+    expect(await screen.findByText('Folder Download Failed')).toBeInTheDocument()
+    expect(screen.getByText(`runs: ${refusal}`)).toBeInTheDocument()
+    expect(switchToTab).toHaveBeenLastCalledWith('File Browser')
+    expect(screen.getByText('Not downloaded: 1 folder(s).')).toBeInTheDocument()
+    expect(screen.queryByText(/Download started/)).toBeNull()
+  })
+
+  it('counts only the folders that started', async () => {
+    vi.mocked(App.StartFolderDownload).mockResolvedValueOnce(refused)
+    await downloadFolders('runs', 'mesh')
+
+    expect(await screen.findByText('Download started: 1 folder(s). Not downloaded: 1 folder(s).')).toBeInTheDocument()
   })
 })
 
