@@ -242,14 +242,15 @@ proxy_user,username
   hands proxy selection to Go's own `ProxyFromEnvironment`
 - `proxy_port` defaults to `8080` when a host is configured without one
 - Setting `HTTPS_PROXY` while no `proxy_host` is configured fills in the host and
-  port from that URL, and switches `proxy_mode` from `no-proxy` to `system`. That
-  import is a plain colon split of the value with its scheme removed, not a URL
-  parse, so it handles only `host:port` (and bare `host`). A proxy URL carrying
-  credentials imports the username as the host, and an IPv6 literal imports as
-  nonsense. What such a run actually uses is `system` mode, where Go reads the
-  environment variable itself and handles both forms correctly — the imported
-  `proxy_host`/`proxy_port` are what `config show` will display, and are wrong.
-  Configure `proxy_host` and `proxy_port` explicitly if those fields matter
+  port from that address, and switches `proxy_mode` from `no-proxy` to `system`.
+  `config show` displays them, and `basic` and `ntlm` mode connect to them. The
+  address is a URL or `host:port`, with or without a login; an IPv6 address goes in
+  brackets, as in `http://[2001:db8::1]:3128`. A user name or password in it is not
+  taken into the configuration: `system` mode reads the variable itself and uses
+  them, and the other two modes take the user name from `proxy_user`. Percent-encode
+  special characters in the password (`%25` for `%`, `%2F` for `/`, `%23` for `#`).
+  Where the address cannot be read, `proxy_host` stays empty, and in `system` mode
+  the connection may fail or go without the proxy
 - `basic` and `ntlm` fall back to a direct connection when `proxy_host` is empty, with a
   warning in the diagnostic log (visible with `--verbose`)
 - A configured `proxy_user` with no password makes non-interactive commands fail
