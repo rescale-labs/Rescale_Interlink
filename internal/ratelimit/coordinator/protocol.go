@@ -19,12 +19,12 @@ type MessageType string
 const (
 	// Client → Server request types
 	MsgAcquire      MessageType = "Acquire"      // Request a single token
-	MsgAcquireLease MessageType = "AcquireLease"  // Request a leased budget for fallback
-	MsgDrain        MessageType = "Drain"         // Drain the authoritative bucket (429 received)
-	MsgSetCooldown  MessageType = "SetCooldown"   // Set cooldown on authoritative bucket
-	MsgHeartbeat    MessageType = "Heartbeat"     // Refresh lease, signal liveness
-	MsgGetState     MessageType = "GetState"      // Request coordinator state (for status command)
-	MsgShutdown     MessageType = "Shutdown"      // Request graceful shutdown
+	MsgAcquireLease MessageType = "AcquireLease" // Request a leased budget for fallback
+	MsgDrain        MessageType = "Drain"        // Drain the authoritative bucket (429 received)
+	MsgSetCooldown  MessageType = "SetCooldown"  // Set cooldown on authoritative bucket
+	MsgHeartbeat    MessageType = "Heartbeat"    // Refresh lease, signal liveness
+	MsgGetState     MessageType = "GetState"     // Request coordinator state (for status command)
+	MsgShutdown     MessageType = "Shutdown"     // Request graceful shutdown
 
 	// Server → Client response types
 	MsgGranted      MessageType = "Granted"      // Token acquired
@@ -38,21 +38,21 @@ const (
 // Request is a message from a coordinator client to the server.
 type Request struct {
 	Type             MessageType     `json:"type"`
-	ClientID         string          `json:"client_id"`                    // "pid-{os.Getpid()}"
+	ClientID         string          `json:"client_id"` // "pid-{os.Getpid()}"
 	Scope            ratelimit.Scope `json:"scope,omitempty"`
 	BaseURL          string          `json:"base_url,omitempty"`
-	KeyHash          string          `json:"key_hash,omitempty"`           // SHA256[:8] hex of API key
+	KeyHash          string          `json:"key_hash,omitempty"` // SHA256[:8] hex of API key
 	CooldownDuration time.Duration   `json:"cooldown_duration,omitempty"`
 }
 
 // Response is a message from the coordinator server to a client.
 type Response struct {
-	Type         MessageType `json:"type"`
-	Success      bool        `json:"success"`
-	Error        string      `json:"error,omitempty"`
+	Type         MessageType   `json:"type"`
+	Success      bool          `json:"success"`
+	Error        string        `json:"error,omitempty"`
 	WaitDuration time.Duration `json:"wait_duration,omitempty"`
-	Lease        *LeaseGrant `json:"lease,omitempty"`
-	State        *StateInfo  `json:"state,omitempty"`
+	Lease        *LeaseGrant   `json:"lease,omitempty"`
+	State        *StateInfo    `json:"state,omitempty"`
 }
 
 // LeaseGrant contains the parameters for a leased token budget.
