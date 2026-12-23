@@ -493,13 +493,18 @@ removed.
 - When a PUR run or Single Job cannot be started, the tab stays on its step with your jobs
   and says why, so you can start it again. It used to show an error page, whose one button
   discarded them.
-- A queued run is shown above the steps of the PUR and Single Job tabs until it has
-  started, with **Discard** while it waits. One that is refused when its turn comes is kept
+- A queued run is shown at the top of the PUR and Single Job tabs until it has started,
+  with **Discard** while it waits. One that is refused when its turn comes is kept
   there, with the reason, **Start Again** and **Discard**; it used to be dropped. One run
   can be queued at a time: **Queue Job** is greyed out while a run is queued or kept, where
   it used to put its job in the place of the queued run.
 - **Cancel Pipeline** cancels the run on screen and no other. It also cancelled a queued run
-  that started within five seconds of it.
+  that started within five seconds of it. A cancelled run ends with what became of each job,
+  however long the pipeline takes to stop, and is listed once in the run history; its counts
+  stayed those of the click, and it could be listed twice.
+- **Start New Pipeline** leaves alone a single job that has started since the PUR run ended;
+  it cancelled the job without a word. The results of a PUR run stay on its tab when a
+  single job starts, where those of a failed run gave way to `Pipeline Complete!`.
 - A run that ends without the app learning how its jobs ended is shown as
   `Pipeline Ended without a Result`, or `Job Ended without a Result`, with where to look,
   and as `interrupted` in the run history. It was shown as completed, and a run queued
@@ -511,7 +516,10 @@ removed.
   run, the next one was called submitted at once, even when it then failed.
 - When a single job fails, its page shows the reason, and **Try Again** returns to the
   review step with the job as it was submitted. For a job that failed after its start the
-  page gave no reason, and **Try Again** discarded the job.
+  page gave no reason, and **Try Again** discarded the job. The Activity tab has the reason
+  too when a job failed before it was submitted.
+- The page of a single job cancelled while it was being created says that the job may exist
+  on the platform, or gives its job ID when the platform did create it.
 - A run takes one consistent set of the app's settings: a change made as it starts applies
   whole or not at all. After **Remove saved key**, later changes of the settings reach the
   runs, where they reached none until the API key or the proxy changed or the app
@@ -521,7 +529,8 @@ removed.
   warm-up: `the connection settings were changed and the new ones are not in use yet:
   wait a moment and start again, or apply them again in the Setup tab`. Such a run used to
   go out with the earlier account or proxy. A Single Job whose files are still uploading
-  when the new settings come into use ends as failed with the same message.
+  when the new settings come into use ends as failed, with `the connection settings were
+  changed after this run was checked: start it again`.
 - When a connection with changed settings cannot be made, for example because the warm-up of
   a proxy failed, the Activity tab says that the new settings are not in use yet, and
   applying them again tries again. The app went on with the earlier ones without a word, and
@@ -551,7 +560,8 @@ removed.
   files selected with it are uploaded, the dialog lists each refused folder with its reason,
   and the File Browser's status line says how many folders were not uploaded. The upload used
   to end there. When it is the destination that is refused, the upload does end, and the
-  dialog says so once. A selection of which nothing was uploaded stays selected.
+  dialog says so once and names what was not uploaded, up to twenty items. A selection of
+  which nothing was uploaded stays selected.
 - An upload into a folder that is already on Rescale names that folder in the status line,
   where it said "Merged 0 files".
 - **Save logs to file** also records transfer and engine messages, the same entries the
@@ -1006,7 +1016,8 @@ disk or a used-up quota in any display language, are classified as disk-full.
   failure when it cannot be read: it is named as skipped, with the reason.
 - Answering **Overwrite** in `folders upload-dir` keeps the file on Rescale when the local
   one cannot be read, and lists the file as failed with the reason. The file on Rescale used
-  to be deleted before the upload failed.
+  to be deleted before the upload failed. When an upload fails after the file on Rescale was
+  deleted, the line of the failed file says so.
 - A folder upload no longer keeps a CPU core busy while the last remote folders are
   created.
 - An S3 response that lacks expected fields (for example behind a proxy that strips
@@ -1289,6 +1300,9 @@ The **Cores** control now steps through the core counts the selected coretype ac
   run creates its jobs with the settings it started with, but the input files it uploads
   after the change go out with the new ones, so a job and its files can end up in different
   accounts.
+- After a cancel in the app, a folder that is being archived is archived to its end. Until
+  then the page shows the counts of the click and does not say that the run is still
+  stopping, and **Start New Pipeline** leaves those counts in the run history.
 - In a folder download, a file-conflict prompt that is waiting for your answer stays open
   after another file's failure has stopped the download; answer it to finish.
 - The single-request download for a network that changes the Range header covers only
