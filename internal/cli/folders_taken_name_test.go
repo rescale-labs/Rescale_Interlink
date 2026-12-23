@@ -32,6 +32,7 @@ const takenNameRefusal = `"duplicate key value violates unique constraint \"fold
 type folderTreeAPI struct {
 	mu       sync.Mutex
 	children map[string][]string
+	files    map[string][]string // the names of a folder's files; each has the ID remote-<name>
 	refusals map[string]string
 	onCreate func(name string) // called with each folder's name before it is created; may be nil
 }
@@ -45,6 +46,9 @@ func (f *folderTreeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		results := []map[string]any{}
 		for _, name := range f.children[strings.TrimSuffix(id, "/contents/")] {
 			results = append(results, map[string]any{"type": "folder", "item": map[string]string{"id": name, "name": name}})
+		}
+		for _, name := range f.files[strings.TrimSuffix(id, "/contents/")] {
+			results = append(results, map[string]any{"type": "file", "item": map[string]string{"id": "remote-" + name, "name": name}})
 		}
 		writeFakeJSON(w, map[string]any{"results": results})
 	case isFolder && r.Method == http.MethodPost:

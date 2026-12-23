@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	"github.com/rescale/rescale-int/internal/logging"
 	"github.com/rescale/rescale-int/internal/models"
 	"github.com/rescale/rescale-int/internal/progress"
+	"github.com/rescale/rescale-int/internal/reporting"
 	"github.com/rescale/rescale-int/internal/resources"
 	"github.com/rescale/rescale-int/internal/transfer"
 	"github.com/rescale/rescale-int/internal/transfer/folder"
@@ -72,13 +74,30 @@ func (e replacementError) Error() string {
 
 func (e replacementError) Unwrap() error { return e.error }
 
-// afterDelete returns err, a file's failure, as a replacementError if the remote
-// file was deleted for it.
-func afterDelete(deleted bool, err error) error {
-	if !deleted {
-		return err
+// deleteReplaced deletes the remote file id, which the file now uploaded as
+// newID replaces; an empty id is none. The platform keeps two files of one name
+// in a folder, so the old one stays until the new one is there, and an upload
+// that fails loses nothing. A cancel that comes in between does not leave both.
+func deleteReplaced(ctx context.Context, apiClient *api.Client, id, newID string) error {
+	if id == "" {
+		return nil
 	}
-	return replacementError{err}
+	if newID == "" || newID == id {
+		return fmt.Errorf("uploaded, but the platform's answer names no new file, so the remote file it replaces (ID %s) was kept", id)
+	}
+	err := apiClient.DeleteFile(ctx, id)
+	if err != nil && ctx.Err() != nil {
+		detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), constants.AbortOperationTimeout)
+		defer cancel()
+		err = apiClient.DeleteFile(detached, id)
+	}
+	if err == nil {
+		return nil
+	}
+	if status, _ := reporting.StatusOf(err); status == http.StatusNotFound {
+		return nil // someone else deleted it, or an attempt whose answer was lost did
+	}
+	return fmt.Errorf("uploaded, but the platform did not confirm that the remote file it replaces (ID %s) is deleted, so both may be there: %w", id, err)
 }
 
 // reportableErrors returns the failures worth showing the user. After a user
@@ -198,10 +217,11 @@ func checkFileExists(ctx context.Context, apiClient *api.Client, cache *folder.F
 }
 
 // checkReplacement reports why the local file at path cannot take the place of
-// a remote one, nil when it can. An overwrite deletes the remote file for good
-// before the upload starts, so the local file has to give up its first byte
-// before that: a stat succeeds for a file this user may not open, and an open
-// for one whose content a cloud drive or a network share cannot deliver.
+// a remote one, nil when it can. Where the platform refuses a second file of the
+// name, an overwrite deletes the remote file for good before the upload starts,
+// so the local file has to give up its first byte before that: a stat succeeds
+// for a file this user may not open, and an open for one whose content a cloud
+// drive or a network share cannot deliver.
 func checkReplacement(path string) error {
 	err := func() error {
 		info, err := os.Stat(path)
@@ -340,7 +360,7 @@ func uploadDirectoryPipelined(
 					return nil
 				}
 
-				deleted := false
+				replaced := ""
 				if exists {
 					action, promptErr := fileConflictResolver.Resolve(func() (FileConflictAction, error) {
 						return promptFileConflictFn(fileName, relativePath)
@@ -364,10 +384,7 @@ func uploadDirectoryPipelined(
 							recordError(fpath, readErr)
 							return nil
 						}
-						delErr := apiClient.DeleteFile(ctx, existingFileID)
-						if deleted = delErr == nil; !deleted {
-							logger.Error().Str("file", fileName).Err(delErr).Msg("Failed to delete existing file")
-						}
+						replaced = existingFileID
 					case FileAbort:
 						logger.Info().Msg("Upload aborted by user")
 						abortUpload()
@@ -378,7 +395,7 @@ func uploadDirectoryPipelined(
 				// Get file info for size
 				fileInfo, statErr := os.Stat(fpath)
 				if statErr != nil {
-					recordError(fpath, afterDelete(deleted, statErr))
+					recordError(fpath, statErr)
 					return nil
 				}
 
@@ -407,7 +424,6 @@ func uploadDirectoryPipelined(
 				transferHandle.Complete()
 
 				if uploadErr != nil {
-					uploadErr = afterDelete(deleted, uploadErr)
 					fileBar.Complete("", uploadErr)
 					if hint := interruptedUploadHint(fpath); hint != "" {
 						fmt.Fprintf(uploadUI.Writer(), "\n💡 %s left a resume record.%s", filepath.Base(fpath), strings.TrimPrefix(hint, "\n💡"))
@@ -424,6 +440,10 @@ func uploadDirectoryPipelined(
 				result.TotalBytes += fileInfo.Size()
 				result.UploadedFileIDs = append(result.UploadedFileIDs, cloudFile.ID)
 				resultMutex.Unlock()
+				if delErr := deleteReplaced(ctx, apiClient, replaced, cloudFile.ID); delErr != nil {
+					logger.Error().Str("file", fpath).Err(delErr).Msg("Existing file not deleted")
+					recordError(fpath, delErr)
+				}
 				return nil
 			})
 	}()
@@ -698,7 +718,7 @@ func uploadFiles(
 		}
 
 		// SAFE MODE: Handle conflicts BEFORE upload
-		deleted := false
+		replaced := ""
 		if cfg.CheckConflictsBeforeUpload && exists {
 			action, ok := resolveConflict(fpath, relativePath, fileName)
 			if !ok {
@@ -710,11 +730,7 @@ func uploadFiles(
 				ignoreExisting(fileName)
 				return nil
 			case FileOverwriteOnce, FileOverwriteAll:
-				logger.Info().Str("file", fileName).Str("file_id", existingFileID).Msg("Deleting existing file before overwrite")
-				err := apiClient.DeleteFile(ctx, existingFileID)
-				if deleted = err == nil; !deleted {
-					logger.Error().Str("file", fileName).Err(err).Msg("Failed to delete existing file")
-				}
+				replaced = existingFileID
 			case FileAbort:
 				abortByUser()
 				return nil
@@ -724,7 +740,7 @@ func uploadFiles(
 		// Get file info
 		fileInfo, statErr := os.Stat(fpath)
 		if statErr != nil {
-			fail(ctx, fpath, afterDelete(deleted, statErr), "Error getting file info")
+			fail(ctx, fpath, statErr, "Error getting file info")
 			return nil
 		}
 
@@ -831,7 +847,7 @@ func uploadFiles(
 					if retryErr != nil {
 						fileBar.Complete("", retryErr)
 						logger.Error().Err(retryErr).Msg("Upload failed after overwrite")
-						recordError(fpath, afterDelete(true, retryErr))
+						recordError(fpath, replacementError{retryErr})
 						return nil
 					}
 
@@ -852,7 +868,7 @@ func uploadFiles(
 			}
 
 			// Handle other upload errors
-			fail(ctx, fpath, afterDelete(deleted, uploadErr), "Upload failed")
+			fail(ctx, fpath, uploadErr, "Upload failed")
 			return nil
 		}
 
@@ -866,6 +882,9 @@ func uploadFiles(
 			result.UploadedFileIDs = append(result.UploadedFileIDs, fileID)
 		}
 		resultMutex.Unlock()
+		if delErr := deleteReplaced(ctx, apiClient, replaced, fileID); delErr != nil {
+			fail(ctx, fpath, delErr, "Existing file not deleted")
+		}
 		return nil
 	})
 	notStarted := len(items) - batch.Completed

@@ -276,7 +276,7 @@ func TestReportableErrorsDropsCancellations(t *testing.T) {
 	cancelled := UploadError{FilePath: "b.dat", Error: fmt.Errorf("S3Storage upload failed: %w", context.Canceled)}
 	cancelledFlat := UploadError{FilePath: "c.dat", Error: errors.New("upload failed: context canceled")}
 
-	replacing := UploadError{FilePath: "d.dat", Error: afterDelete(true, context.Canceled)}
+	replacing := UploadError{FilePath: "d.dat", Error: replacementError{context.Canceled}}
 	aborted := &UploadResult{Aborted: true, Errors: []UploadError{realFailure, cancelled, cancelledFlat, replacing}}
 	got := aborted.reportableErrors()
 	if len(got) != 2 || got[0].FilePath != "a.dat" || got[1].FilePath != "d.dat" {

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/rescale/rescale-int/internal/api"
@@ -137,11 +138,12 @@ func overwriteEverything(t *testing.T) {
 	promptFileConflictFn = func(string, string) (FileConflictAction, error) { return FileOverwriteAll, nil }
 }
 
-// useDeletingAPI points the CLI at a platform that creates folders, and answers
-// the delete of a file with the status deleted returns for its ID.
-func useDeletingAPI(t *testing.T, deleted func(id string) int) {
+// useDeletingAPI points the CLI at a platform that creates folders, lists files
+// in the one named tree, and answers the delete of a file with the status
+// deleted returns for its ID.
+func useDeletingAPI(t *testing.T, deleted func(id string) int, files ...string) {
 	t.Helper()
-	tree := &folderTreeAPI{children: map[string][]string{}}
+	tree := &folderTreeAPI{children: map[string][]string{}, files: map[string][]string{"tree": files}}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodDelete {
 			w.WriteHeader(deleted(filepath.Base(r.URL.Path)))
@@ -157,9 +159,9 @@ func useDeletingAPI(t *testing.T, deleted func(id string) int) {
 	}
 }
 
-// Overwrite deletes the remote file for good before the upload starts. A local
-// file that cannot be read keeps its remote copy and is named among the files
-// that failed; one that can be read replaces it.
+// Overwrite deletes the remote file once the local one is uploaded. A local file
+// that cannot be read keeps its remote copy and is named among the files that
+// failed.
 func TestUploadDirKeepsTheRemoteCopyOfAFileItCannotRead(t *testing.T) {
 	overwriteEverything(t)
 	var mu sync.Mutex
@@ -186,7 +188,7 @@ func TestUploadDirKeepsTheRemoteCopyOfAFileItCannotRead(t *testing.T) {
 
 			e := transferRun{}.runCommand(t, "rescale-int folders upload-dir", newFoldersUploadDirCmd(),
 				append([]string{root, "--parent-id", "lib"}, flags...)...)
-			if want := []string{"delete remote-z.txt", "upload z.txt"}; !slices.Equal(did, want) {
+			if want := []string{"upload z.txt", "delete remote-z.txt"}; !slices.Equal(did, want) {
 				t.Errorf("the run did %q, want %q", did, want)
 			}
 			if e.err == nil || e.report {
@@ -201,36 +203,105 @@ func TestUploadDirKeepsTheRemoteCopyOfAFileItCannotRead(t *testing.T) {
 	}
 }
 
-// An upload can still fail once the remote file it replaces has been deleted.
-// The failed file's line then says that the remote one is gone too, and does
-// not when the platform refused the delete.
-func TestUploadDirSaysThatTheRemoteCopyIsGone(t *testing.T) {
+// The remote file an upload replaces is there until the upload has succeeded.
+// When the platform then refuses to delete it, both are there: the command says
+// so and fails.
+func TestUploadDirKeepsTheRemoteCopyUntilTheUploadSucceeds(t *testing.T) {
 	overwriteEverything(t)
 	uploadFileFn = func(_ context.Context, p upload.UploadParams) (*models.CloudFile, error) {
-		return nil, &os.PathError{Op: "open", Path: filepath.Base(p.LocalPath), Err: os.ErrPermission}
+		if name := filepath.Base(p.LocalPath); name == "broken.txt" {
+			return nil, &os.PathError{Op: "read", Path: name, Err: os.ErrPermission}
+		}
+		return &models.CloudFile{ID: "FAKEID"}, nil
 	}
 	for _, flags := range [][]string{nil, {"--sequential", "--check-conflicts", "--continue-on-error"}} {
 		t.Run(strings.Join(flags, " "), func(t *testing.T) {
+			var mu sync.Mutex
+			var asked []string
 			useDeletingAPI(t, func(id string) int {
-				if id == "remote-kept.txt" {
-					return http.StatusForbidden
-				}
-				return http.StatusNoContent
+				mu.Lock()
+				defer mu.Unlock()
+				asked = append(asked, id)
+				return http.StatusForbidden
 			})
-			root := treeWithModes(t, []string{"gone.txt", "kept.txt"}, nil)
+			root := treeWithModes(t, []string{"broken.txt", "kept.txt"}, nil)
 			e := transferRun{}.runCommand(t, "rescale-int folders upload-dir", newFoldersUploadDirCmd(),
 				append([]string{root, "--parent-id", "lib"}, flags...)...)
 			if e.err == nil || e.report {
 				t.Errorf("the command returned %v (error report: %v), want a failure and no report", e.err, e.report)
 			}
+			mu.Lock()
+			defer mu.Unlock()
+			if want := []string{"remote-kept.txt"}; !slices.Equal(asked, want) {
+				t.Errorf("the platform was asked to delete %q, want %q", asked, want)
+			}
 			for _, want := range []string{
-				"  - gone.txt: open gone.txt: permission denied (the existing remote file is already deleted, so upload this one again)\n",
-				"  - kept.txt: open kept.txt: permission denied\n",
+				"  - broken.txt: read broken.txt: permission denied\n",
+				"  - kept.txt: uploaded, but the platform did not confirm that the remote file it replaces (ID remote-kept.txt) is deleted, so both may be there: ",
+				"  Files uploaded:     1\n",
 			} {
 				if !strings.Contains(e.printed, want) {
 					t.Errorf("the command printed\n%s\nwant %q", e.printed, want)
 				}
 			}
 		})
+	}
+}
+
+// A cancel as the replacement finishes does not leave both files, and a remote
+// one that is gone by then is no failure.
+func TestDeleteReplacedLeavesNoSecondFile(t *testing.T) {
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	for status, ctx := range map[int]context.Context{http.StatusNoContent: cancelled, http.StatusNotFound: context.Background()} {
+		var asked atomic.Int32
+		useDeletingAPI(t, func(string) int { asked.Add(1); return status })
+		client, err := getAPIClientFn()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := deleteReplaced(ctx, client, "old", "new"); err != nil || asked.Load() != 1 {
+			t.Errorf("answer %d: deleteReplaced returned %v after %d requests, want none and 1", status, err, asked.Load())
+		}
+	}
+}
+
+// An upload whose answer names no new file, or the old one, deletes nothing.
+func TestUploadDirKeepsTheRemoteCopyWithoutANewFile(t *testing.T) {
+	overwriteEverything(t)
+	for _, id := range []string{"", "remote-kept.txt"} {
+		uploadFileFn = func(context.Context, upload.UploadParams) (*models.CloudFile, error) {
+			return &models.CloudFile{ID: id}, nil
+		}
+		for _, flags := range [][]string{nil, {"--sequential", "--check-conflicts", "--continue-on-error"}} {
+			useDeletingAPI(t, func(id string) int {
+				t.Errorf("%s was deleted", id)
+				return http.StatusNoContent
+			})
+			e := transferRun{}.runCommand(t, "rescale-int folders upload-dir", newFoldersUploadDirCmd(),
+				append([]string{treeWithModes(t, []string{"kept.txt"}, nil), "--parent-id", "lib"}, flags...)...)
+			if want := "so the remote file it replaces (ID remote-kept.txt) was kept\n"; e.err == nil || e.report || !strings.Contains(e.printed, want) {
+				t.Errorf("new ID %q, %q: the command returned %v (error report: %v) and printed\n%s\nwant a failure and %q", id, flags, e.err, e.report, e.printed, want)
+			}
+		}
+	}
+}
+
+// Where the platform refuses a second file of the name, the remote one goes
+// first. When the upload then fails, the file's line says that it is gone.
+func TestUploadDirSaysThatTheRemoteCopyIsGone(t *testing.T) {
+	overwriteEverything(t)
+	uploads := 0
+	uploadFileFn = func(_ context.Context, p upload.UploadParams) (*models.CloudFile, error) {
+		if uploads++; uploads == 1 {
+			return nil, api.ErrFileAlreadyExists
+		}
+		return nil, &os.PathError{Op: "open", Path: filepath.Base(p.LocalPath), Err: os.ErrPermission}
+	}
+	useDeletingAPI(t, func(string) int { return http.StatusNoContent }, "gone.txt")
+	e := transferRun{}.runCommand(t, "rescale-int folders upload-dir", newFoldersUploadDirCmd(),
+		treeWithModes(t, []string{"gone.txt"}, nil), "--parent-id", "lib", "--sequential", "--continue-on-error")
+	if want := "  - gone.txt: open gone.txt: permission denied (the existing remote file is already deleted, so upload this one again)\n"; e.err == nil || !strings.Contains(e.printed, want) {
+		t.Errorf("the command returned %v and printed\n%s\nwant a failure and %q", e.err, e.printed, want)
 	}
 }
