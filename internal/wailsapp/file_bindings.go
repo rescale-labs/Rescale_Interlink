@@ -1295,7 +1295,9 @@ func (a *App) StartFolderUpload(localPath string, destFolderID string, uploadTag
 	// skipDrainWG.Wait() before OnOrchestratorDone guarantees this is the final
 	// count by the time the post-walk decision logic runs.
 	var skipCount atomic.Int64
-	unreadable := 0 // folders; counted and read on the orchestrator's goroutine
+	// Counted and read on the orchestrator's goroutine.
+	unreadable := 0 // folders
+	unmapped := 0   // files whose folder was not created on Rescale
 
 	// logCapped logs the nth message of its kind. A tree can give thousands: the
 	// Activity tab gets ten and a line that says so, interlink.log all of them.
@@ -1309,6 +1311,15 @@ func (a *App) StartFolderUpload(localPath string, destFolderID string, uploadTag
 				"Further %s messages suppressed in Activity Logs — see interlink.log for full list (best-effort).", kind))
 		}
 		WriteToLogFile(level, "folder-upload", msg)
+	}
+
+	// failRow shows a folder that is missing files as a failed row, as a file that
+	// cannot be read gets. It has no source, since a retry can upload a file but
+	// not a folder.
+	failRow := func(name string, err error) {
+		queue := ts.GetQueue()
+		task := queue.TrackTransferWithBatch(name, 0, transfer.TaskTypeUpload, "", "", services.SourceLabelFileBrowser, enumID, displayName)
+		queue.Fail(task.ID, err)
 	}
 
 	_, _ = folder.RunOrchestrator(uploadCtx,
@@ -1332,11 +1343,7 @@ func (a *App) StartFolderUpload(localPath string, destFolderID string, uploadTag
 			OnUnreadableFolder: func(dir localfs.FileEntry) {
 				unreadable++
 				logCapped(unreadable, "ERROR", "unreadable folder", fmt.Sprintf("Folder %s: %v", dir.Path, dir.Err))
-				// A failed row, as a file that cannot be read gets. It has no
-				// source, since a retry can upload a file but not a folder.
-				queue := ts.GetQueue()
-				task := queue.TrackTransferWithBatch(dir.Name, 0, transfer.TaskTypeUpload, "", "", services.SourceLabelFileBrowser, enumID, displayName)
-				queue.Fail(task.ID, dir.Err)
+				failRow(dir.Name, dir.Err)
 			},
 			OnFileDiscovered: func(snap folder.ProgressSnapshot) {
 				// Update discovered totals on every file so the polling path always has an accurate count.
@@ -1372,6 +1379,7 @@ func (a *App) StartFolderUpload(localPath string, destFolderID string, uploadTag
 				}
 			},
 			OnUnmappedFiles: func(parentDir string, count int) {
+				unmapped += count
 				emitLog(events.WarnLevel, fmt.Sprintf("Skipping %d files in unmapped folder: %s", count, parentDir))
 			},
 			OnOrchestratorDone: func(r *folder.OrchestratorResult) {
@@ -1383,6 +1391,7 @@ func (a *App) StartFolderUpload(localPath string, destFolderID string, uploadTag
 				ts.GetQueue().UpdateBatchDiscovered(enumID, r.DiscoveredFiles, r.DiscoveredBytes)
 
 				errMsg := ""
+				failure := r.WalkError
 				if r.WalkError != nil {
 					emitLog(events.ErrorLevel, fmt.Sprintf("Walk error: %v", r.WalkError))
 					errMsg = r.WalkError.Error()
@@ -1392,17 +1401,22 @@ func (a *App) StartFolderUpload(localPath string, destFolderID string, uploadTag
 					emitLog(events.ErrorLevel, fmt.Sprintf("Folder creation error: %v", folderErr))
 					if errMsg == "" {
 						errMsg = "Folder creation failed: " + folderErr.Error()
+						failure = folderErr
 					}
 				} else {
 					emitLog(events.InfoLevel, fmt.Sprintf("Created %d remote folders", r.FoldersCreated))
 				}
-				emitLog(events.InfoLevel, fmt.Sprintf("All files queued for upload (%d discovered)", r.DiscoveredFiles))
+				queued := r.DiscoveredFiles - unmapped
+				emitLog(events.InfoLevel, fmt.Sprintf("%d of %d discovered files queued for upload", queued, r.DiscoveredFiles))
 
 				// Finish bookend: a.logInfo writes to BOTH Activity tab AND interlink.log,
 				// giving customer support an authoritative file-log record of every folder
 				// upload outcome (including skip-only and empty-folder cases).
 				skips := int(skipCount.Load())
-				outcome := fmt.Sprintf("%d files queued", r.DiscoveredFiles)
+				outcome := fmt.Sprintf("%d files queued", queued)
+				if unmapped > 0 {
+					outcome += fmt.Sprintf(", at least %d not uploaded", unmapped) // the failure stopped the scan
+				}
 				if skips > 0 {
 					outcome += fmt.Sprintf(", %d items skipped", skips)
 				}
@@ -1417,7 +1431,12 @@ func (a *App) StartFolderUpload(localPath string, destFolderID string, uploadTag
 					// upload as a finished one.
 					a.logInfo("folder-upload", fmt.Sprintf(
 						"Folder upload cancelled: %s — %d files queued before cancel, %d items skipped",
-						displayName, r.DiscoveredFiles, skips))
+						displayName, queued, skips))
+				case failure != nil:
+					// The files that had a folder to go to would read as the whole
+					// upload, finished, and none at all as an empty folder.
+					a.logError("folder-upload", fmt.Sprintf("Folder upload incomplete: %s — %s", displayName, outcome))
+					failRow(displayName, fmt.Errorf("the folder was not uploaded in full (%s): %w", outcome, failure))
 				case r.DiscoveredFiles > 0 || skips > 0 || unreadable > 0:
 					a.logInfo("folder-upload", fmt.Sprintf("Folder upload finished: %s — %s", displayName, outcome))
 					// Anchor a batch of skips alone with a placeholder task so the

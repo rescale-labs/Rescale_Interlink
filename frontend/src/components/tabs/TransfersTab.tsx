@@ -461,8 +461,8 @@ const BatchRow = memo(function BatchRow({
             </span>
           )}
           {/* Finished without completing everything the scan discovered, and with
-              nothing failed or cancelled to name — e.g. files whose parent folder
-              was never created. Say so rather than showing no status at all. */}
+              nothing failed or cancelled to name. Say so rather than showing no
+              status at all. */}
           {!isActive && !isAllComplete && !isPartial && !hasFailed && !hasCancelled &&
             !batch.cancelRequested && batch.total > 0 && (
             <span className="text-yellow-600 dark:text-yellow-400 flex items-center gap-1">
