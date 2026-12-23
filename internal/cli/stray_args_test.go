@@ -166,7 +166,7 @@ func TestARefusedArgumentComesWithAdvice(t *testing.T) {
 		"pur doe --template t.csv --param alpha=1:2:2 beta=1:2:2":                    `"beta=1:2:2": the command reads only flags; to sweep several parameters, repeat --param`,
 		"jobs download --job-id JOB1 --filter a.dat b.dat":                           `"b.dat": the command reads only flags; to give several patterns, separate them with commas and quote them (--filter "*.dat,*.log")`,
 		"jobs watch --job-id JOB1 --filter a.dat b.dat":                              `"b.dat": the command reads only flags; to give several patterns, separate them with commas and quote them (--filter "*.dat,*.log")`,
-		"files list --filter a.dat b.dat":                                            `"b.dat": the command reads only flags; to give several patterns, separate them with commas and quote them (--filter "*.dat,*.log")`,
+		"files list --filter a.dat b.dat":                                            `"b.dat": the command reads only flags; to give several patterns, separate them with commas and quote them (--include "*.dat,*.log")`,
 		"files delete --fileid FILE1 FILE2":                                          `"FILE2": the command reads only flags; to delete several files, repeat --fileid`,
 		"jobs delete --job-id JOB1 JOB2":                                             `"JOB2": the command reads only flags; to delete several jobs, repeat --job-id`,
 		"daemon retry --job-id JOB1 JOB2":                                            `"JOB2": the command reads only flags; to retry several jobs, repeat --job-id`,

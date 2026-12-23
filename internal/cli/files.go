@@ -264,7 +264,7 @@ Examples:
   rescale-int files list --limit 50
 
   # Filter by file type
-  rescale-int files list --filter "*.tar.gz,*.dat"
+  rescale-int files list --include "*.tar.gz,*.dat"
 
   # Exclude temporary files
   rescale-int files list --exclude "temp*,debug*"
@@ -273,8 +273,8 @@ Examples:
   rescale-int files list --search "results"
 
   # Combined filters
-  rescale-int files list --filter "*.dat" --exclude "debug*" --search "final"`,
-		Args: noArguments("to give several patterns, separate them with commas and quote them (--filter \"*.dat,*.log\")"),
+  rescale-int files list --include "*.dat" --exclude "debug*" --search "final"`,
+		Args: noArguments("to give several patterns, separate them with commas and quote them (--include \"*.dat,*.log\")"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			logger := GetLogger()
 
