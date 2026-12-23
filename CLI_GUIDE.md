@@ -4380,11 +4380,15 @@ rescale-int upload input.txt --verbose
 ```
 
 If a command fails in a way Interlink can report, it writes a diagnostic report
-file. Mistakes you can fix yourself, such as conflicting flags, an output file that
-already exists, a jobs CSV row with half a license pair or a `Submit` value Interlink
-cannot read, a job script that `jobs submit --script` refuses, or a platform URL
-Interlink does not accept, print only the error and write no report. Credentials in a
-report are redacted. Each report is a file of its own,
+file. Mistakes you can fix yourself, such as conflicting flags, an argument the command
+does not read, a missing `--job-id`, a file to upload that does not exist or is a folder,
+an output file that already exists, a jobs CSV row with half a license pair or a `Submit`
+value Interlink cannot read, a core type that `pur plan --validate-coretype` refuses, a job
+script that `jobs submit --script` refuses, or a platform URL Interlink does not accept,
+print only the error and write no report. A full disk, a missing permission, a read-only
+file, a link at a download's destination and, on Windows, a file another program has open
+write none either. `folders download-dir` writes one when any of its failed files calls for
+it. Credentials in a report are redacted. Each report is a file of its own,
 `report-<date>T<time>-<first eight characters of its Error ID>.json`, so reports written
 in the same second do not replace one another.
 Look for it under `%LOCALAPPDATA%\Rescale\Interlink\reports` on Windows,
