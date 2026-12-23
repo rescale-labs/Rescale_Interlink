@@ -32,6 +32,20 @@ type DownloadResult struct {
 	FilesFailed     int
 	FilesNotStarted int // not downloaded because the download stopped: never started, or cut off by an Abort or a failure
 	TotalBytes      int64
+
+	failures []error // why each file failed, in the order they did
+}
+
+// Err is the error a download with failed files ends in, nil when none failed.
+// It says how many there are and names the first with its reason, for a caller
+// that reads nothing else. A report is offered by the rules of the other
+// download commands.
+func (r *DownloadResult) Err() error {
+	if len(r.failures) == 0 {
+		return nil
+	}
+	return reporting.BatchError(fmt.Sprintf("some files failed to download: %d failed, the first: %s",
+		len(r.failures), reporting.RedactSecrets(r.failures[0].Error())), r.failures)
 }
 
 // A folder download's questions at a terminal and its removal of a local file
@@ -299,6 +313,7 @@ func DownloadFolderRecursive(
 		if file.Refused != nil {
 			fmt.Fprintf(downloadUI.Writer(), "✗ %v\n", file.Refused)
 			result.FilesFailed++
+			result.failures = append(result.failures, reporting.UsageError(file.Refused))
 			continue
 		}
 		items = append(items, folderDownloadWorkItem{idx: i, file: file, task: allFiles[i]})
@@ -313,11 +328,13 @@ func DownloadFolderRecursive(
 	fmt.Printf("  Workers: %d (adaptive, based on file sizes)\n", numWorkers)
 
 	// fail counts a file that was not downloaded, a conflict it could not settle
-	// included; the caller says why. Without --continue-on-error the first one
-	// stops the rest of the download, and an Abort always does.
-	fail := func(abort bool) error {
+	// included, and keeps why for Err; the caller prints it. Without
+	// --continue-on-error the first one stops the rest of the download, and an
+	// Abort always does.
+	fail := func(err error, abort bool) error {
 		downloadMutex.Lock()
 		result.FilesFailed++
+		result.failures = append(result.failures, err)
 		downloadMutex.Unlock()
 		if abort || !continueOnError {
 			cancelDownload()
@@ -357,14 +374,15 @@ func DownloadFolderRecursive(
 		}
 		if err != nil {
 			fmt.Fprintf(downloadUI.Writer(), "✗ %v\n", err)
-			return fail(false)
+			return fail(err, false)
 		}
 
 		if place.There != nil {
 			// A conflict it cannot settle has no bar to say why it failed.
 			conflictFailed := func(err error, abort bool) error {
-				fail(abort) // stop before a write that can block
-				fmt.Fprintf(downloadUI.Writer(), "✗ %s: %v\n", task.Name, err)
+				err = fmt.Errorf("%s: %w", task.Name, err)
+				fail(err, abort) // stop before a write that can block
+				fmt.Fprintf(downloadUI.Writer(), "✗ %v\n", err)
 				return nil
 			}
 			// Asked under the resolver's lock, where other workers wait to ask:
@@ -384,10 +402,10 @@ func DownloadFolderRecursive(
 				err = errors.New("no answer (end of input)")
 			}
 			if err != nil {
-				return conflictFailed(err, false)
+				return conflictFailed(reporting.UsageError(err), false)
 			}
 			if action == DownloadAbort {
-				return conflictFailed(errors.New("download aborted by user"), true)
+				return conflictFailed(reporting.UsageError(errors.New("download aborted by user")), true)
 			}
 			if ctx.Err() != nil {
 				return nil // stopped while it waited: not started, and nothing removed
@@ -458,7 +476,8 @@ func DownloadFolderRecursive(
 			if stopped {
 				return nil // counted with the files the stop left not downloaded
 			}
-			return fail(false)
+			storage := cliDownloadItem{cloudFile: task.CloudFile}.storageType()
+			return fail(formatDownloadError(task.Name, task.FileID, "", storage, err), false)
 		}
 
 		logger.Info().

@@ -19,6 +19,7 @@ import (
 	"github.com/rescale/rescale-int/internal/cloud/download"
 	"github.com/rescale/rescale-int/internal/config"
 	"github.com/rescale/rescale-int/internal/logging"
+	"github.com/rescale/rescale-int/internal/reporting"
 	"github.com/rescale/rescale-int/internal/resources"
 )
 
@@ -176,6 +177,88 @@ func TestDownloadFolderRecursive_CountsEveryFile(t *testing.T) {
 	if err == nil || !strings.Contains(printed, "Files failed:       1\n") || !strings.Contains(printed, "Not downloaded:     2\n") ||
 		!strings.Contains(said, "failed to remove incomplete existing file: FAKE removal refused") {
 		t.Errorf("folders download-dir returned %v after printing\n%s%s\nwant it to stop at the first file, fail and say why", err, printed, said)
+	}
+}
+
+// The error a folder download ends in says how many files failed and names the
+// first with its reason, worded and redacted as jobs download does it.
+// It is offered as an error report only where that of jobs download is, and not
+// for a name the download refuses, a link in the way or a question nobody
+// answered.
+func TestDownloadFolderRecursive_ErrNamesTheFirstFailure(t *testing.T) {
+	origDownload, origMode := downloadFileFn, askFolderDownloadMode
+	origFolder, origFile := promptFolderDownloadConflictFn, promptDownloadConflictFn
+	t.Cleanup(func() {
+		downloadFileFn, askFolderDownloadMode = origDownload, origMode
+		promptFolderDownloadConflictFn, promptDownloadConflictFn = origFolder, origFile
+	})
+	askFolderDownloadMode = func(string) (FolderDownloadMode, error) { return FolderDownloadModePrompt, nil }
+	promptFolderDownloadConflictFn = func(string, string) (FolderDownloadConflictAction, error) { return FolderDownloadMergeOnce, nil }
+	promptDownloadConflictFn = func(string, string) (DownloadConflictAction, error) { return DownloadAbort, io.EOF }
+	downloadFileFn = func(_ context.Context, p download.DownloadParams) error {
+		if strings.HasPrefix(filepath.Base(p.LocalPath), "bad") {
+			return fmt.Errorf("S3Storage download failed: %w", errors.New("broken at https://example.invalid/b?sig=FAKESIG"))
+		}
+		return os.WriteFile(p.LocalPath, []byte("new!"), 0o644)
+	}
+
+	for _, tc := range []struct {
+		name, files string // the remote files' names, in JSON
+		inTheWay    func(path string) error
+		want        string // "" for no error
+		reportable  bool
+	}{
+		{"nothing", `a.dat`, nil, "", false},
+		{"two transfers", `a.dat bad1.dat bad2.dat`, nil, `2 failed, the first: download failed for "bad1.dat" (file F2, storage: S3Storage)` +
+			"\n  Step: downloading from storage\n  Cause: broken at https://example.invalid/b?sig=REDACTED\n  Try: ", true},
+		{"a name", `a.dat b\t.dat`, nil, `1 failed, the first: file at the top level not downloaded: filename cannot contain a control character: "b\t.dat"`, false},
+		{"a link", `a.dat`, func(path string) error { return os.Symlink(t.TempDir(), path) }, "1 failed, the first: refusing to download to ", false},
+		{"no answer", `a.dat`, func(path string) error { return os.WriteFile(path, []byte("x"), 0o644) }, "1 failed, the first: a.dat: no answer (end of input)", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var entries []string
+			for i, name := range strings.Fields(tc.files) {
+				entries = append(entries, fmt.Sprintf(`{"type":"file","item":{"id":"F%d","name":"%s","decryptedSize":4,"encodedEncryptionKey":"a2V5","path":"p","pathParts":{"container":"c","path":"p"},"storage":{"id":"S1","storageType":"S3Storage"}}}`, i+1, name))
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprintf(w, `{"results":[%s]}`, strings.Join(entries, ","))
+			}))
+			defer server.Close()
+			outDir := t.TempDir()
+			if tc.inTheWay != nil {
+				if err := os.Mkdir(filepath.Join(outDir, "myfolder"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := tc.inTheWay(filepath.Join(outDir, "myfolder", "a.dat")); err != nil {
+					t.Skipf("cannot put that there here: %v", err)
+				}
+			}
+
+			var result *DownloadResult
+			var err error
+			captureStderr(t, func() {
+				result, err = DownloadFolderRecursive(context.Background(), "folder123", "myfolder", outDir, false, false, false, true, 1, true, false,
+					api.NewClientForTest(&config.Config{APIBaseURL: server.URL, APIKey: "test"}), logging.NewLoggerWithWriter(io.Discard),
+					resources.NewManager(resources.Config{AutoScale: true, MaxThreads: 4}))
+			})
+			if err != nil {
+				t.Fatalf("DownloadFolderRecursive: %v", err)
+			}
+			got := result.Err()
+			if tc.want == "" {
+				if got != nil {
+					t.Errorf("no file failed, and the error is %q", got)
+				}
+				return
+			}
+			if want := "some files failed to download: " + tc.want; got == nil || !strings.HasPrefix(got.Error(), want) {
+				t.Fatalf("got\n%v\nwant it to begin\n%s", got, want)
+			}
+			if reportable := reporting.IsReportable(got, reporting.CategoryTransfer); reportable != tc.reportable {
+				t.Errorf("reportable %v, want %v", reportable, tc.reportable)
+			}
+		})
 	}
 }
 
