@@ -513,36 +513,13 @@ func getStringField(m map[string]interface{}, key string, context string) string
 	return str
 }
 
-// maxTrackedPaths bounds how many distinct paths callsByPath will track. A
-// long-lived process walking large libraries would otherwise accumulate a key
-// per path forever.
-const maxTrackedPaths = 1000
-
 // apiMetrics tracks API usage statistics per scope
 type apiMetrics struct {
 	sync.Mutex
 	totalCalls    int64
-	callsByPath   map[string]int64
-	callsByScope  map[ratelimit.Scope]int64
 	windowStart   time.Time
 	callsInWindow int64
 	scopeInWindow map[ratelimit.Scope]int64
-}
-
-// trackPath counts a call against its path with the query string stripped, so a
-// paginated crawl counts as one endpoint rather than one key per page. Stops
-// admitting new paths at maxTrackedPaths; counts for paths already known keep
-// incrementing.
-//
-// Caller MUST hold m.Mutex.
-func (m *apiMetrics) trackPath(path string) {
-	if i := strings.IndexByte(path, '?'); i >= 0 {
-		path = path[:i]
-	}
-	if _, known := m.callsByPath[path]; !known && len(m.callsByPath) >= maxTrackedPaths {
-		return
-	}
-	m.callsByPath[path]++
 }
 
 // Client represents the Rescale API client.
@@ -611,8 +588,6 @@ func NewClient(cfg *config.Config) (*Client, error) {
 		apiKey:     clientAPIKey,
 		store:      store,
 		metrics: &apiMetrics{
-			callsByPath:   make(map[string]int64),
-			callsByScope:  make(map[ratelimit.Scope]int64),
 			windowStart:   time.Now(),
 			scopeInWindow: make(map[ratelimit.Scope]int64),
 		},
@@ -665,8 +640,6 @@ func (c *Client) doRequest(ctx context.Context, method, path string, body interf
 	// Track API call metrics per scope
 	c.metrics.Lock()
 	c.metrics.totalCalls++
-	c.metrics.trackPath(path)
-	c.metrics.callsByScope[scope]++
 	c.metrics.callsInWindow++
 	c.metrics.scopeInWindow[scope]++
 

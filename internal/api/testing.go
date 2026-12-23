@@ -21,8 +21,6 @@ func NewClientForTest(cfg *config.Config) *Client {
 		apiKey:     cfg.APIKey,
 		store:      ratelimit.NewTestStore(),
 		metrics: &apiMetrics{
-			callsByPath:   make(map[string]int64),
-			callsByScope:  make(map[ratelimit.Scope]int64),
 			windowStart:   time.Now(),
 			scopeInWindow: make(map[ratelimit.Scope]int64),
 		},

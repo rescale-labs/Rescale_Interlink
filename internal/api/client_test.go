@@ -1591,41 +1591,6 @@ func TestPaginationFollowsNextWithMixedCaseBaseURL(t *testing.T) {
 	}
 }
 
-// TestMetricsPathTrackingIsBounded verifies the usage map cannot grow without
-// limit: keys drop the query string, and new paths stop being admitted at the
-// cap.
-func TestMetricsPathTrackingIsBounded(t *testing.T) {
-	m := &apiMetrics{callsByPath: make(map[string]int64)}
-
-	m.Lock()
-	for i := 0; i < 5; i++ {
-		m.trackPath("/api/v3/files/?page=" + strconv.Itoa(i) + "&page_size=100")
-	}
-	m.Unlock()
-
-	if len(m.callsByPath) != 1 {
-		t.Fatalf("paginated crawl produced %d keys, want 1: %v", len(m.callsByPath), m.callsByPath)
-	}
-	if got := m.callsByPath["/api/v3/files/"]; got != 5 {
-		t.Errorf("callsByPath[/api/v3/files/] = %d, want 5", got)
-	}
-
-	m.Lock()
-	for i := 0; i < maxTrackedPaths+500; i++ {
-		m.trackPath("/api/v3/folders/" + strconv.Itoa(i) + "/contents/")
-	}
-	// Known paths keep counting even at the cap.
-	m.trackPath("/api/v3/files/")
-	m.Unlock()
-
-	if len(m.callsByPath) > maxTrackedPaths {
-		t.Errorf("callsByPath grew to %d keys, want at most %d", len(m.callsByPath), maxTrackedPaths)
-	}
-	if got := m.callsByPath["/api/v3/files/"]; got != 6 {
-		t.Errorf("callsByPath[/api/v3/files/] = %d, want 6 — known paths must keep counting at the cap", got)
-	}
-}
-
 // TestFileTagErrorsCarryServerText verifies the tag calls read the body before
 // closing it, so the server's explanation survives into the error.
 func TestFileTagErrorsCarryServerText(t *testing.T) {
