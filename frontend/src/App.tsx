@@ -77,7 +77,6 @@ function AppComponent() {
   const testConnection = useConfigStore(s => s.testConnection)
   const fetchConfig = useConfigStore(s => s.fetchConfig)
   const overallMessage = useLogStore(s => s.overallMessage)
-  const overallProgress = useLogStore(s => s.overallProgress)
   // Individual counters, not the stats object: fetchStats builds a fresh object
   // every 2s, so subscribing to it re-rendered on every poll whether or not a
   // number had actually moved.
@@ -354,9 +353,6 @@ function AppComponent() {
         <footer className="bg-white border-t border-gray-200 px-4 py-2 text-xs text-gray-500 flex items-center justify-between">
           <div className="flex items-center space-x-4">
             <span>{overallMessage}</span>
-            {overallProgress > 0 && overallProgress < 100 && (
-              <span className="text-blue-600 font-medium">{overallProgress.toFixed(0)}%</span>
-            )}
           </div>
           <div className="flex items-center space-x-4">
             {/* Active run indicator */}

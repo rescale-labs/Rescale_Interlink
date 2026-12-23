@@ -79,9 +79,6 @@ export function ActivityTab() {
     levelFilter,
     searchTerm,
     autoScroll,
-    // overallProgress/overallMessage hidden — was confusing users
-    // overallProgress,
-    // overallMessage,
     setLevelFilter,
     setSearchTerm,
     setAutoScroll,
@@ -577,9 +574,6 @@ export function ActivityTab() {
           </div>
         )}
       </div>
-
-      {/* Overall Progress indicator hidden — was confusing users.
-          TODO: Re-enable when tied to batch operations or remove entirely. */}
     </div>
   );
 }

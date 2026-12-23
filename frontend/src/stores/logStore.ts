@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { EventsOn } from '../../wailsjs/runtime/runtime';
 import { EVENT_NAMES } from '../types/events';
-import type { LogEventDTO, LogLevel, ProgressEventDTO, StateChangeEventDTO } from '../types';
+import type { LogEventDTO, LogLevel, StateChangeEventDTO } from '../types';
 
 // Two-tier ring buffer: WARN/ERROR entries are never evicted by DEBUG/INFO volume.
 // Total capacity remains 10,000 entries (same memory footprint).
@@ -69,8 +69,7 @@ interface LogState {
   searchTerm: string;
   autoScroll: boolean;
 
-  // Overall progress (from progress events)
-  overallProgress: number;
+  // Status bar message (from state change events)
   overallMessage: string;
 
   // Actions
@@ -80,7 +79,6 @@ interface LogState {
   setAutoScroll: (enabled: boolean) => void;
   clearLogs: () => void;
   getFilteredLogs: () => LogEntry[];
-  updateProgress: (event: ProgressEventDTO) => void;
   updateFromStateChange: (event: StateChangeEventDTO) => void;
   exportLogs: () => string;
 
@@ -124,7 +122,6 @@ export const useLogStore = create<LogState>((set, get) => ({
   levelFilter: 'INFO' as LogLevel,
   searchTerm: '',
   autoScroll: true,
-  overallProgress: 0,
   overallMessage: 'Ready',
 
   addLog: (event: LogEventDTO) => {
@@ -212,7 +209,6 @@ export const useLogStore = create<LogState>((set, get) => ({
       warningCount: 0,
       stats: { total: 0, errors: 0, warnings: 0, uptime: 0 },
       startTime: new Date(),
-      overallProgress: 0,
       overallMessage: 'Ready',
     });
   },
@@ -241,15 +237,6 @@ export const useLogStore = create<LogState>((set, get) => ({
 
       return true;
     });
-  },
-
-  updateProgress: (event: ProgressEventDTO) => {
-    if (event.stage === 'overall') {
-      set({
-        overallProgress: event.progress,
-        overallMessage: event.message,
-      });
-    }
   },
 
   updateFromStateChange: (event: StateChangeEventDTO) => {
@@ -289,30 +276,15 @@ export const useLogStore = create<LogState>((set, get) => ({
   },
 
   setupEventListeners: () => {
-    const { addLog, updateProgress, updateFromStateChange } = get();
+    const { addLog, updateFromStateChange } = get();
 
     const handleLog = (event: LogEventDTO) => {
       addLog(event);
     };
 
-    const handleProgress = (event: ProgressEventDTO) => {
-      updateProgress(event);
-    };
-
     // Handle state change events to update status bar
     const handleStateChange = (event: StateChangeEventDTO) => {
       updateFromStateChange(event);
-    };
-
-    // Handle error events as log entries
-    const handleError = (event: { timestamp: string; jobName: string; stage: string; message: string }) => {
-      addLog({
-        timestamp: event.timestamp,
-        level: 'ERROR',
-        message: event.message,
-        stage: event.stage,
-        jobName: event.jobName,
-      });
     };
 
     // Handle transfer events with errors
@@ -330,15 +302,11 @@ export const useLogStore = create<LogState>((set, get) => ({
 
     // Use unsub callbacks, NEVER EventsOff (would remove other stores' listeners)
     const unsubLog = EventsOn(EVENT_NAMES.LOG, handleLog);
-    const unsubProgress = EventsOn(EVENT_NAMES.PROGRESS, handleProgress);
-    const unsubError = EventsOn(EVENT_NAMES.ERROR, handleError);
     const unsubTransfer = EventsOn(EVENT_NAMES.TRANSFER, handleTransfer);
     const unsubStateChange = EventsOn(EVENT_NAMES.STATE_CHANGE, handleStateChange);
 
     return () => {
       unsubLog();
-      unsubProgress();
-      unsubError();
       unsubTransfer();
       unsubStateChange();
     };

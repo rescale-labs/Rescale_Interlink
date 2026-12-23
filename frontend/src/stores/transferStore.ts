@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import * as App from '../../wailsjs/go/wailsapp/App'
 import { wailsapp } from '../../wailsjs/go/models'
 import { EventsOn } from '../../wailsjs/runtime/runtime'
-import { ProgressEventDTO, TransferEventDTO, EnumerationEventDTO, BatchProgressEventDTO, EVENT_NAMES } from '../types/events'
+import { TransferEventDTO, EnumerationEventDTO, BatchProgressEventDTO, EVENT_NAMES } from '../types/events'
 
 // Transfer task state
 export type TransferState = 'queued' | 'initializing' | 'active' | 'completed' | 'failed' | 'cancelled' | 'paused'
@@ -126,7 +126,6 @@ interface TransferStore {
   clearCompletedTransfers: () => Promise<void>
   toggleBatchExpanded: (batchID: string) => void
   setBatchStatusFilter: (batchID: string, filter: string) => void
-  handleProgressEvent: (event: ProgressEventDTO) => void
   handleTransferEvent: (event: TransferEventDTO) => void
   handleEnumerationEvent: (event: EnumerationEventDTO) => void
   handleBatchProgressEvent: (event: BatchProgressEventDTO) => void
@@ -137,7 +136,6 @@ interface TransferStore {
 
   // Internal
   _pollStop: (() => void) | null
-  _unsubscribeProgress: (() => void) | null
   _unsubscribeTransfer: (() => void) | null
   _unsubscribeEnumeration: (() => void) | null
   _unsubscribeBatchProgress: (() => void) | null
@@ -221,7 +219,6 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
   isPolling: false,
   lastUpdate: 0,
   _pollStop: null,
-  _unsubscribeProgress: null,
   _unsubscribeTransfer: null,
   _unsubscribeEnumeration: null,
   _unsubscribeBatchProgress: null,
@@ -502,11 +499,6 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
       }
     }
 
-    // Subscribe to progress events for real-time updates (legacy PUR jobs)
-    const unsubscribeProgress = EventsOn(EVENT_NAMES.PROGRESS, (event: ProgressEventDTO) => {
-      get().handleProgressEvent(event)
-    })
-
     // Transfer and enumeration events are subscribed at app level
     // via setupEventListeners() so they persist when navigating away
 
@@ -518,29 +510,21 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
         stopped = true
         if (timer) clearTimeout(timer)
       },
-      _unsubscribeProgress: unsubscribeProgress,
     })
 
     void runTick()
   },
 
   stopPolling: () => {
-    const { _pollStop, _unsubscribeProgress } = get()
+    const { _pollStop } = get()
 
     if (_pollStop) {
       _pollStop()
     }
 
-    // Only unsubscribe from progress events (legacy PUR)
-    // Transfer and enumeration events are handled at app level
-    if (_unsubscribeProgress) {
-      _unsubscribeProgress()
-    }
-
     set({
       isPolling: false,
       _pollStop: null,
-      _unsubscribeProgress: null,
       // Don't clear enumerations - they persist while scanning
     })
   },
@@ -723,27 +707,6 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
     set({ batchStatusFilter: newFilters, batchTasks: newMap, batchEpochs: newEpochs })
     // Re-fetch with new filter
     get().fetchBatchTasks(batchID, 0, BATCH_PAGE_SIZE)
-  },
-
-  handleProgressEvent: (event: ProgressEventDTO) => {
-    // Update matching task with real-time progress (legacy: match by name)
-    set(state => {
-      const taskIndex = state.tasks.findIndex(t => t.name === event.jobName)
-      if (taskIndex === -1) return state
-
-      const updatedTasks = [...state.tasks]
-      const task = { ...updatedTasks[taskIndex] }
-
-      // Update progress from event
-      task.progress = event.progress
-      task.displayProgress = event.progress
-      task.speed = event.rateBytes
-      task.speedFormatted = formatSpeed(event.rateBytes)
-      task.etaFormatted = formatETA(event.etaMs)
-
-      updatedTasks[taskIndex] = task
-      return { tasks: updatedTasks, lastUpdate: Date.now() }
-    })
   },
 
   handleTransferEvent: (event: TransferEventDTO) => {

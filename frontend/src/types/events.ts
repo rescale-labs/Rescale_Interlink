@@ -1,17 +1,5 @@
 // Event DTOs - match event_bridge.go DTOs for type safety
 
-export interface ProgressEventDTO {
-  timestamp: string;
-  jobName: string;
-  stage: string;
-  progress: number;
-  bytesCurrent: number;
-  bytesTotal: number;
-  message: string;
-  rateBytes: number;
-  etaMs: number;
-}
-
 export interface LogEventDTO {
   timestamp: string;
   level: 'DEBUG' | 'INFO' | 'WARN' | 'ERROR';
@@ -110,14 +98,11 @@ export interface BatchProgressEventDTO {
 
 // Event names as constants
 export const EVENT_NAMES = {
-  PROGRESS: 'interlink:progress',
   LOG: 'interlink:log',
   STATE_CHANGE: 'interlink:state_change',
-  ERROR: 'interlink:error',
   COMPLETE: 'interlink:complete',
   TRANSFER: 'interlink:transfer',
   ENUMERATION: 'interlink:enumeration',
-  SCAN_PROGRESS: 'interlink:scan_progress',
   BATCH_PROGRESS: 'interlink:batch_progress',
   CONFIG_CHANGED: 'interlink:config_changed',
   REPORTABLE_ERROR: 'interlink:reportable_error',
