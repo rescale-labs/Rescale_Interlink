@@ -233,25 +233,6 @@ fmt:
 	@go fmt ./...
 	@echo "✅ Code formatted"
 
-# Lint code
-.PHONY: lint
-lint:
-	@echo "Linting code..."
-	@golangci-lint run ./...
-	@echo "✅ Linting complete"
-
-# Install locally (copy to bin/$(VERSION)/darwin-arm64/ for current macOS)
-.PHONY: install
-install: build-darwin-arm64
-	@echo "Binary installed to: $(DARWIN_ARM64_DIR)/$(BINARY_NAME)"
-	@echo "Add to PATH: export PATH=\"\$$PATH:$(shell pwd)/$(DARWIN_ARM64_DIR)\""
-
-# Show version
-.PHONY: version
-version:
-	@echo "Version: $(VERSION)"
-	@echo "Build Time: $(BUILD_TIME)"
-
 # Sync version from Go source to all config files (wails.json, package metadata, macOS plist)
 # Run this after changing internal/version/version.go
 .PHONY: sync-version
@@ -272,55 +253,6 @@ sync-version:
 	@echo "   - frontend/package.json: $(VERSION_CLEAN)"
 	@echo "   - frontend/package-lock.json: $(VERSION_CLEAN)"
 	@echo "   - build/darwin/Info.plist: $(VERSION_CLEAN)"
-
-# =============================================================================
-# STRAY BINARY PREVENTION
-# =============================================================================
-# Binaries should ONLY go in bin/{VERSION}/{PLATFORM}/ directories.
-# These targets help detect and prevent stray binaries in the project root.
-# =============================================================================
-
-# List of binary names that should NEVER be in project root
-STRAY_BINARIES := rescale-int rescale-int-tray rescale-int-gui rescale-int.exe rescale-int-tray.exe rescale-int-gui.exe
-
-# Check for stray binaries in project root (fails if any found)
-.PHONY: check-stray
-check-stray:
-	@echo "Checking for stray binaries in project root..."
-	@FOUND=""; \
-	for bin in $(STRAY_BINARIES); do \
-		if [ -f "$$bin" ]; then \
-			FOUND="$$FOUND $$bin"; \
-		fi; \
-	done; \
-	if [ -n "$$FOUND" ]; then \
-		echo "❌ STRAY BINARIES FOUND IN PROJECT ROOT:$$FOUND"; \
-		echo ""; \
-		echo "Binaries should ONLY be in bin/{VERSION}/{PLATFORM}/ directories."; \
-		echo "Run 'make clean-stray' to remove them, or use 'make build-*' targets."; \
-		exit 1; \
-	else \
-		echo "✅ No stray binaries found"; \
-	fi
-
-# Remove stray binaries from project root
-.PHONY: clean-stray
-clean-stray:
-	@echo "Removing stray binaries from project root..."
-	@for bin in $(STRAY_BINARIES); do \
-		if [ -f "$$bin" ]; then \
-			rm -f "$$bin"; \
-			echo "  Removed: $$bin"; \
-		fi; \
-	done
-	@echo "✅ Done"
-
-# Combined preflight check (version sync + no stray binaries)
-# Run before commits or releases
-.PHONY: preflight
-preflight: check-version check-stray
-	@echo ""
-	@echo "✅ All preflight checks passed!"
 
 # Check if versions are in sync
 .PHONY: check-version
@@ -381,18 +313,12 @@ help:
 	@echo "  test-race               Run internal tests under the race detector"
 	@echo "  test-coverage           Run tests with coverage report"
 	@echo "  fmt                     Format code with go fmt"
-	@echo "  lint                    Lint code (requires golangci-lint)"
-	@echo "  install                 Build and install locally"
 	@echo ""
 	@echo "Utility Targets:"
 	@echo "  clean                   Remove build artifacts"
 	@echo "  clean-version           Remove $(VERSION) binaries"
-	@echo "  clean-stray             Remove stray binaries from project root"
-	@echo "  version                 Show version information"
 	@echo "  sync-version            Sync version from Go source to wails.json/package.json"
 	@echo "  check-version           Verify all version numbers are in sync"
-	@echo "  check-stray             Check for stray binaries in project root"
-	@echo "  preflight               Run all checks (version + stray binaries)"
 	@echo "  help                    Show this help message"
 	@echo ""
 	@echo "Examples:"
