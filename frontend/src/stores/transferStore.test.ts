@@ -307,6 +307,49 @@ describe('transferStore fetch namespaces', () => {
   })
 })
 
+// The daemon's files are in its snapshot, not in the app's own queue.
+describe('transferStore rows of an expanded daemon batch', () => {
+  // A snapshot of one batch holding these files, by state.
+  const snapshot = (...states: string[]) => {
+    vi.mocked(App.GetDaemonTransferSnapshot).mockResolvedValue(wailsapp.DaemonTransferSnapshotDTO.createFrom({
+      tasks: states.map((state, i) => ({ id: `d${i}`, state, name: `d${i}`, sourceLabel: 'Daemon', batchId: 'daemon-batch' })),
+      batches: [{ batchId: 'daemon-batch', sourceLabel: 'Daemon', total: states.length }],
+    }))
+    return useTransferStore.getState().fetchDaemonSnapshot()
+  }
+  const rows = () => useTransferStore.getState().batchTasks.get('daemon-batch')?.map(t => `${t.id} ${t.state}`)
+
+  it('follow each snapshot, the ones loaded with Show more too', async () => {
+    await snapshot(...Array(60).fill('queued'))
+    const { toggleBatchExpanded, fetchBatchTasks, fetchBatches } = useTransferStore.getState()
+    toggleBatchExpanded('daemon-batch')
+    await fetchBatchTasks('daemon-batch', BATCH_PAGE_SIZE, BATCH_PAGE_SIZE)
+
+    await snapshot(...Array(60).fill('completed'))
+    expect(rows()).toHaveLength(60)
+    expect(rows()?.[59]).toBe('d59 completed')
+
+    // The refresh of the app's own batches leaves them alone.
+    await fetchBatches()
+    expect(rows()).toHaveLength(60)
+    expect(App.GetBatchTasks).not.toHaveBeenCalled()
+
+    await snapshot('completed')
+    expect(rows()).toEqual(['d0 completed'])
+  })
+
+  it('answer the status filters as the app\'s own batches do', async () => {
+    await snapshot('initializing', 'active', 'queued', 'failed', 'completed')
+    const { toggleBatchExpanded, setBatchStatusFilter } = useTransferStore.getState()
+    toggleBatchExpanded('daemon-batch')
+
+    setBatchStatusFilter('daemon-batch', 'inprogress')
+    expect(rows()).toEqual(['d0 initializing', 'd1 active'])
+    setBatchStatusFilter('daemon-batch', 'failed')
+    expect(rows()).toEqual(['d3 failed'])
+  })
+})
+
 describe('byLatestEnd', () => {
   const ended = (id: string, completedAt?: unknown) => ({ id, completedAt }) as TransferTask
 

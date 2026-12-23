@@ -16,6 +16,8 @@ const app = vi.hoisted(() => ({
     queued: 0, initializing: 0, active: 0, paused: 0, completed: 0, failed: 0, cancelled: 0, total: 0,
   })),
   GetDaemonTransferSnapshot: vi.fn(),
+  // The app's own queue has none of the daemon's files.
+  GetBatchTasks: vi.fn(() => Promise.resolve([])),
   RetryFailedInDaemonBatch: vi.fn(() => Promise.resolve()),
   RetryTransfer: vi.fn(() => Promise.resolve('')),
 }))
@@ -43,7 +45,9 @@ const showDaemon = (snapshot: Partial<wailsapp.DaemonTransferSnapshotDTO>) => {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  useTransferStore.setState({ tasks: [], batches: [] })
+  useTransferStore.setState({
+    tasks: [], batches: [], expandedBatches: new Set(), batchTasks: new Map(), batchStatusFilter: new Map(),
+  })
 })
 
 afterEach(() => {
@@ -64,6 +68,23 @@ describe('TransfersTab auto-download batches', () => {
 
     expect(await screen.findByText('100% — Completed 1 of 1 files')).toBeInTheDocument()
     expect(screen.queryByText(/No files to download/)).toBeNull()
+  })
+
+  it('lists its files, each once and only while expanded, a page at a time', async () => {
+    const done = (i: number) => ({ ...failedTask(`file-${i}`, 1_790_000_002_000), state: 'completed', error: '' })
+    showDaemon({
+      batches: [daemonBatch({ total: 60, completed: 60 })],
+      tasks: Array.from({ length: 60 }, (_, i) => done(i)),
+    })
+
+    const batchRow = await screen.findByText('job-1')
+    expect(screen.queryByText('file-0.dat')).toBeNull()
+
+    fireEvent.click(batchRow)
+    expect(screen.getAllByText(/^file-\d+\.dat$/)).toHaveLength(50)
+    fireEvent.click(screen.getByRole('button', { name: 'Show more (10 remaining)' }))
+    expect(screen.getAllByText(/^file-\d+\.dat$/)).toHaveLength(60)
+    expect(screen.queryByRole('button', { name: /Show more/ })).toBeNull()
   })
 })
 

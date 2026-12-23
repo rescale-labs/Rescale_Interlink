@@ -171,6 +171,17 @@ const EXPANDED_BATCH_REFRESH_TICKS = 4
 // sees a composition change on every poll and throws away the loaded tail.
 export const BATCH_PAGE_SIZE = 50
 
+function isDaemonBatch(batches: TransferBatch[], batchID: string): boolean {
+  return batches.find(b => b.batchID === batchID)?.sourceLabel === 'Daemon'
+}
+
+// Whether a file in this state is listed under a batch's status filter, as the
+// backend decides it for the app's own batches.
+function matchesStatusFilter(state: string, filter: string): boolean {
+  if (filter === 'inprogress') return state === 'active' || state === 'initializing'
+  return !filter || state === filter
+}
+
 const initialStats: TransferStats = {
   queued: 0,
   initializing: 0,
@@ -228,9 +239,11 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
       // Refresh expanded batch tasks. Awaited so the caller's tick covers the
       // whole cost of the poll instead of leaving N requests in flight.
       if (refreshExpanded) {
-        const expanded = get().expandedBatches
+        const { expandedBatches, batches: listed } = get()
         await Promise.all(
-          [...expanded].map(batchID => get().fetchBatchTasks(batchID, 0, BATCH_PAGE_SIZE))
+          [...expandedBatches]
+            .filter(batchID => !isDaemonBatch(listed, batchID)) // refreshed with their snapshot
+            .map(batchID => get().fetchBatchTasks(batchID, 0, BATCH_PAGE_SIZE))
         )
       }
 
@@ -343,6 +356,14 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
           tasks: [...keepTasks, ...daemonTasks],
         }
       })
+
+      // The rows on screen under each expanded batch, from the same snapshot.
+      const { expandedBatches, batchTasks } = get()
+      for (const { batchID } of daemonBatches) {
+        if (!expandedBatches.has(batchID)) continue
+        const shown = batchTasks.get(batchID)?.length ?? 0
+        void get().fetchBatchTasks(batchID, 0, Math.max(shown, BATCH_PAGE_SIZE))
+      }
     } catch {
       // Silent fail — daemon may not be running.
     }
@@ -352,10 +373,16 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
   fetchBatchTasks: async (batchID: string, offset: number, limit: number) => {
     try {
       const stateFilter = get().batchStatusFilter.get(batchID) || ''
+      const fromDaemon = isDaemonBatch(get().batches, batchID)
       // Capture epoch before the async call
       const epochBefore = get().batchEpochs.get(batchID) ?? 0
-      const tasks = await App.GetBatchTasks(batchID, offset, limit, stateFilter)
-      const enhanced = (tasks || []).map(enhanceTask)
+      // The app's own queue does not know the daemon's files; its last snapshot
+      // brought them all.
+      const enhanced = fromDaemon
+        ? get().tasks
+          .filter(t => t.batchID === batchID && matchesStatusFilter(t.state, stateFilter))
+          .slice(offset, offset + limit)
+        : ((await App.GetBatchTasks(batchID, offset, limit, stateFilter)) || []).map(enhanceTask)
 
       // After await: check if batch was invalidated while request was in flight
       const epochAfter = get().batchEpochs.get(batchID) ?? 0
@@ -370,7 +397,8 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
           // When a status filter is active, always replace on offset-0 refresh.
           // Tasks may have left the filter between polls (e.g., a retried task moves
           // from "failed" to "active") so stale entries must not survive.
-          if (stateFilter) {
+          // A daemon refresh covers every row on screen, so it replaces them too.
+          if (stateFilter || fromDaemon) {
             newMap.set(batchID, enhanced)
           } else if (enhanced.length < existing.length) {
             // Poll returned fewer items than user has loaded via "Show more".

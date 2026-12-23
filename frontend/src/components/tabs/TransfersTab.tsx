@@ -804,6 +804,13 @@ export function TransfersTab() {
       + enumerations.filter(e => e.isComplete).length
   }, [stats, enumerations])
 
+  // The daemon's files come with the batch of their job and are listed under it,
+  // like the files of the app's own batches, which do not reach this list.
+  const ungroupedTasks = useMemo(() => {
+    const listed = new Set(batches.map(b => b.batchID))
+    return tasks.filter(t => !t.batchID || !listed.has(t.batchID))
+  }, [tasks, batches])
+
   const isEmpty = tasks.length === 0 && enumerations.length === 0 && batches.length === 0 && !folderCheckStatus
 
   return (
@@ -908,7 +915,7 @@ export function TransfersTab() {
                 with a Daemon badge. */}
 
             {/* Ungrouped transfer rows */}
-            {tasks.map((task) => (
+            {ungroupedTasks.map((task) => (
               <TransferRow
                 key={task.id}
                 task={task}
