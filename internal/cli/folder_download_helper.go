@@ -162,7 +162,7 @@ func DownloadFolderRecursive(
 		initialFileMode = DownloadSkipAll
 		initialFolderMode = FolderDownloadSkipAll
 	} else if mergeAll {
-		initialFileMode = DownloadSkipAll // Merge = use existing folders, skip existing files
+		initialFileMode = DownloadSkipAll // Merge = use existing folders, keep existing files of the same size
 		initialFolderMode = FolderDownloadMergeAll
 	} else {
 		initialFileMode = DownloadSkipOnce // Will prompt
@@ -706,9 +706,9 @@ func performDryRunAnalysis(
 	// Conflict mode reminder
 	fmt.Printf("\n🔧 Conflict mode: ")
 	if skipAll {
-		fmt.Println("SKIP (skip existing files/folders)")
+		fmt.Println("SKIP (skip the download if its folder already exists)")
 	} else if mergeAll {
-		fmt.Println("MERGE (merge folders, skip existing files)")
+		fmt.Println("MERGE (merge folders, replace only files whose size differs)")
 	} else if overwriteAll {
 		fmt.Println("OVERWRITE (merge folders, overwrite existing files)")
 	} else if refusal != nil {

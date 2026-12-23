@@ -651,9 +651,9 @@ func newFoldersDownloadDirCmd() *cobra.Command {
 		Long: `Download an entire Rescale folder recursively, preserving folder structure.
 
 Conflict handling modes (mutually exclusive):
-  --skip      Skip existing files and folders
+  --skip      Skip the download if its folder already exists
   --overwrite Overwrite existing files (merge into existing folders)
-  --merge     Merge into existing folders, skip existing files
+  --merge     Merge into existing folders, replace only files whose size differs
 
 If no conflict flag is provided, you will be prompted interactively.
 
@@ -672,7 +672,7 @@ Examples:
   # Continue on errors, overwrite all existing files
   rescale-int folders download-dir abc123 --continue-on-error --overwrite
 
-  # Merge into existing folders (skip existing files)
+  # Merge into existing folders (replace only files whose size differs)
   rescale-int folders download-dir abc123 --merge`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -772,8 +772,8 @@ Examples:
 	cmd.Flags().IntVar(&maxConcurrent, "max-concurrent", constants.DefaultMaxConcurrent,
 		fmt.Sprintf("Maximum concurrent downloads (%d-%d)", constants.MinMaxConcurrent, constants.MaxMaxConcurrent))
 	cmd.Flags().BoolVarP(&overwriteAll, "overwrite", "w", false, "Overwrite existing files without prompting")
-	cmd.Flags().BoolVarP(&skipAll, "skip", "S", false, "Skip existing files/folders without prompting")
-	cmd.Flags().BoolVarP(&mergeAll, "merge", "m", false, "Merge into existing folders, skip existing files")
+	cmd.Flags().BoolVarP(&skipAll, "skip", "S", false, "Skip the download if its folder already exists, without prompting")
+	cmd.Flags().BoolVarP(&mergeAll, "merge", "m", false, "Merge into existing folders, replace only files whose size differs")
 	cmd.Flags().BoolVar(&skipChecksum, "skip-checksum", false, skipChecksumUsage)
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview what would be downloaded without actually downloading")
 

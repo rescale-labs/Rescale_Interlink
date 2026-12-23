@@ -236,7 +236,7 @@ Examples:
 	cmd.Flags().IntVarP(&maxConcurrent, "max-concurrent", "m", constants.DefaultMaxConcurrent,
 		fmt.Sprintf("Maximum concurrent downloads (%d-%d)", constants.MinMaxConcurrent, constants.MaxMaxConcurrent))
 	cmd.Flags().BoolVarP(&overwriteAll, "overwrite", "w", false, "Overwrite existing files without prompting")
-	cmd.Flags().BoolVarP(&skipAll, "skip", "S", false, "Skip existing files without prompting")
+	cmd.Flags().BoolVarP(&skipAll, "skip", "S", false, "Skip existing files of the same size without prompting")
 	cmd.Flags().BoolVarP(&resumeAll, "resume", "r", false, "Resume interrupted downloads without prompting")
 	cmd.Flags().BoolVar(&skipChecksum, "skip-checksum", false, skipChecksumUsage)
 
