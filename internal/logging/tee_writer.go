@@ -1,5 +1,3 @@
-// TeeWriter intercepts stdlib log.Printf output and routes it to both
-// the underlying writer (stderr) and the EventBus as LogEvents for GUI Activity Logs.
 package logging
 
 import (
@@ -7,33 +5,31 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 
 	"github.com/rescale/rescale-int/internal/events"
 )
 
-// prefixInfo maps a bracketed prefix to its EventBus log level, stage name,
-// and whether the prefix should be throttled to avoid flooding the GUI.
+// prefixInfo is the EventBus log level of the lines under a bracketed prefix,
+// and whether they are throttled to avoid flooding the GUI.
 type prefixInfo struct {
 	level    events.LogLevel
-	stage    string
 	throttle bool
 }
 
-// knownPrefixes maps bracket tags to their classification.
+// knownPrefixes maps bracket tags, each also its lines' stage name, to their
+// classification.
 var knownPrefixes = map[string]prefixInfo{
-	"BATCH":     {events.DebugLevel, "BATCH", false},
-	"SLOT":      {events.DebugLevel, "SLOT", true},
-	"DEBUG":     {events.DebugLevel, "DEBUG", true},
-	"CRED":      {events.WarnLevel, "CRED", false},
-	"UPLOAD":    {events.WarnLevel, "UPLOAD", false},    // an upload that runs without resume
-	"RATELIMIT": {events.DebugLevel, "RATELIMIT", true}, // DEBUG + throttled (floods during transfers)
-	"FIPS":      {events.InfoLevel, "FIPS", false},
-	"TIMING":    {events.DebugLevel, "TIMING", true}, // DEBUG + throttled (floods during transfers)
+	"BATCH":     {events.DebugLevel, false},
+	"SLOT":      {events.DebugLevel, true},
+	"DEBUG":     {events.DebugLevel, true},
+	"CRED":      {events.WarnLevel, false},
+	"UPLOAD":    {events.WarnLevel, false}, // an upload that runs without resume
+	"RATELIMIT": {events.DebugLevel, true}, // floods during transfers
+	"TIMING":    {events.DebugLevel, true}, // floods during transfers
 }
 
-// TeeWriter intercepts log.Printf output and routes it to both
-// the underlying writer (stderr) and the EventBus as LogEvents.
+// TeeWriter intercepts log.Printf output and routes it to both the underlying
+// writer (stderr) and the EventBus, as LogEvents for the GUI's Activity logs.
 type TeeWriter struct {
 	underlying io.Writer
 	eventBus   *events.EventBus
@@ -43,7 +39,7 @@ type TeeWriter struct {
 }
 
 // NewTeeWriter creates a TeeWriter that writes to both underlying and EventBus.
-// Throttled prefixes ([SLOT], [DEBUG]) are limited to one EventBus publish per interval.
+// Throttled prefixes (see knownPrefixes) are limited to one EventBus publish per interval.
 func NewTeeWriter(underlying io.Writer, eventBus *events.EventBus) *TeeWriter {
 	return &TeeWriter{
 		underlying: underlying,
@@ -80,11 +76,8 @@ func (tw *TeeWriter) publishLines(text string) {
 
 		level, stage := classifyLine(line)
 
-		info, isKnown := knownPrefixes[stage]
-		if isKnown && info.throttle {
-			if tw.shouldThrottle(stage) {
-				continue
-			}
+		if knownPrefixes[stage].throttle && tw.shouldThrottle(stage) {
+			continue
 		}
 
 		tw.eventBus.PublishLog(level, line, stage, "", nil)
@@ -132,29 +125,11 @@ func classifyLine(line string) (events.LogLevel, string) {
 
 	tag := line[start+1 : start+end]
 
-	// Validate: tag should be uppercase letters only (not a timestamp or other bracket content)
-	if !isUpperAlpha(tag) {
-		return events.DebugLevel, "backend"
-	}
-
 	if info, ok := knownPrefixes[tag]; ok {
-		return info.level, info.stage
+		return info.level, tag
 	}
 
 	return events.DebugLevel, "backend"
-}
-
-// isUpperAlpha returns true if s contains only uppercase ASCII letters.
-func isUpperAlpha(s string) bool {
-	if s == "" {
-		return false
-	}
-	for _, r := range s {
-		if !unicode.IsUpper(r) || r > 127 {
-			return false
-		}
-	}
-	return true
 }
 
 // shouldThrottle returns true if this prefix was emitted too recently.
