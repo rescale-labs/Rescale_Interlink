@@ -9,10 +9,6 @@ html {
 
 /* Base styles */
 @layer base {
-  html {
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  }
-
   body {
     @apply bg-slate-50 text-gray-900 antialiased;
   }
@@ -63,12 +59,5 @@ html {
 
   .tab-panel {
     @apply h-full overflow-auto p-4;
-  }
-}
-
-/* Utility styles */
-@layer utilities {
-  .scrollbar-thin {
-    scrollbar-width: thin;
   }
 }
