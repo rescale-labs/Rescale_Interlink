@@ -35,11 +35,6 @@ type QueueStats struct {
 	Cancelled    int
 }
 
-// Total returns total number of tasks in queue.
-func (s QueueStats) Total() int {
-	return s.Queued + s.Initializing + s.Active + s.Paused + s.Completed + s.Failed + s.Cancelled
-}
-
 // Queue is a passive transfer tracker that publishes events for UI updates.
 // It does NOT execute transfers - that is handled by the caller (e.g., FileBrowserTab).
 //

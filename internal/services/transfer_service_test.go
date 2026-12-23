@@ -293,7 +293,7 @@ func TestRegisterSkipPlaceholderTask(t *testing.T) {
 	ts.queue.PreRegisterBatch(batchID, "Public", "upload", SourceLabelFileBrowser)
 	ts.queue.IncrementBatchSkipped(batchID, 17)
 
-	ts.RegisterSkipPlaceholderTask(batchID, "Public", 17)
+	ts.RegisterSkipPlaceholderTask(batchID, "Public")
 
 	stats := ts.queue.GetAllBatchStats()
 	var found *transfer.BatchStats
@@ -340,7 +340,7 @@ func TestRegisterSkipPlaceholderTask(t *testing.T) {
 	}
 
 	// Empty batchID is a no-op (defensive — caller should never pass it).
-	ts.RegisterSkipPlaceholderTask("", "Foo", 1)
+	ts.RegisterSkipPlaceholderTask("", "Foo")
 }
 
 func TestRegisterEmptyBatchPlaceholder(t *testing.T) {

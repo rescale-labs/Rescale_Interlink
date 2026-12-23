@@ -1406,7 +1406,7 @@ func (a *App) StartFolderUpload(localPath string, destFolderID string, uploadTag
 						displayName, skips))
 					// Anchor the batch with a placeholder task so the Transfers row
 					// survives CleanupBatch and the user can see the transaction.
-					ts.RegisterSkipPlaceholderTask(enumID, displayName, skips)
+					ts.RegisterSkipPlaceholderTask(enumID, displayName)
 				default:
 					a.logInfo("folder-upload", fmt.Sprintf(
 						"Folder upload finished: %s — empty folder, no files to upload",

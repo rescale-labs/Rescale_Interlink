@@ -605,22 +605,9 @@ func TestQueueStats(t *testing.T) {
 	queue.Activate(task5.ID)
 	queue.Fail(task5.ID, errors.New("err"))
 
-	stats := queue.GetStats()
-
-	if stats.Active != 2 {
-		t.Errorf("Expected 2 active, got %d", stats.Active)
-	}
-	if stats.Cancelled != 1 {
-		t.Errorf("Expected 1 cancelled, got %d", stats.Cancelled)
-	}
-	if stats.Completed != 1 {
-		t.Errorf("Expected 1 completed, got %d", stats.Completed)
-	}
-	if stats.Failed != 1 {
-		t.Errorf("Expected 1 failed, got %d", stats.Failed)
-	}
-	if stats.Total() != 5 {
-		t.Errorf("Expected total 5, got %d", stats.Total())
+	want := QueueStats{Active: 2, Cancelled: 1, Completed: 1, Failed: 1}
+	if stats := queue.GetStats(); stats != want {
+		t.Errorf("GetStats() = %+v, want %+v", stats, want)
 	}
 }
 

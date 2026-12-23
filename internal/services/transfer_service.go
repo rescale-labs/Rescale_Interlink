@@ -470,7 +470,7 @@ func (ts *TransferService) startStreamingBatch(
 // renders distinctly from a real file transfer. Frontend code keys off Skipped>0
 // and Total==1 to render the appropriate "0 files uploaded — N items skipped"
 // summary.
-func (ts *TransferService) RegisterSkipPlaceholderTask(batchID, displayName string, skipCount int) {
+func (ts *TransferService) RegisterSkipPlaceholderTask(batchID, displayName string) {
 	ts.registerPlaceholderTask(batchID, displayName, fmt.Sprintf("(skipped: %s)", displayName), transfer.TaskTypeUpload)
 }
 
