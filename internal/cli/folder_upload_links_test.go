@@ -12,7 +12,6 @@ import (
 
 	"github.com/rescale/rescale-int/internal/api"
 	"github.com/rescale/rescale-int/internal/cloud/upload"
-	"github.com/rescale/rescale-int/internal/config"
 	"github.com/rescale/rescale-int/internal/models"
 	"github.com/rescale/rescale-int/internal/resources"
 )
@@ -55,7 +54,7 @@ func TestUploadDir_ReportsLinksLeftOut(t *testing.T) {
 	var skipped int
 	said := captureStderr(t, func() {
 		result, _, err := uploadDirectoryPipelined(context.Background(), nil, NewFolderCache(), root, "root-id", true, 1, 1, false,
-			&config.Config{}, GetLogger(), resources.NewManager(resources.Config{MaxThreads: 1}))
+			GetLogger(), resources.NewManager(resources.Config{MaxThreads: 1}))
 		if err != nil {
 			t.Fatal(err)
 		}

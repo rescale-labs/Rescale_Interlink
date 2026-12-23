@@ -183,14 +183,11 @@ func uploadDirectoryPipelined(
 	folderConcurrency int,
 	fileConcurrency int,
 	skipExisting bool,
-	cfg *config.Config,
 	logger *logging.Logger,
 	resourceMgr *resources.Manager,
 ) (*UploadResult, int, error) {
 	result := &UploadResult{}
 	var resultMutex sync.Mutex
-	foldersCreated := 0
-	var foldersCreatedMutex sync.Mutex
 
 	// Abort at a prompt must stop the whole operation, not just the current file.
 	// Cancelling this context drains the folder orchestrator and the upload batch.
@@ -427,9 +424,6 @@ func uploadDirectoryPipelined(
 			recordError(rootPath, folderErr)
 		}
 	}
-	foldersCreatedMutex.Lock()
-	foldersCreated = orchResult.FoldersCreated
-	foldersCreatedMutex.Unlock()
 
 	// Wait for RunBatchFromChannel to finish all uploads
 	batchWg.Wait()
@@ -444,7 +438,7 @@ func uploadDirectoryPipelined(
 		result.Cancelled = cancelledTransferError(ctx, "upload", notStarted, nil, nil)
 	}
 
-	return result, foldersCreated, nil
+	return result, orchResult.FoldersCreated, nil
 }
 
 // cliUploadWorkItem implements transfer.WorkItem for uploadFiles RunBatch.

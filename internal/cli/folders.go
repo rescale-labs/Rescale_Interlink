@@ -288,17 +288,6 @@ Examples:
 				logger.Info().Str("parent_id", parentID).Msg("Using My Library as parent")
 			}
 
-			// Pipelined path uses WalkStream (no upfront scan needed).
-			// Sequential path still uses BuildDirectoryTree for full directory/file lists.
-			// Validate local path early for pipelined path to avoid remote side-effects.
-			if !sequential {
-				if info, err := os.Stat(localPath); err != nil {
-					return fmt.Errorf("cannot access local path: %w", err)
-				} else if !info.IsDir() {
-					return fmt.Errorf("local path is not a directory: %s", localPath)
-				}
-			}
-
 			// Resolve symlinks in root path so filesystem operations use the real directory.
 			// Keep original localPath for display name (rootFolderName); the walk's paths,
 			// and so the names of failed files, are under resolvedLocalPath.
@@ -456,7 +445,7 @@ Examples:
 				pipelineResourceMgr := CreateResourceManager()
 				uploadResult, created, err := uploadDirectoryPipelined(
 					ctx, apiClient, cache, resolvedLocalPath, rootFolderID,
-					includeHidden, folderConcurrency, maxConcurrent, effectiveSkipExisting, cfg, logger, pipelineResourceMgr)
+					includeHidden, folderConcurrency, maxConcurrent, effectiveSkipExisting, logger, pipelineResourceMgr)
 				if err != nil {
 					return err
 				}
