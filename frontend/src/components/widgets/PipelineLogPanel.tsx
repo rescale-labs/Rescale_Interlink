@@ -24,8 +24,8 @@ export function PipelineLogPanel({ logs, maxHeight = 200 }: { logs: PipelineLogE
           {logs.map((log, i) => (
             <div key={i} className={clsx(
               'py-0.5',
-              log.level === 'error' && 'text-red-400',
-              log.level === 'warn' && 'text-yellow-400',
+              log.level === 'ERROR' && 'text-red-400',
+              log.level === 'WARN' && 'text-yellow-400',
             )}>
               <span className="text-gray-500">{new Date(log.timestamp).toLocaleTimeString()}</span>
               {' '}

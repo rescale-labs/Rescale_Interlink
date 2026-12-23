@@ -2,6 +2,7 @@
 // apart from the stores so that using them does not import a store.
 
 import type { wailsapp } from '../../wailsjs/go/models'
+import type { LogLevel } from './events'
 
 // Steps of the PUR tab's workflow
 export type WorkflowState =
@@ -42,7 +43,7 @@ export interface JobRow {
 // Pipeline log entry for in-tab display
 export interface PipelineLogEntry {
   timestamp: number
-  level: string
+  level: LogLevel
   message: string
   jobName?: string
 }
