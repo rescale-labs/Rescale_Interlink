@@ -3,12 +3,14 @@ package core
 import (
 	"context"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -68,6 +70,16 @@ func TestNewEngine(t *testing.T) {
 // NewEngine, or swapped in later with UpdateConfig — and reads it back through
 // GetConfig. A zero want field is not asserted.
 func TestEngine_Config(t *testing.T) {
+	// UpdateConfig asks the platform for the user's profile, and the client takes
+	// no address but a platform's. A proxy on this machine that refuses every
+	// request keeps that one from leaving it.
+	var proxied atomic.Int32
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		proxied.Add(1)
+		w.WriteHeader(http.StatusProxyAuthRequired)
+	}))
+	defer proxy.Close()
+
 	tests := []struct {
 		name              string
 		mutate            func(cfg *config.Config)
@@ -98,6 +110,8 @@ func TestEngine_Config(t *testing.T) {
 			mutate: func(cfg *config.Config) {
 				cfg.TarWorkers = 12
 				cfg.APIBaseURL = "https://platform.rescale.com"
+				cfg.ProxyMode, cfg.ProxyHost = "basic", "127.0.0.1"
+				cfg.ProxyPort = proxy.Listener.Addr().(*net.TCPAddr).Port
 			},
 			viaUpdate:      true,
 			wantTarWorkers: 12,
@@ -115,6 +129,9 @@ func TestEngine_Config(t *testing.T) {
 				engine, _ = NewEngine(nil)
 				if err := engine.UpdateConfig(cfg); err != nil {
 					t.Fatalf("Failed to update config: %v", err)
+				}
+				if proxied.Load() == 0 {
+					t.Error("the profile request did not go through the proxy on this machine")
 				}
 			} else {
 				var err error
