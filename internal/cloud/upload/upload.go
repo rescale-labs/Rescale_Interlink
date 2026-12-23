@@ -948,8 +948,6 @@ func uploadStreaming(ctx context.Context, provider cloud.CloudTransfer, params U
 			continue
 		}
 
-		// Update size to plaintext size for accurate tracking
-		res.result.Size = res.plainSize
 		partsMap[res.partIndex] = res.result
 
 		if progressInterp != nil {

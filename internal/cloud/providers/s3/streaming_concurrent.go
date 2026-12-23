@@ -110,7 +110,6 @@ func (p *Provider) InitStreamingUpload(ctx context.Context, params transfer.Stre
 		InitialIV:    encryptState.GetInitialIV(),
 		EncryptState: encryptState,
 		PartSize:     partSize,
-		LocalPath:    params.LocalPath,
 		TotalSize:    params.FileSize,
 		TotalParts:   totalParts,
 		RandomSuffix: randomSuffix,
@@ -206,7 +205,6 @@ func (p *Provider) UploadCiphertext(ctx context.Context, uploadState *transfer.S
 		PartIndex:  partIndex,
 		PartNumber: partNumber,
 		ETag:       etag,
-		Size:       int64(len(ciphertext)), // Note: ciphertext size, not plaintext
 	}, nil
 }
 
@@ -323,7 +321,6 @@ func (p *Provider) InitStreamingUploadFromState(ctx context.Context, params tran
 		InitialIV:    params.InitialIV,
 		EncryptState: encryptState,
 		PartSize:     params.PartSize,
-		LocalPath:    params.LocalPath,
 		TotalSize:    params.FileSize,
 		TotalParts:   totalParts,
 		RandomSuffix: params.RandomSuffix,

@@ -123,7 +123,6 @@ func (f *fakeStreamingUploader) InitStreamingUpload(_ context.Context, params tr
 		MasterKey:   make([]byte, 32),
 		InitialIV:   make([]byte, 16),
 		PartSize:    partSize,
-		LocalPath:   params.LocalPath,
 		TotalSize:   params.FileSize,
 		TotalParts:  totalParts,
 	}, nil
@@ -179,7 +178,6 @@ func (f *fakeStreamingUploader) UploadCiphertext(_ context.Context, _ *transfer.
 		PartIndex:  partIndex,
 		PartNumber: int32(partIndex + 1),
 		ETag:       fmt.Sprintf("etag-%d", partIndex),
-		Size:       int64(len(ciphertext)),
 	}, nil
 }
 
@@ -1658,7 +1656,6 @@ func (u *resumableStreamingUploader) InitStreamingUpload(_ context.Context, para
 		InitialIV:    encryptState.GetInitialIV(),
 		EncryptState: encryptState,
 		PartSize:     u.partSize,
-		LocalPath:    params.LocalPath,
 		TotalSize:    params.FileSize,
 		TotalParts:   transfer.CalculateTotalParts(params.FileSize, u.partSize),
 		RandomSuffix: suffix,
@@ -1684,7 +1681,6 @@ func (u *resumableStreamingUploader) InitStreamingUploadFromState(_ context.Cont
 		InitialIV:    params.InitialIV,
 		EncryptState: encryptState,
 		PartSize:     params.PartSize,
-		LocalPath:    params.LocalPath,
 		TotalSize:    params.FileSize,
 		TotalParts:   transfer.CalculateTotalParts(params.FileSize, params.PartSize),
 		RandomSuffix: params.RandomSuffix,
@@ -1751,7 +1747,6 @@ func (u *resumableStreamingUploader) UploadCiphertext(ctx context.Context, uploa
 		PartIndex:  partIndex,
 		PartNumber: int32(partIndex + 1),
 		ETag:       handle,
-		Size:       int64(len(ciphertext)),
 	}, nil
 }
 

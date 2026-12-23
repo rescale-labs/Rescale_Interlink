@@ -109,7 +109,6 @@ func (p *Provider) InitStreamingUpload(ctx context.Context, params transfer.Stre
 		InitialIV:    encryptState.GetInitialIV(),
 		EncryptState: encryptState,
 		PartSize:     partSize,
-		LocalPath:    params.LocalPath,
 		TotalSize:    params.FileSize,
 		TotalParts:   totalParts,
 		RandomSuffix: randomSuffix,
@@ -193,9 +192,8 @@ func (p *Provider) UploadCiphertext(ctx context.Context, uploadState *transfer.S
 
 	return &transfer.PartResult{
 		PartIndex:  partIndex,
-		PartNumber: int32(partIndex + 1),   // 1-based for consistency with S3
-		ETag:       blockID,                // Azure uses block ID instead of ETag
-		Size:       int64(len(ciphertext)), // Note: ciphertext size, not plaintext
+		PartNumber: int32(partIndex + 1), // 1-based for consistency with S3
+		ETag:       blockID,              // Azure uses block ID instead of ETag
 	}, nil
 }
 
@@ -317,7 +315,6 @@ func (p *Provider) InitStreamingUploadFromState(ctx context.Context, params tran
 		InitialIV:    params.InitialIV,
 		EncryptState: encryptState,
 		PartSize:     params.PartSize,
-		LocalPath:    params.LocalPath,
 		TotalSize:    params.FileSize,
 		TotalParts:   totalParts,
 		RandomSuffix: params.RandomSuffix,

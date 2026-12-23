@@ -142,7 +142,6 @@ type StreamingUpload struct {
 	EncryptState *encryption.CBCStreamingEncryptor
 
 	// File info
-	LocalPath    string
 	TotalSize    int64
 	TotalParts   int64
 	RandomSuffix string
@@ -161,7 +160,6 @@ type PartResult struct {
 	PartIndex  int64  // 0-based part index
 	PartNumber int32  // 1-based part number (for S3 compatibility)
 	ETag       string // S3 ETag or Azure block ID
-	Size       int64  // Size of plaintext data uploaded
 }
 
 // PreEncryptUploader extends CloudTransfer with pre-encrypted upload support.
