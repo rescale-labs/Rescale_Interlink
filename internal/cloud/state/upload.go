@@ -26,6 +26,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rescale/rescale-int/internal/diskspace"
 	"github.com/rescale/rescale-int/internal/util/paths"
 )
 
@@ -525,7 +526,7 @@ func createLockFile(lockFilePath, localPath string, newLock uploadLockState, dat
 func lockCreationError(localPath, verb string, err error) error {
 	switch {
 	case errors.Is(err, fs.ErrPermission), errors.Is(err, fs.ErrNotExist),
-		errors.Is(err, syscall.EROFS), errors.Is(err, syscall.ENOSPC), errors.Is(err, syscall.EDQUOT):
+		errors.Is(err, syscall.EROFS), diskspace.IsDiskFull(err):
 		return fmt.Errorf("%w: failed to %s lock file: %w", ErrUploadLockUnavailable, verb, err)
 	default:
 		return fmt.Errorf("cannot %s the upload lock of %s: %w", verb, localPath, err)

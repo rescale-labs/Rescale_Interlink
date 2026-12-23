@@ -2,9 +2,12 @@ package state
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -104,6 +107,23 @@ func TestUploadLockRefusalsMatchErrUploadLocked(t *testing.T) {
 				t.Errorf("errors.Is(err, ErrUploadLocked) = %v, want %v: %v", got, tc.locked, err)
 			}
 		})
+	}
+}
+
+// A disk with no room for the lock file holds no lock, which is a quiet matter
+// and not one for the user. Windows has numbers of its own for a full disk.
+func TestAFullDiskMakesTheUploadLockUnavailable(t *testing.T) {
+	full := []error{errors.New("There is not enough space on the disk.")}
+	if runtime.GOOS == "windows" {
+		full = append(full, syscall.Errno(112)) // ERROR_DISK_FULL
+	} else {
+		full = append(full, syscall.ENOSPC, syscall.EDQUOT)
+	}
+	for _, cause := range full {
+		err := lockCreationError("in.dat", "write", &fs.PathError{Op: "write", Path: "in.dat.upload.lock", Err: cause})
+		if !errors.Is(err, ErrUploadLockUnavailable) {
+			t.Errorf("a full disk (%v) is reported as %q, want an unavailable lock", cause, err)
+		}
 	}
 }
 
