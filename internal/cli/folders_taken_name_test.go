@@ -188,11 +188,11 @@ func TestUploadDirLogsATakenSubfolderName(t *testing.T) {
 	server := httptest.NewServer(&folderTreeAPI{children: map[string][]string{}, refusals: map[string]string{"sub": takenNameRefusal}})
 	defer server.Close()
 	var logged bytes.Buffer
-	result, _, err := uploadDirectoryPipelined(context.Background(), api.NewClientForTest(&config.Config{APIBaseURL: server.URL, APIKey: "test"}),
+	result := uploadDirectoryPipelined(context.Background(), api.NewClientForTest(&config.Config{APIBaseURL: server.URL, APIKey: "test"}),
 		folder.NewFolderCache(), root, "tree", false, 1, 1, false, GetLogger().WithOutput(&logged),
 		resources.NewManager(resources.Config{MaxThreads: 1}))
-	if err != nil || len(result.Errors) != 1 || !strings.Contains(logged.String(), "failed to create folder sub: a folder of that name already exists") ||
+	if len(result.Errors) != 1 || !strings.Contains(logged.String(), "failed to create folder sub: a folder of that name already exists") ||
 		strings.Contains(logged.String()+result.Errors[0].Error.Error(), "duplicate key") {
-		t.Errorf("upload returned %v and %v after logging\n%s\nwant one failure, logged and recorded in plain words", err, result.Errors, logged.String())
+		t.Errorf("upload recorded %v after logging\n%s\nwant one failure, logged and recorded in plain words", result.Errors, logged.String())
 	}
 }

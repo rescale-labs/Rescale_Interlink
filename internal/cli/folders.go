@@ -358,7 +358,6 @@ Examples:
 			}
 
 			var result *UploadResult
-			var foldersCreated int
 
 			if sequential {
 				// Sequential mode: upfront scan, then create all folders, then upload all files
@@ -398,8 +397,7 @@ Examples:
 				if err != nil {
 					return api.ExplainFolderNameTaken(fmt.Errorf("failed to create folder structure: %w", err))
 				}
-				foldersCreated = created
-				fmt.Printf("✓ Folder structure created (%d new folders)\n", foldersCreated)
+				fmt.Printf("✓ Folder structure created (%d new folders)\n", created)
 
 				// Upload files
 				fmt.Println("\n📤 Uploading files...")
@@ -435,6 +433,7 @@ Examples:
 					return err
 				}
 				result = uploadResult
+				result.FoldersCreated = created
 				result.SymlinksSkipped = len(symlinks)
 			} else {
 				fmt.Println("📂 Starting streaming pipelined upload...")
@@ -445,21 +444,15 @@ Examples:
 				effectiveSkipExisting := mergeFolderConflicts || skipFolderConflicts
 
 				pipelineResourceMgr := CreateResourceManager()
-				uploadResult, created, err := uploadDirectoryPipelined(
+				result = uploadDirectoryPipelined(
 					ctx, apiClient, cache, resolvedLocalPath, rootFolderID,
 					includeHidden, folderConcurrency, maxConcurrent, effectiveSkipExisting, logger, pipelineResourceMgr)
-				if err != nil {
-					return err
-				}
-				result = uploadResult
-				foldersCreated = created
 			}
 
 			// Add root folder to count if it was created
 			if rootFolderCreated {
-				foldersCreated++
+				result.FoldersCreated++
 			}
-			result.FoldersCreated = foldersCreated
 
 			fmt.Println() // Add blank line after progress bars
 

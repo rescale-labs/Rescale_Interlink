@@ -180,7 +180,7 @@ func uploadDirectoryPipelined(
 	skipExisting bool,
 	logger *logging.Logger,
 	resourceMgr *resources.Manager,
-) (*UploadResult, int, error) {
+) *UploadResult {
 	result := &UploadResult{}
 	var resultMutex sync.Mutex
 
@@ -431,7 +431,8 @@ func uploadDirectoryPipelined(
 		result.Cancelled = cancelledTransferError(ctx, "upload", notStarted, nil, nil)
 	}
 
-	return result, orchResult.FoldersCreated, nil
+	result.FoldersCreated = orchResult.FoldersCreated
+	return result
 }
 
 // cliUploadWorkItem implements transfer.WorkItem for uploadFiles RunBatch.
