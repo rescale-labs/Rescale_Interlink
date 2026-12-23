@@ -202,11 +202,13 @@ func (e *Engine) ClientServes(cfg *config.Config) error {
 // Settings can be replaced while their client is built. It is then of no use
 // and dropped, and that it could not be built is no error: the settings that
 // replaced them have a refresh of their own, or their client is still in use.
+// Nor is it one when the client in use serves the same settings by then: they
+// were applied twice, and the other refresh succeeded.
 func (e *Engine) RefreshAPIClient() error {
 	cfg := e.GetConfig()
 	apiClient, err := api.NewClient(cfg)
 	if err != nil {
-		if !sameAPIClient(cfg, e.GetConfig()) {
+		if !sameAPIClient(cfg, e.GetConfig()) || e.ClientServes(cfg) == nil {
 			return nil
 		}
 		return fmt.Errorf("failed to create API client: %w", err)

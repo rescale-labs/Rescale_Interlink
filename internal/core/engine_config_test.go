@@ -116,7 +116,8 @@ func TestRefreshHoldsNoLockWhileItBuildsTheClient(t *testing.T) {
 
 // A wrong proxy can take many seconds to answer, and the user corrects it
 // meanwhile. The failure is then of settings nobody uses, and is not reported:
-// the refresh of the correction answers for the ones in use.
+// the refresh of the correction answers for the ones in use. Nor is it reported
+// when the same settings, applied again meanwhile, have their client by then.
 func TestAFailedRefreshOfReplacedSettingsIsNoError(t *testing.T) {
 	engine, err := NewEngine(nil)
 	if err != nil {
@@ -150,6 +151,11 @@ func TestAFailedRefreshOfReplacedSettingsIsNoError(t *testing.T) {
 	}
 	if err := engine.RefreshAPIClient(); err == nil {
 		t.Error("the refresh of the second wrong password, which is still set, reports no error")
+	}
+
+	replace = func() { engine.useAPIClient(api.NewClientForTest(engine.GetConfig())) }
+	if err := engine.RefreshAPIClient(); err != nil {
+		t.Errorf("a client for the same settings came into use before the proxy refused: %v, want no error", err)
 	}
 }
 
