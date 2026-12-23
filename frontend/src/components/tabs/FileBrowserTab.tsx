@@ -247,6 +247,15 @@ export function FileBrowserTab() {
     })
   }, [uploadState.allowed, getLocalSelectedItems, uploadDest])
 
+  // Shows why an upload did not start. The dialog belongs to this tab, which a
+  // folder upload leaves for Transfers, and the row it showed there while
+  // checking the destination has nothing left to turn into.
+  const showUploadError = useCallback((title: string, message: string) => {
+    useTransferStore.getState().setFolderCheckStatus(null)
+    switchToTab('File Browser')
+    setErrorDialog({ title, message })
+  }, [switchToTab])
+
   const proceedWithUpload = useCallback(async (
     files: wailsapp.FileItemDTO[],
     folders: wailsapp.FileItemDTO[],
@@ -262,10 +271,9 @@ export function FileBrowserTab() {
       try {
         await App.ValidateRemoteFolder(destFolderId)
       } catch {
-        setErrorDialog({
-          title: 'Invalid Destination',
-          message: `The destination folder is no longer accessible. Please select a new destination and try again.`
-        })
+        showUploadError('Invalid Destination',
+          'The destination folder is no longer accessible. Please select a new destination and try again.')
+        setStatus('')
         setIsUploading(false)
         return
       }
@@ -285,10 +293,7 @@ export function FileBrowserTab() {
         console.log(`[FileBrowserTab] Folder upload result:`, result)
         if (result.error) {
           console.error(`Folder upload error for ${folder.name}:`, result.error)
-          setErrorDialog({
-            title: `Upload Failed: ${folder.name}`,
-            message: result.error
-          })
+          showUploadError(`Upload Failed: ${folder.name}`, result.error)
           setStatus(`Error uploading ${folder.name}`)
           return
         } else if (result.mergedInto) {
@@ -337,7 +342,7 @@ export function FileBrowserTab() {
     } finally {
       setIsUploading(false)
     }
-  }, [clearLocalSelection, switchToTab, refreshRemote])
+  }, [clearLocalSelection, switchToTab, refreshRemote, showUploadError])
 
   const parsedUploadTags = useMemo(() => {
     if (!uploadTagsInput.trim()) return []
@@ -394,24 +399,15 @@ export function FileBrowserTab() {
 
         const dtoError = checks.find(c => c?.error)
         if (dtoError) {
-          useTransferStore.getState().setFolderCheckStatus(null)
-          switchToTab('File Browser')
-          setErrorDialog({
-            title: 'Upload Error',
-            message: `Failed to check for existing folders: ${dtoError.error}`
-          })
+          showUploadError('Upload Error', `Failed to check for existing folders: ${dtoError.error}`)
           setStatus('')
           return
         }
 
         existingFolders = folderNames.filter((_, i) => checks[i]?.exists)
       } catch (err) {
-        useTransferStore.getState().setFolderCheckStatus(null)
-        switchToTab('File Browser')
-        setErrorDialog({
-          title: 'Upload Error',
-          message: `Failed to check for existing folders: ${err instanceof Error ? err.message : String(err)}`
-        })
+        showUploadError('Upload Error',
+          `Failed to check for existing folders: ${err instanceof Error ? err.message : String(err)}`)
         setStatus('')
         return
       } finally {
@@ -438,7 +434,7 @@ export function FileBrowserTab() {
 
     // No existing folders - proceed directly
     await proceedWithUpload(files, folders, destFolderId, tags)
-  }, [uploadConfirm, parsedUploadTags, proceedWithUpload, switchToTab])
+  }, [uploadConfirm, parsedUploadTags, proceedWithUpload, showUploadError, switchToTab])
 
   const confirmMerge = useCallback(async () => {
     if (!mergeConfirm) return

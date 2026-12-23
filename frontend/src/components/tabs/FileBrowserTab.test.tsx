@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { FileBrowserTab } from './FileBrowserTab'
 import * as App from '../../../wailsjs/go/wailsapp/App'
 import { wailsapp } from '../../../wailsjs/go/models'
-import { RemoteBrowserState, useFileBrowserStore } from '../../stores'
+import { RemoteBrowserState, useFileBrowserStore, useTransferStore } from '../../stores'
 
 // The tab reads the active tab name from App's navigation context; mock the
 // hook so the tab can be mounted on its own.
@@ -199,12 +199,38 @@ describe('FileBrowserTab upload destination', () => {
 })
 
 describe('FileBrowserTab folder upload', () => {
-  it('names the existing folder it merges into, and no file count', async () => {
+  // A folder and a file selected for upload to My Library.
+  beforeEach(() => {
     seedStore({ currentFolderId: 'lib-folder-123', breadcrumb: [{ id: 'lib-folder-123', name: 'My Library' }] })
     const folder = { ...fileItem('/home/user/runs', 'runs'), isFolder: true }
     useFileBrowserStore.setState(state => ({
       local: { ...state.local, items: [folder, LOCAL_FILE], selection: { selectedIds: new Set([folder.id, LOCAL_FILE.id]), lastSelectedId: null } },
     }))
+  })
+
+  // The upload moves to Transfers and leaves a "Checking destination" row there.
+  it.each([
+    ['the folder is refused', 'Upload Failed: runs', 'FAKE: folder names are the same', () =>
+      vi.mocked(App.StartFolderUpload).mockResolvedValueOnce(
+        wailsapp.FolderUploadResultDTO.createFrom({ error: 'FAKE: folder names are the same' }))],
+    ['the destination is gone', 'Invalid Destination', /no longer accessible/, () =>
+      vi.mocked(App.ValidateRemoteFolder).mockRejectedValueOnce(new Error('404'))],
+  ] as const)('says so on this tab, and clears its row in Transfers, when %s', async (_, title, message, refuse) => {
+    refuse()
+    render(<FileBrowserTab />)
+    fireEvent.click(uploadButton())
+    fireEvent.click(screen.getByRole('button', { name: 'Upload' }))
+
+    expect(await screen.findByText(title)).toBeInTheDocument()
+    expect(screen.getByText(message)).toBeInTheDocument()
+    expect(switchToTab).toHaveBeenCalledWith('Transfers')
+    expect(switchToTab).toHaveBeenLastCalledWith('File Browser')
+    expect(useTransferStore.getState().folderCheckStatus).toBeNull()
+    expect(screen.queryByText(/^Uploading/)).toBeNull()
+    expect(App.StartTransfers).not.toHaveBeenCalled()
+  })
+
+  it('names the existing folder it merges into, and no file count', async () => {
     vi.mocked(App.CheckFoldersExistForUpload).mockResolvedValueOnce([wailsapp.FolderExistsCheckDTO.createFrom({ exists: true })])
     vi.mocked(App.StartFolderUpload).mockResolvedValueOnce(
       wailsapp.FolderUploadResultDTO.createFrom({ filesQueued: 0, mergedInto: 'runs' })
