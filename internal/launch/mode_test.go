@@ -1,48 +1,55 @@
 package launch
 
 import (
-	"os"
 	"runtime"
+	"slices"
+	"strings"
 	"testing"
 )
 
-// The GUI opens for --gui wherever it is, or for no arguments, and never
-// for --cli; any other argument runs the CLI. Only on Linux do no arguments
-// need a display, X11 or Wayland.
-func TestGUIMode(t *testing.T) {
+// The GUI opens for --gui, or for no arguments, and never for --cli, which
+// hands the CLI a command line without either flag. Any other argument runs the
+// CLI, and a command beside --gui is refused.
+func TestMode(t *testing.T) {
 	t.Setenv("DISPLAY", ":0")
-	orig := os.Args
-	t.Cleanup(func() { os.Args = orig })
 	for _, tc := range []struct {
-		args []string
-		want bool
+		args    string
+		gui     bool
+		rest    string
+		refused string
 	}{
-		{nil, true},
-		{[]string{"--gui"}, true},
-		{[]string{"jobs", "--gui"}, true},
-		{[]string{"--cli"}, false},
-		{[]string{"--gui", "--cli"}, false},
-		{[]string{"-gui"}, false},
-		{[]string{"jobs", "list"}, false},
-		{[]string{"daemon", "run"}, false},
+		{"", true, "", ""},
+		{"--gui", true, "--gui", ""},
+		{"--gui --timing", true, "--gui --timing", ""},
+		{"--gui jobs list", true, "--gui jobs list", "jobs"},
+		{"jobs --gui", true, "jobs --gui", "jobs"},
+		{"--cli", false, "", ""},
+		{"--cli jobs list --limit 3", false, "jobs list --limit 3", ""},
+		{"jobs list --cli", false, "jobs list", ""},
+		{"--gui --cli jobs list", false, "jobs list", ""},
+		{"--cli --compat sync", false, "--compat sync", ""},
+		{"-gui", false, "-gui", ""},
+		{"jobs list", false, "jobs list", ""},
+		{"daemon run", false, "daemon run", ""},
 	} {
-		os.Args = append([]string{"rescale-int"}, tc.args...)
-		if got := GUIMode(); got != tc.want {
-			t.Errorf("GUIMode() with %q = %v, want %v", tc.args, got, tc.want)
+		args := append([]string{"rescale-int-gui"}, strings.Fields(tc.args)...)
+		gui, rest, err := Mode(args)
+		if want := append([]string{"rescale-int-gui"}, strings.Fields(tc.rest)...); gui != tc.gui || !slices.Equal(rest, want) {
+			t.Errorf("Mode(%q) = %v, %q; want %v, %q", args, gui, rest, tc.gui, want)
+		}
+		if refused := err != nil; refused != (tc.refused != "") || refused && !strings.Contains(err.Error(), `"`+tc.refused+`"`) {
+			t.Errorf("Mode(%q) returned error %v, want %q refused", args, err, tc.refused)
 		}
 	}
-	os.Args = []string{"rescale-int"}
+}
+
+// Only on Linux do no arguments need a display, X11 or Wayland.
+func TestModeWithNoArgumentsNeedsADisplay(t *testing.T) {
 	t.Setenv("DISPLAY", "")
-	for _, tc := range []struct {
-		wayland string
-		want    bool
-	}{
-		{"", runtime.GOOS != "linux"},
-		{"wayland-0", true},
-	} {
-		t.Setenv("WAYLAND_DISPLAY", tc.wayland)
-		if got := GUIMode(); got != tc.want {
-			t.Errorf("GUIMode() with no arguments, no DISPLAY and WAYLAND_DISPLAY=%q = %v, want %v", tc.wayland, got, tc.want)
+	for wayland, want := range map[string]bool{"": runtime.GOOS != "linux", "wayland-0": true} {
+		t.Setenv("WAYLAND_DISPLAY", wayland)
+		if gui, _, err := Mode([]string{"rescale-int-gui"}); gui != want || err != nil {
+			t.Errorf("Mode with no arguments, no DISPLAY and WAYLAND_DISPLAY=%q = %v, %v; want %v", wayland, gui, err, want)
 		}
 	}
 }

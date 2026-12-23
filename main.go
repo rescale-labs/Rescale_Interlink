@@ -3,8 +3,8 @@
 //
 // - No args + display available → GUI mode
 // - No args + no display → CLI help
-// - --gui → GUI mode
-// - --cli → CLI mode (force)
+// - --gui → GUI mode; a CLI command beside it is refused
+// - --cli → CLI mode (force): the rest of the command line is the CLI's
 // - CLI subcommands/flags → CLI mode
 //
 // Build with: wails build (for all platforms)
@@ -73,6 +73,9 @@ func main() {
 		os.Setenv("RESCALE_TIMING", "1")
 	}
 
+	gui, args, err := launch.Mode(os.Args)
+	os.Args = args // without --cli and --gui, when --cli chose the CLI
+
 	// Compat mode detection (before GUI/CLI mode check)
 	if compat.IsCompatMode(os.Args) {
 		os.Args = compat.FilterCompatFlag(os.Args)
@@ -83,7 +86,11 @@ func main() {
 		return
 	}
 
-	if !launch.GUIMode() {
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		os.Exit(1)
+	}
+	if !gui {
 		// CLI mode - use the proper CLI root command with all persistent flags
 		if err := cli.Execute(); err != nil {
 			os.Exit(1)
