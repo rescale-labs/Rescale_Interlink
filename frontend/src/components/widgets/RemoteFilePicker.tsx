@@ -27,6 +27,23 @@ interface RemoteFilePickerProps {
   title?: string
 }
 
+// What a listing cut short says: what it lists, and how a file it leaves out can
+// be reached from this app. My Jobs lists job folders, and nothing can be put
+// into those; Legacy lists the files of every folder in one list.
+function firstPageNotice(mode: BrowseMode, atRoot: boolean, count: number): string {
+  if (mode === 'legacy') {
+    return `Only the first ${count} files are listed. A file that is not listed may be in a folder under My Library or My Jobs.`
+  }
+  if (mode === 'library') {
+    return `Only the first ${count} items of this folder are listed. ` +
+      'To use a file that is not listed, put it in a folder with fewer items that you can open here.'
+  }
+  const viaLibrary = 'download it in the File Browser and upload it to a My Library folder that you can open here.'
+  return atRoot
+    ? `Only the first ${count} jobs are listed. To use a file of another job, ${viaLibrary}`
+    : `Only the first ${count} items of this folder are listed. To use a file that is not listed, ${viaLibrary}`
+}
+
 /**
  * RemoteFilePicker is a self-contained dialog for browsing and selecting
  * remote files from Rescale. Unlike RemoteBrowser which uses the global
@@ -356,8 +373,7 @@ export function RemoteFilePicker({
 
         {hasMore && items.length > 0 && !error && (
           <p className="px-4 py-2 text-sm text-yellow-700 dark:text-yellow-400 bg-yellow-50 dark:bg-yellow-900/20 border-b border-yellow-200 dark:border-yellow-800">
-            Only the first {items.length} items are listed. To use a file that is not listed, put it in a
-            folder with fewer items and open that folder here.
+            {firstPageNotice(mode, currentFolderId === myJobsId, items.length)}
           </p>
         )}
 

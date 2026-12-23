@@ -40,6 +40,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   useConfigStore.setState({ config: null })
 })
 
@@ -188,7 +189,7 @@ describe('RemoteFilePicker failed listing', () => {
 
 describe('RemoteFilePicker first page', () => {
   const firstPage = () => ({ ...contents(['a.dat', 'b.dat']), hasMore: true, nextCursor: 'page-2' }) as wailsapp.FolderContentsDTO
-  const notice = /Only the first 2 items are listed/
+  const notice = /Only the first 2 items of this folder are listed\. .* put it in a folder with fewer items/
 
   it('says when a folder holds more than it lists, and only then', async () => {
     vi.mocked(App.ListRemoteFolder).mockResolvedValueOnce(firstPage())
@@ -200,13 +201,32 @@ describe('RemoteFilePicker first page', () => {
     await waitFor(() => expect(screen.queryByText(notice)).toBeNull())
   })
 
-  it('says it in the Legacy view too', async () => {
+  it('says it in the Legacy view of the files it lists', async () => {
     vi.mocked(App.ListRemoteLegacy).mockResolvedValue(firstPage())
     renderPicker()
     await screen.findByText('Your library is empty')
-    expect(screen.queryByText(notice)).toBeNull()
+    expect(screen.queryByText(/Only the first/)).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Legacy' }))
-    await screen.findByText(notice)
+    await screen.findByText(/^Only the first 2 files are listed\. .* under My Library or My Jobs\.$/)
+  })
+
+  // A job's folder is not the user's to put files in, so the way leads through
+  // My Library. The rows need a height to be drawn here.
+  it('says it of the jobs in My Jobs, and of the folder inside a job', async () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(400)
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(400)
+    const jobs = { ...firstPage(), items: ['job-1', 'job-2'].map(name => ({ ...fileItem(name), isFolder: true })) }
+    renderPicker()
+    await screen.findByText('Your library is empty')
+
+    vi.mocked(App.ListRemoteFolder).mockResolvedValueOnce(jobs as unknown as wailsapp.FolderContentsDTO)
+    fireEvent.click(screen.getByRole('button', { name: 'My Jobs' }))
+    await screen.findByText(/^Only the first 2 jobs are listed\. To use a file of another job, download it/)
+
+    vi.mocked(App.ListRemoteFolder).mockResolvedValueOnce(firstPage())
+    fireEvent.doubleClick(screen.getByText('job-1'))
+    await screen.findByText(/^Only the first 2 items of this folder are listed\. .* upload it to a My Library folder/)
+    expect(App.ListRemoteFolder).toHaveBeenLastCalledWith('job-1')
   })
 })
