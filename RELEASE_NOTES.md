@@ -501,7 +501,10 @@ removed.
 - **Cancel Pipeline** cancels the run on screen and no other. It also cancelled a queued run
   that started within five seconds of it. A cancelled run ends with what became of each job,
   however long the pipeline takes to stop, and is listed once in the run history; its counts
-  stayed those of the click, and it could be listed twice.
+  stayed those of the click, and it could be listed twice. While it is stopping, both job
+  tabs and the status bar say so, and no other run starts: a start is refused with the
+  reason, and a queued run waits. A run started after **Start New Pipeline** used to go
+  beside the cancelled one, and was shown as over when that one stopped.
 - **Start New Pipeline** leaves alone a single job that has started since the PUR run ended;
   it cancelled the job without a word. The results of a PUR run stay on its tab when a
   single job starts, where those of a failed run gave way to `Pipeline Complete!`.
@@ -1300,9 +1303,9 @@ The **Cores** control now steps through the core counts the selected coretype ac
   run creates its jobs with the settings it started with, but the input files it uploads
   after the change go out with the new ones, so a job and its files can end up in different
   accounts.
-- After a cancel in the app, a folder that is being archived is archived to its end. Until
-  then the page shows the counts of the click and does not say that the run is still
-  stopping, and **Start New Pipeline** leaves those counts in the run history.
+- After a cancel in the app, a folder that is being archived is archived to its end, and no
+  other run can start until then. When the cancelled run never stops, for example because a
+  network drive does not answer, restart the app to start another.
 - In a folder download, a file-conflict prompt that is waiting for your answer stays open
   after another file's failure has stopped the download; answer it to finish.
 - The single-request download for a network that changes the Range header covers only
