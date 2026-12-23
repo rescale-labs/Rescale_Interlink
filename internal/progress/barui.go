@@ -109,8 +109,7 @@ func (b *barBase) start(verb, arrow, localPath, peer string) {
 	g := b.group
 	size := b.size
 
-	// Truncate the local path to last 2 components (shorter for readability)
-	shortPath := truncatePath(localPath, 2)
+	shortPath := truncatePath(localPath)
 
 	if g.isTerminal {
 		b.bar = g.progress.New(size,
@@ -215,7 +214,7 @@ func (b *barBase) finish(arrow, localPath, peer, fileID string, err error) {
 
 		// Success message
 		b.write(fmt.Sprintf("✓ %s %s %s (FileID: %s, %.1f MiB, %s, %.1f MiB/s)\n",
-			truncatePath(localPath, 2),
+			truncatePath(localPath),
 			arrow,
 			peer,
 			fileID,
@@ -238,7 +237,7 @@ func (b *barBase) finish(arrow, localPath, peer, fileID string, err error) {
 		retried = fmt.Sprintf(" (after %d retries)", retries)
 	}
 	b.write(fmt.Sprintf("✗ %s %s %s: %s%s\n",
-		truncatePath(localPath, 2),
+		truncatePath(localPath),
 		arrow,
 		peer,
 		reporting.RedactSecrets(err.Error()),
@@ -256,13 +255,12 @@ func (b *barBase) write(msg string) {
 	}
 }
 
-// truncatePath truncates a file path to show only the last N components
-// Example: truncatePath("/a/b/c/d/file.txt", 3) → "…/c/d/file.txt"
-func truncatePath(path string, maxComponents int) string {
+// truncatePath truncates a file path to its last two components, for a line
+// that is easier to read: "/a/b/file.txt" → "…/b/file.txt"
+func truncatePath(path string) string {
 	parts := strings.Split(filepath.ToSlash(path), "/")
-	if len(parts) <= maxComponents {
+	if len(parts) <= 2 {
 		return filepath.Base(path)
 	}
-	relevant := parts[len(parts)-maxComponents:]
-	return "…/" + strings.Join(relevant, "/")
+	return "…/" + strings.Join(parts[len(parts)-2:], "/")
 }
