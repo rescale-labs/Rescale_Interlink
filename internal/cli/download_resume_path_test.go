@@ -186,6 +186,8 @@ func TestFailedDownloadsSayTheyCanBeResumed(t *testing.T) {
 // --resume over a file already there, with an interrupted legacy download
 // beside it, says how far that download got, or, when its record is too old to
 // use, that it starts again, and then clears the record and the partial copy.
+// The partial copy has its full length from the start: the chunked download
+// sizes it before the first chunk arrives.
 func TestJobsDownloadResumeSaysWhereItResumesFrom(t *testing.T) {
 	useOneFileJobAndFolder(t)
 	for _, tc := range []struct {
@@ -199,7 +201,7 @@ func TestJobsDownloadResumeSaysWhereItResumesFrom(t *testing.T) {
 	} {
 		out := t.TempDir()
 		dest := filepath.Join(out, "results.dat")
-		for path, content := range map[string]string{dest: "old", dest + ".encrypted": "ab"} {
+		for path, content := range map[string]string{dest: "old", dest + ".encrypted": "ab" + strings.Repeat("\x00", 18)} {
 			if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 				t.Fatal(err)
 			}

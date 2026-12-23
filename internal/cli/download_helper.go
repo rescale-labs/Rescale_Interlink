@@ -506,42 +506,22 @@ func resolveDownloadConflict(
 			return false, fmt.Errorf("failed to remove existing file: %w", err)
 		}
 	case DownloadResumeOnce, DownloadResumeAll:
+		// The chunked download keeps its record beside the encrypted copy.
 		encryptedPath := outputPath + ".encrypted"
-		encryptedInfo, encErr := os.Stat(encryptedPath)
-		_, outErr := os.Stat(outputPath)
-
-		minEncryptedSize := item.size + 1
-		maxEncryptedSize := item.size + 16
-
-		if encErr == nil && encryptedInfo.Size() >= minEncryptedSize && encryptedInfo.Size() <= maxEncryptedSize {
-			fmt.Fprintf(w, "✓ Encrypted file complete (%d bytes), retrying decryption for %s...\n",
-				encryptedInfo.Size(), item.name)
-			if outErr == nil {
-				os.Remove(outputPath)
-			}
-		} else {
-			// The chunked download keeps its record beside the encrypted copy.
-			resumeState, _ := state.LoadDownloadState(encryptedPath)
-			if resumeState != nil {
-				if err := state.ValidateDownloadState(resumeState, encryptedPath); err == nil {
-					resumeProgress := state.GetDownloadResumeProgress(resumeState)
-					fmt.Fprintf(w, "↻ Resuming download for %s from %.1f%% (%d/%d bytes)...\n",
-						item.name, resumeProgress*100, resumeState.DownloadedBytes, resumeState.TotalSize)
-					if outErr == nil {
-						os.Remove(outputPath)
-					}
-				} else {
-					fmt.Fprintf(w, "Resume state invalid for %s (reason: %v). Starting fresh download...\n",
-						item.name, err)
-					state.CleanupExpiredDownloadResume(resumeState, encryptedPath, false)
-					os.Remove(outputPath)
-				}
+		if resumeState, _ := state.LoadDownloadState(encryptedPath); resumeState != nil {
+			if err := state.ValidateDownloadState(resumeState, encryptedPath); err == nil {
+				resumeProgress := state.GetDownloadResumeProgress(resumeState)
+				fmt.Fprintf(w, "↻ Resuming download for %s from %.1f%% (%d/%d bytes)...\n",
+					item.name, resumeProgress*100, resumeState.DownloadedBytes, resumeState.TotalSize)
 			} else {
-				// A <file>.encrypted that no resume record vouches for may be
-				// the user's own file, so it stays.
-				os.Remove(outputPath)
+				fmt.Fprintf(w, "Resume state invalid for %s (reason: %v). Starting fresh download...\n",
+					item.name, err)
+				state.CleanupExpiredDownloadResume(resumeState, encryptedPath, false)
 			}
 		}
+		// A <file>.encrypted that no resume record vouches for may be the
+		// user's own file, so it stays.
+		os.Remove(outputPath)
 	}
 
 	return false, nil
