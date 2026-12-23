@@ -246,6 +246,7 @@ export function PURTab() {
 
   const {
     activeRun,
+    completedRuns,
     queuedJob,
     queueStatus,
     purViewMode,
@@ -1578,7 +1579,7 @@ export function PURTab() {
       // Both action buttons key off the PUR run specifically, so a Single Job run
       // left in runStore offers neither.
       return renderPipelineRunView({
-        status: activeRun?.status ?? null,
+        status: runData?.status ?? null,
         rows: displayRows,
         totalJobs,
         completedJobs,
@@ -1592,24 +1593,29 @@ export function PURTab() {
     }
 
     if (workflowState === 'completed') {
-      const runData = activeRun && activeRun.runType === 'pur' ? activeRun : null
+      // A single job started since takes the place of the active run, not of the
+      // results on this page.
+      const active = activeRun?.runType === 'pur' ? activeRun : null
+      const ended = active ? undefined : completedRuns.find((r) => r.runType === 'pur')
+      const runData = active ?? ended
+      const status = active?.status ?? ended?.finalStatus
       const displayRows = runData ? runData.jobRows : jobRows
       const completedCount = runData ? runData.completedJobs : displayRows.filter(isCompletedRow).length
       const unconfirmedCount = runData ? runData.unconfirmedJobs : displayRows.filter(isUnconfirmedRow).length
       const failedCount = runData ? runData.failedJobs : displayRows.filter(isFailedRow).length
-      const wasCancelled = runData?.status === 'cancelled'
+      const wasCancelled = status === 'cancelled'
 
       return renderPipelineResultsView({
         rows: displayRows,
         completedCount,
         failedCount,
         unconfirmedCount,
-        noResult: runData?.status === 'interrupted',
+        noResult: status === 'interrupted',
         wasCancelled,
         cancelledCount: wasCancelled
           ? displayRows.length - completedCount - failedCount - unconfirmedCount
           : null,
-        logs: runData ? runData.pipelineLogs : [],
+        logs: active?.pipelineLogs ?? [],
       })
     }
 

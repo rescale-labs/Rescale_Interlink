@@ -376,6 +376,40 @@ describe('PURTab with a single job that runs after a PUR run', () => {
     render(<PURTab />)
   }
 
+  it.each([
+    ['failed', failedRow('Run_1'), 'Pipeline Complete with Errors', /^1 job failed/],
+    ['unconfirmed', unconfirmedRow('Run_1'), 'Pipeline Finished with Unconfirmed Creations', /1 job\(s\) could not be confirmed as created/],
+    ['cancelled', doneRow('Run_1'), 'Pipeline Cancelled', /1 succeeded, 0 failed, 0 cancelled/],
+    ['interrupted', { ...doneRow('Run_1'), submitStatus: 'pending' }, 'Pipeline Ended without a Result', /^The run ended without reporting a result/],
+  ] as const)('keeps the results of the PUR run on screen when that is %s', (finalStatus, jobRow, headline, detail) => {
+    const ended = {
+      startTime: 0, totalJobs: 1, completedJobs: finalStatus === 'cancelled' ? 1 : 0, failedJobs: finalStatus === 'failed' ? 1 : 0,
+      unconfirmedJobs: finalStatus === 'unconfirmed' ? 1 : 0, durationMs: 1000, jobRows: [jobRow], finalStatus,
+    }
+    useRunStore.setState({
+      completedRuns: [
+        { ...ended, runId: 'single_1', runType: 'single', finalStatus: 'completed' },
+        { ...ended, runId: 'run_1', runType: 'pur' },
+        { ...ended, runId: 'run_0', runType: 'pur', finalStatus: 'completed' },
+      ],
+    })
+    singleJobRuns()
+
+    expect(screen.getByText(headline)).toBeInTheDocument()
+    expect(screen.getByText(detail)).toBeInTheDocument()
+  })
+
+  it('does not take its end for that of a pipeline that is being started', async () => {
+    app.StartBulkRunWithOptions.mockReturnValueOnce(new Promise(() => {}))
+    useRunStore.getState().registerRun('single_2', 'single', 1, [doneRow('Sim_A')])
+    useRunStore.setState((s) => ({ activeRun: { ...s.activeRun!, status: 'completed' } }))
+    useJobStore.setState({ workflowState: 'jobsValidated', scannedJobs: [{ ...DEFAULT_JOB_TEMPLATE }] })
+    render(<PURTab />)
+    fireEvent.click(screen.getByRole('button', { name: 'Start Pipeline' }))
+
+    expect(await screen.findByText('Pipeline Running')).toBeInTheDocument()
+  })
+
   it('leaves it running on Start New Pipeline', async () => {
     singleJobRuns()
     fireEvent.click(screen.getByRole('button', { name: 'Start New Pipeline' }))
