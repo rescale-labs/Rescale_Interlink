@@ -104,9 +104,6 @@ Examples:
 			if err != nil {
 				return reporting.UsageError(fmt.Errorf("failed to load template: %w", err))
 			}
-			if len(templateJobs) == 0 {
-				return fmt.Errorf("template CSV is empty")
-			}
 
 			opts := doe.Options{
 				Template:        templateJobs[0],

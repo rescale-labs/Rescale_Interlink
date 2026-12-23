@@ -1438,10 +1438,6 @@ To create the custom field:
 				return fmt.Errorf("failed to load config: %w", err)
 			}
 
-			if cfg.APIKey == "" {
-				return fmt.Errorf("no API key configured. Set RESCALE_API_KEY or use --token-file")
-			}
-
 			// Create API client
 			apiClient, err := api.NewClient(cfg)
 			if err != nil {

@@ -426,11 +426,6 @@ Examples:
 				return fmt.Errorf("only one of --create, --submit, or --end-to-end can be specified")
 			}
 
-			// Default to --submit if no workflow flag specified
-			if workflowFlagCount == 0 {
-				submitMode = true
-			}
-
 			// Validate flag combinations
 			if autoDownload && !endToEnd {
 				return fmt.Errorf("--download requires --end-to-end")
@@ -545,7 +540,7 @@ Examples:
 			} else if createOnly {
 				return runCreateOnlyWorkflow(ctx, jobReq, inputFiles, noTar, maxConcurrent, apiClient, logger)
 			} else {
-				// submitMode (default)
+				// --submit, or no workflow flag
 				return runSubmitWorkflow(ctx, jobReq, inputFiles, noTar, maxConcurrent, apiClient, logger)
 			}
 		},

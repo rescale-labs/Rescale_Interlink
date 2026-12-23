@@ -101,11 +101,7 @@ Examples:
 				return reporting.UsageError(fmt.Errorf("failed to load template: %w", err))
 			}
 
-			if len(templateJobs) == 0 {
-				return fmt.Errorf("template CSV is empty")
-			}
-
-			// Use first row as template
+			// Use first row as template; LoadJobsCSV returns at least one
 			tmpl := templateJobs[0]
 
 			// --command-pattern-test: preview pattern detection and exit
@@ -357,9 +353,6 @@ Examples:
 				templateJobs, err := config.LoadJobsCSV(templatePath)
 				if err != nil {
 					return reporting.UsageError(fmt.Errorf("failed to load template: %w", err))
-				}
-				if len(templateJobs) == 0 {
-					return fmt.Errorf("template CSV is empty")
 				}
 
 				var renderSkips, templateWarnings []string
