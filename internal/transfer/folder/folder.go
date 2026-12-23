@@ -27,7 +27,6 @@ var ErrAbortedByUser = errors.New("upload aborted by user")
 type FolderReadyEvent struct {
 	LocalPath string
 	RemoteID  string
-	Depth     int
 }
 
 // FolderCache caches folder contents to minimize API calls
@@ -194,9 +193,8 @@ func processFolder(p processFolderParams, dirPath string) (string, bool, error) 
 			p.mappingMu.Unlock()
 
 			if p.folderReadyChan != nil {
-				depth := strings.Count(dirPath, string(os.PathSeparator))
 				select {
-				case p.folderReadyChan <- FolderReadyEvent{LocalPath: dirPath, RemoteID: existingID, Depth: depth}:
+				case p.folderReadyChan <- FolderReadyEvent{LocalPath: dirPath, RemoteID: existingID}:
 				case <-p.ctx.Done():
 					return "", false, p.ctx.Err()
 				}
@@ -229,9 +227,8 @@ func processFolder(p processFolderParams, dirPath string) (string, bool, error) 
 	}
 
 	if p.folderReadyChan != nil {
-		depth := strings.Count(dirPath, string(os.PathSeparator))
 		select {
-		case p.folderReadyChan <- FolderReadyEvent{LocalPath: dirPath, RemoteID: folderID, Depth: depth}:
+		case p.folderReadyChan <- FolderReadyEvent{LocalPath: dirPath, RemoteID: folderID}:
 		case <-p.ctx.Done():
 			return "", false, p.ctx.Err()
 		}
@@ -264,11 +261,7 @@ func CreateFolderStructure(
 	// Send ready event for root folder if channel provided
 	if folderReadyChan != nil {
 		select {
-		case folderReadyChan <- FolderReadyEvent{
-			LocalPath: rootPath,
-			RemoteID:  rootRemoteID,
-			Depth:     strings.Count(rootPath, string(os.PathSeparator)),
-		}:
+		case folderReadyChan <- FolderReadyEvent{LocalPath: rootPath, RemoteID: rootRemoteID}:
 		case <-ctx.Done():
 			return nil, 0, ctx.Err()
 		}
@@ -372,11 +365,7 @@ func CreateFolderStructureStreaming(
 	// Send ready event for root folder
 	if folderReadyChan != nil {
 		select {
-		case folderReadyChan <- FolderReadyEvent{
-			LocalPath: rootPath,
-			RemoteID:  rootRemoteID,
-			Depth:     strings.Count(rootPath, string(os.PathSeparator)),
-		}:
+		case folderReadyChan <- FolderReadyEvent{LocalPath: rootPath, RemoteID: rootRemoteID}:
 		case <-ctx.Done():
 			return nil, 0, ctx.Err()
 		}

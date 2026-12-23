@@ -15,7 +15,6 @@ import (
 
 // RemoteFolderInfo represents a folder in the remote structure
 type RemoteFolderInfo struct {
-	FolderID     string
 	Name         string
 	RelativePath string
 }
@@ -228,7 +227,6 @@ func ScanRemoteFolderStreaming(
 								}
 								folderRelPath := filepath.Join(work.relativePath, folder.Name)
 								info := RemoteFolderInfo{
-									FolderID:     folder.ID,
 									Name:         folder.Name,
 									RelativePath: folderRelPath,
 								}
