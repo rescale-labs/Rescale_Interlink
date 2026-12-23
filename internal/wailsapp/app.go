@@ -111,8 +111,13 @@ func (a *App) changeConfig(change func(cfg *config.Config)) {
 		wailsLogger.Info().Msg("API settings changed, updating the engine's client in the background")
 		go func() {
 			if err := a.engine.RefreshAPIClient(); err != nil {
-				wailsLogger.Error().Err(err).Msg("Failed to update the engine's API client")
+				a.logError("config", fmt.Sprintf("The new connection settings are not in use yet: %v. Apply the settings again to retry.", err))
+				return
 			}
+			// The earlier client served until now, so a list fetched meanwhile
+			// may be the earlier account's. A retry of a rebuild that failed
+			// switches accounts although its own change brought no new key.
+			a.clearCatalogCache()
 		}()
 	}
 }
