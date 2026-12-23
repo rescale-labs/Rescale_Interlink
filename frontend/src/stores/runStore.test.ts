@@ -372,6 +372,45 @@ describe('runStore finalization: jobs the backend gives no end for', () => {
   })
 })
 
+// Archiving cannot be interrupted, so a pipeline can take long to stop, and a
+// creation in flight at the cancel is answered meanwhile.
+describe('runStore finalization: a cancel', () => {
+  const cancelWhileCreating = async () => {
+    vi.useFakeTimers()
+    app.GetRunStatus.mockResolvedValue({ state: 'running' })
+    const store = useRunStore.getState()
+    store.setupEventListeners()
+    store.registerRun('run_x', 'pur', 3, ['job_1', 'job_2', 'job_3'].map((jobName) => baseRow({ jobName })))
+    void store.cancelRun()
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(useRunStore.getState().activeRun?.status).toBe('cancelled')
+  }
+
+  it('keeps what became of each job, however late the pipeline stops', async () => {
+    await cancelWhileCreating()
+    app.GetJobRows.mockResolvedValue([doneRow('job_1'), unconfirmedRow('job_2'), baseRow({ jobName: 'job_3' })])
+    app.GetRunStatus.mockResolvedValue({ state: 'idle' })
+    runtime.handlers.get('interlink:complete')!(completeEvent({ totalJobs: 3, successJobs: 1, unconfirmedJobs: 1 }))
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    const { activeRun, completedRuns } = useRunStore.getState()
+    expect(completedRuns).toHaveLength(1)
+    expect(completedRuns[0].finalStatus).toBe('cancelled')
+    expect(activeRun?.status).toBe('cancelled')
+    for (const run of [activeRun, completedRuns[0]]) {
+      expect(run).toMatchObject({ completedJobs: 1, failedJobs: 0, unconfirmedJobs: 1 })
+      expect(run!.jobRows.map((r) => r.submitStatus)).toEqual(['completed', 'indeterminate', 'pending'])
+    }
+  })
+
+  it('is in the history also when its page is left before the pipeline has stopped', async () => {
+    await cancelWhileCreating()
+    await useRunStore.getState().clearActiveRun()
+
+    expect(useRunStore.getState().completedRuns.map((r) => r.finalStatus)).toEqual(['cancelled'])
+  })
+})
+
 describe('runStore finalization: polling fallback', () => {
   it('records an unconfirmed run when the completion event never arrives', async () => {
     const rows = [unconfirmedRow('job_1'), unconfirmedRow('job_2')]
@@ -653,6 +692,7 @@ describe('runStore: a rejected creation counts as failed before the run ends', (
 
   it('when a cancelled run is finalized', async () => {
     vi.useFakeTimers()
+    app.GetRunStatus.mockResolvedValue({ state: 'idle', totalJobs: 0 })
     useRunStore.getState().registerRun('run_r3', 'pur', 1, [rejectedRow('job1')])
 
     const cancelled = useRunStore.getState().cancelRun()

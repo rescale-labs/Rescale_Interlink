@@ -232,6 +232,7 @@ export const useRunStore = create<RunStore>((set, get) => ({
   clearActiveRun: async () => {
     const { stopPolling } = get()
     stopPolling()
+    finishRun(null) // a cancelled run that is still stopping is listed as it stands
 
     // Call backend ResetRun to free engine state
     try {
@@ -273,14 +274,16 @@ export const useRunStore = create<RunStore>((set, get) => ({
       }
     }
 
-    // Give the interlink:complete event 5s to reconcile
-    await sleep(5000)
-
-    if (get().activeRun?.runId !== activeRun.runId) return
-    finishRun(null)
-    // A pipeline that is still stopping will send its completion event, which
-    // starts the queued run. One that never began sends none.
-    if (get().queuedJob && (await App.GetRunStatus()).state !== 'running') startQueued()
+    // Its completion event ends the run, with what became of each job, however
+    // long the pipeline takes to stop. A run that is over without one ends here.
+    let status
+    do {
+      await sleep(5000)
+      status = await App.GetRunStatus()
+      if (get().activeRun?.runId !== activeRun.runId) return
+    } while (status.state === 'running')
+    finishRun(status)
+    startQueued()
   },
 
   setupEventListeners: () => {
@@ -561,7 +564,7 @@ export const useRunStore = create<RunStore>((set, get) => ({
 // where there is none.
 function finishRun(report: Parameters<typeof terminalCounts>[0]) {
   const { activeRun, completedRuns, stopPolling } = useRunStore.getState()
-  // Once per run: its completion event can come after a poll or a cancel ended it.
+  // Once per run: its completion event can come after a poll has ended it.
   if (!activeRun || completedRuns.some((r) => r.runId === activeRun.runId)) return
   stopPolling()
 
