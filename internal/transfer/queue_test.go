@@ -36,82 +36,10 @@ func TestNewTransferTask(t *testing.T) {
 	}
 }
 
-func TestTransferTaskState(t *testing.T) {
-	task := NewTransferTask(TaskTypeDownload, "result.zip", "file123", "/local/path", 2048)
-
-	// Test state transitions
-	task.SetState(TaskActive)
-	if task.GetState() != TaskActive {
-		t.Errorf("Expected TaskActive, got %v", task.GetState())
-	}
-	if task.StartedAt.IsZero() {
-		t.Error("StartedAt should be set when state changes to Active")
-	}
-
-	task.SetState(TaskCompleted)
-	if task.GetState() != TaskCompleted {
-		t.Errorf("Expected TaskCompleted, got %v", task.GetState())
-	}
-	if task.CompletedAt.IsZero() {
-		t.Error("CompletedAt should be set when state changes to Completed")
-	}
-}
-
-func TestTransferTaskProgress(t *testing.T) {
-	task := NewTransferTask(TaskTypeUpload, "data.csv", "/path", "folder", 1000)
-
-	task.UpdateProgress(0.5, 1000.0)
-	if task.GetProgress() != 0.5 {
-		t.Errorf("Expected progress 0.5, got %f", task.GetProgress())
-	}
-	if task.GetSpeed() != 1000.0 {
-		t.Errorf("Expected speed 1000.0, got %f", task.GetSpeed())
-	}
-}
-
-func TestTransferTaskCancel(t *testing.T) {
-	task := NewTransferTask(TaskTypeUpload, "test.dat", "/path", "folder", 100)
-
-	// Verify context is not cancelled initially
-	select {
-	case <-task.Context().Done():
-		t.Error("Context should not be cancelled initially")
-	default:
-		// Good
-	}
-
-	// Cancel and verify
-	task.Cancel()
-	if task.GetState() != TaskCancelled {
-		t.Errorf("Expected TaskCancelled, got %v", task.GetState())
-	}
-
-	select {
-	case <-task.Context().Done():
-		// Good - context is cancelled
-	default:
-		t.Error("Context should be cancelled after Cancel()")
-	}
-}
-
-func TestTransferTaskError(t *testing.T) {
-	task := NewTransferTask(TaskTypeDownload, "fail.dat", "file123", "/path", 500)
-
-	testErr := errors.New("transfer failed")
-	task.SetError(testErr)
-
-	if task.GetState() != TaskFailed {
-		t.Errorf("Expected TaskFailed, got %v", task.GetState())
-	}
-	if task.GetError() != testErr {
-		t.Errorf("Expected error 'transfer failed', got %v", task.GetError())
-	}
-}
-
 func TestTransferTaskClone(t *testing.T) {
 	task := NewTransferTask(TaskTypeUpload, "clone.dat", "/path", "folder", 1024)
-	task.SetState(TaskActive)
-	task.UpdateProgress(0.75, 500.0)
+	task.State = TaskActive
+	task.Progress = 0.75
 
 	clone := task.Clone()
 	if clone.ID != task.ID {
@@ -140,7 +68,7 @@ func TestTransferTaskIsTerminal(t *testing.T) {
 
 	for _, tt := range tests {
 		task := NewTransferTask(TaskTypeUpload, "test", "a", "b", 100)
-		task.SetState(tt.state)
+		task.State = tt.state
 		if task.IsTerminal() != tt.terminal {
 			t.Errorf("State %v: expected terminal=%v, got %v", tt.state, tt.terminal, task.IsTerminal())
 		}
@@ -162,7 +90,7 @@ func TestTransferTaskCanRetry(t *testing.T) {
 
 	for _, tt := range tests {
 		task := NewTransferTask(TaskTypeUpload, "test", "a", "b", 100)
-		task.SetState(tt.state)
+		task.State = tt.state
 		if task.CanRetry() != tt.canRetry {
 			t.Errorf("State %v: expected canRetry=%v, got %v", tt.state, tt.canRetry, task.CanRetry())
 		}
@@ -1693,7 +1621,7 @@ func TestGetBatchTasksStateFilters(t *testing.T) {
 	}
 	q := newPagingQueue("b1", 70)
 	for i, task := range q.tasks {
-		task.SetState(states[i%len(states)])
+		task.State = states[i%len(states)]
 	}
 
 	tests := []struct {

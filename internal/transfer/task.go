@@ -2,7 +2,6 @@
 package transfer
 
 import (
-	"context"
 	"fmt"
 	"sync"
 	"time"
@@ -30,7 +29,8 @@ const (
 )
 
 // TransferTask represents a single upload or download task in the queue.
-// Thread-safe: Use the provided methods to update state.
+// The queue updates it (see the queue-side mutators below); everything else
+// reads it through the Get methods or from a Clone.
 type TransferTask struct {
 	ID   string   // Unique task ID
 	Type TaskType // Upload or download
@@ -66,16 +66,12 @@ type TransferTask struct {
 	StartedAt   time.Time // When task started executing
 	CompletedAt time.Time // When task completed/failed/cancelled
 
-	// Internal
-	mu     sync.RWMutex       // Protects all fields
-	ctx    context.Context    // For cancellation
-	cancel context.CancelFunc // Cancel function
+	mu sync.RWMutex // Protects all fields
 }
 
 // NewTransferTask creates a new transfer task with the given parameters.
 // The task starts in TaskQueued state.
 func NewTransferTask(taskType TaskType, name, source, dest string, size int64) *TransferTask {
-	ctx, cancel := context.WithCancel(context.Background())
 	return &TransferTask{
 		ID:        generateTaskID(),
 		Type:      taskType,
@@ -87,8 +83,6 @@ func NewTransferTask(taskType TaskType, name, source, dest string, size int64) *
 		Progress:  0.0,
 		Speed:     0.0,
 		CreatedAt: time.Now(),
-		ctx:       ctx,
-		cancel:    cancel,
 	}
 }
 
@@ -99,34 +93,11 @@ func (t *TransferTask) GetState() TaskState {
 	return t.State
 }
 
-// SetState updates the task state (thread-safe).
-func (t *TransferTask) SetState(state TaskState) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.State = state
-	if state == TaskActive && t.StartedAt.IsZero() {
-		t.StartedAt = time.Now()
-	}
-	if state == TaskCompleted || state == TaskFailed || state == TaskCancelled {
-		t.CompletedAt = time.Now()
-	}
-}
-
 // GetProgress returns current progress (thread-safe).
 func (t *TransferTask) GetProgress() float64 {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 	return t.Progress
-}
-
-// UpdateProgress sets progress and speed directly (thread-safe).
-// Deprecated: Use TransferQueue.UpdateProgress, which routes through
-// applyProgress and derives the smoothed speed itself.
-func (t *TransferTask) UpdateProgress(progress float64, speed float64) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.Progress = progress
-	t.Speed = speed
 }
 
 // GetSpeed returns current transfer speed in bytes/sec (thread-safe).
@@ -332,15 +303,6 @@ func (t *TransferTask) resetForRetry() {
 	t.lastBatchBytes = 0
 }
 
-// SetError sets the error and changes state to TaskFailed (thread-safe).
-func (t *TransferTask) SetError(err error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.Error = err
-	t.State = TaskFailed
-	t.CompletedAt = time.Now()
-}
-
 // GetError returns the error if any (thread-safe).
 func (t *TransferTask) GetError() error {
 	t.mu.RLock()
@@ -348,28 +310,7 @@ func (t *TransferTask) GetError() error {
 	return t.Error
 }
 
-// Cancel cancels this task's context.
-func (t *TransferTask) Cancel() {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.cancel != nil {
-		t.cancel()
-	}
-	if t.State == TaskQueued || t.State == TaskActive || t.State == TaskPaused {
-		t.State = TaskCancelled
-		t.CompletedAt = time.Now()
-	}
-}
-
-// Context returns the task's context for cancellation checking.
-func (t *TransferTask) Context() context.Context {
-	t.mu.RLock()
-	defer t.mu.RUnlock()
-	return t.ctx
-}
-
 // Clone returns a shallow copy of the task (for safe external use).
-// The copy shares the same context but has independent state.
 func (t *TransferTask) Clone() TransferTask {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
