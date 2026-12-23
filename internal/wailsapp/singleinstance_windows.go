@@ -58,12 +58,17 @@ func EnsureSingleInstance() bool {
 	return true
 }
 
+// findAppWindow returns the window titled as the app's own, or 0. An app of
+// another version has another title, and is not found.
+func findAppWindow() uintptr {
+	title, _ := syscall.UTF16PtrFromString(windowTitle())
+	hwnd, _, _ := findWindow.Call(0, uintptr(unsafe.Pointer(title)))
+	return hwnd
+}
+
 // bringExistingToForeground attempts to find and activate the existing window.
 func bringExistingToForeground() {
-	// Try to find the existing window by its title
-	windowTitle, _ := syscall.UTF16PtrFromString("Rescale Interlink")
-	hwnd, _, _ := findWindow.Call(0, uintptr(unsafe.Pointer(windowTitle)))
-
+	hwnd := findAppWindow()
 	if hwnd != 0 {
 		// Check if window is minimized
 		iconic, _, _ := isIconic.Call(hwnd)

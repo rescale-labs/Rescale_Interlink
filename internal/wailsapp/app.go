@@ -383,15 +383,9 @@ func Run(args []string) error {
 	app.engine = engine
 	app.config = cfg
 
-	// Window title
-	windowTitle := fmt.Sprintf("Rescale Interlink %s", cli.Version)
-	if cli.FIPSStatus() != "" {
-		windowTitle += " " + cli.FIPSStatus()
-	}
-
 	// Create Wails application
 	err = wails.Run(&options.App{
-		Title:     windowTitle,
+		Title:     windowTitle(),
 		Width:     1300,
 		Height:    700,
 		MinWidth:  800,
@@ -430,6 +424,12 @@ func Run(args []string) error {
 	}
 
 	return nil
+}
+
+// windowTitle is the title of the app's window. On Windows a second launch
+// finds the first one's window by it.
+func windowTitle() string {
+	return fmt.Sprintf("Rescale Interlink %s %s", cli.Version, cli.FIPSStatus())
 }
 
 // loadConfiguration loads config.csv from its default location, or the defaults
