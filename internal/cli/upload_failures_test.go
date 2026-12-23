@@ -51,7 +51,7 @@ func TestUploadFilesWeighsEachFailure(t *testing.T) {
 			var err error
 			captureStdout(t, func() {
 				_, err = UploadFilesWithIDs(ctx, []string{writeUploadFixture(t, "a.bin", 16), writeUploadFixture(t, "b.bin", 16)},
-					"", 1, false, nil, apiClient, GetLogger(), true)
+					"", 1, false, nil, apiClient, GetLogger())
 			})
 
 			kept := append([]error(nil), tc.results[:calls]...)

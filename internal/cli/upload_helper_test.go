@@ -36,7 +36,7 @@ func (r *uploadRecorder) install(t *testing.T) {
 	t.Helper()
 	orig := uploadFilesWithIDsFn
 	uploadFilesWithIDsFn = func(_ context.Context, filePatterns []string, _ string, _ int, _ bool,
-		_ []string, _ *api.Client, _ *logging.Logger, _ bool) ([]string, error) {
+		_ []string, _ *api.Client, _ *logging.Logger) ([]string, error) {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		r.batches = append(r.batches, append([]string(nil), filePatterns...))
@@ -169,7 +169,7 @@ func TestUploadNumbersEachFileOnce(t *testing.T) {
 	var err error
 	said := captureStderr(t, func() {
 		printed = captureStdout(t, func() {
-			_, err = UploadFilesWithIDs(context.Background(), files, "", 2, false, nil, client, GetLogger(), false)
+			_, err = UploadFilesWithIDs(context.Background(), files, "", 2, false, nil, client, GetLogger())
 		})
 	})
 	if err != nil {

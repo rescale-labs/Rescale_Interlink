@@ -22,7 +22,7 @@ func TestUploadToLibraryRootNamesMyLibrary(t *testing.T) {
 	var err error
 	printed := captureStdout(t, func() {
 		_, err = UploadFilesWithIDs(context.Background(), []string{writeUploadFixture(t, "a.bin", 16)},
-			"", 1, false, nil, apiClient, GetLogger(), false)
+			"", 1, false, nil, apiClient, GetLogger())
 	})
 	if err != nil {
 		t.Fatal(err)

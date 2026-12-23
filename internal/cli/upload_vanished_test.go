@@ -30,7 +30,7 @@ func TestUploadFilesFailsOnlyAFileThatVanished(t *testing.T) {
 
 	var err error
 	captureStdout(t, func() {
-		_, err = UploadFilesWithIDs(context.Background(), []string{kept, vanished}, "", 1, false, nil, apiClient, GetLogger(), true)
+		_, err = UploadFilesWithIDs(context.Background(), []string{kept, vanished}, "", 1, false, nil, apiClient, GetLogger())
 	})
 	if err == nil || !strings.Contains(err.Error(), vanished) || !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("returned %v, want the missing %s reported", err, vanished)

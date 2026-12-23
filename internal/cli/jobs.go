@@ -1052,7 +1052,7 @@ func uploadAndCreateJob(
 	var uploadedFileIDs []string
 	if len(inputFiles) > 0 {
 		logger.Info().Int("count", len(inputFiles)).Msg("Uploading input files")
-		fileIDs, err := uploadFilesWithIDsFn(ctx, inputFiles, "", maxConcurrent, false, nil, apiClient, logger, false)
+		fileIDs, err := uploadFilesWithIDsFn(ctx, inputFiles, "", maxConcurrent, false, nil, apiClient, logger)
 		if err != nil {
 			return nil, fmt.Errorf("file upload failed: %w", err)
 		}
@@ -1164,7 +1164,7 @@ func runEndToEndJobWorkflow(
 		fmt.Println("\n[1/4] Uploading input files...")
 		fmt.Println(strings.Repeat("-", 70))
 
-		fileIDs, err := UploadFilesWithIDs(ctx, inputFiles, "", maxConcurrent, false, nil, apiClient, logger, false)
+		fileIDs, err := UploadFilesWithIDs(ctx, inputFiles, "", maxConcurrent, false, nil, apiClient, logger)
 		if err != nil {
 			return fmt.Errorf("file upload failed: %w", err)
 		}

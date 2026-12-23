@@ -144,7 +144,7 @@ func executeFileUploadWithDuplicateCheck(
 			printUploadDryRun(filePaths, 0, folderID, duplicateMode)
 			return nil
 		}
-		_, err := uploadFilesWithIDsFn(ctx, filePaths, folderID, maxConcurrent, preEncrypt, uploadTags, apiClient, logger, false)
+		_, err := uploadFilesWithIDsFn(ctx, filePaths, folderID, maxConcurrent, preEncrypt, uploadTags, apiClient, logger)
 		return err
 	}
 
@@ -244,7 +244,7 @@ func executeFileUploadWithDuplicateCheck(
 	}
 
 	// Upload the filtered files
-	_, err = uploadFilesWithIDsFn(ctx, filesToUpload, folderID, maxConcurrent, preEncrypt, uploadTags, apiClient, logger, false)
+	_, err = uploadFilesWithIDsFn(ctx, filesToUpload, folderID, maxConcurrent, preEncrypt, uploadTags, apiClient, logger)
 	return err
 }
 
@@ -336,7 +336,6 @@ func UploadFilesWithIDs(
 	uploadTags []string,
 	apiClient *api.Client,
 	logger *logging.Logger,
-	silent bool, // If true, skip summary output (for use in job submission)
 ) ([]string, error) {
 	inthttp.WarmupProxyIfNeeded(ctx, apiClient.GetConfig())
 	credentials.GetManager(apiClient).WarmAll(ctx)
@@ -347,11 +346,9 @@ func UploadFilesWithIDs(
 		return nil, err
 	}
 
-	if !silent {
-		logger.Info().
-			Int("count", len(filePaths)).
-			Msg("Starting file upload")
-	}
+	logger.Info().
+		Int("count", len(filePaths)).
+		Msg("Starting file upload")
 
 	// Validate all files exist before starting upload
 	if err := validateUploadPaths(filePaths, func(missing string) {
@@ -361,12 +358,10 @@ func UploadFilesWithIDs(
 	}
 
 	// Show target location
-	if !silent {
-		if folderID != "" {
-			fmt.Printf("Uploading %d file(s) to folder ID: %s\n\n", len(filePaths), folderID)
-		} else {
-			fmt.Printf("Uploading %d file(s) to root (My Library)\n\n", len(filePaths))
-		}
+	if folderID != "" {
+		fmt.Printf("Uploading %d file(s) to folder ID: %s\n\n", len(filePaths), folderID)
+	} else {
+		fmt.Printf("Uploading %d file(s) to root (My Library)\n\n", len(filePaths))
 	}
 
 	if err := config.CheckMaxConcurrent(maxConcurrent, "--max-concurrent"); err != nil {
@@ -418,9 +413,7 @@ func UploadFilesWithIDs(
 		fPath := item.path
 
 		// Unnumbered: the progress line numbers each file, in the order transfers start.
-		if !silent {
-			fmt.Fprintf(uploadUI.Writer(), "Preparing to upload %s...\n", filepath.Base(fPath))
-		}
+		fmt.Fprintf(uploadUI.Writer(), "Preparing to upload %s...\n", filepath.Base(fPath))
 
 		transferHandle := transferMgr.AllocateTransfer(item.size, numWorkers)
 		defer transferHandle.Complete()
@@ -501,13 +494,11 @@ func UploadFilesWithIDs(
 	}
 
 	// Summary
-	if !silent {
-		fmt.Printf("\n✓ Successfully uploaded %d file(s)\n", len(uploadedFileIDs))
-		if len(uploadedFileIDs) > 0 {
-			fmt.Println("\nFile IDs:")
-			for i, fileID := range uploadedFileIDs {
-				fmt.Printf("  [%d] %s\n", i+1, fileID)
-			}
+	fmt.Printf("\n✓ Successfully uploaded %d file(s)\n", len(uploadedFileIDs))
+	if len(uploadedFileIDs) > 0 {
+		fmt.Println("\nFile IDs:")
+		for i, fileID := range uploadedFileIDs {
+			fmt.Printf("  [%d] %s\n", i+1, fileID)
 		}
 	}
 
