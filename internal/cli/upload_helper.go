@@ -92,21 +92,21 @@ func expandGlobPatterns(patterns []string) ([]string, error) {
 // validateUploadPaths checks that every path exists and is a regular file, so a
 // batch fails before any bytes move rather than partway through. onNotFound, when
 // supplied, is called with the offending path just before the not-found error is
-// returned.
+// returned. A missing path and a directory are the user's to correct.
 func validateUploadPaths(filePaths []string, onNotFound func(path string)) error {
 	for _, filePath := range filePaths {
 		if _, err := os.Stat(filePath); os.IsNotExist(err) {
 			if onNotFound != nil {
 				onNotFound(filePath)
 			}
-			return fmt.Errorf("file not found: %s", filePath)
+			return reporting.UsageError(fmt.Errorf("file not found: %s", filePath))
 		}
 		fileInfo, err := os.Stat(filePath)
 		if err != nil {
 			return fmt.Errorf("failed to stat %s: %w", filePath, err)
 		}
 		if fileInfo.IsDir() {
-			return fmt.Errorf("'%s' is a directory, not a file. Use 'folders upload-dir' to upload directories", filePath)
+			return reporting.UsageError(fmt.Errorf("'%s' is a directory, not a file. Use 'folders upload-dir' to upload directories", filePath))
 		}
 	}
 	return nil

@@ -89,9 +89,16 @@ func TestRefusalsSaveNoReport(t *testing.T) {
 	}
 }
 
-// So is a file pattern that is invalid or matches nothing.
-func TestAPatternWithNoMatchIsAUsageError(t *testing.T) {
-	if _, err := expandGlobPatterns([]string{filepath.Join(t.TempDir(), "none*.dat")}); !reporting.IsUsageError(err) {
+// So is a file pattern that is invalid or matches nothing, and a path to
+// upload that is missing or a folder.
+func TestAPatternOrPathThatIsNoFileIsAUsageError(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := expandGlobPatterns([]string{filepath.Join(dir, "none*.dat")}); !reporting.IsUsageError(err) {
 		t.Errorf("expandGlobPatterns returned %v, want a usage error", err)
+	}
+	for _, path := range []string{filepath.Join(dir, "none.dat"), dir} {
+		if err := validateUploadPaths([]string{path}, nil); !reporting.IsUsageError(err) {
+			t.Errorf("validateUploadPaths(%s) returned %v, want a usage error", path, err)
+		}
 	}
 }
