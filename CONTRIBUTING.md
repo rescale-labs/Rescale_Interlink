@@ -88,9 +88,12 @@ All production builds MUST be compiled with FIPS 140-3 support for FedRAMP compl
 # REQUIRED: Use the Makefile for all builds (enforces FIPS and correct output path)
 make build                    # Build for current platform
 make build-darwin-arm64       # Build for macOS ARM64
-make build-linux-amd64        # Build for Linux x64 (also build-darwin-amd64, build-windows-amd64)
+make build-darwin-amd64       # Build for macOS Intel
+make build-linux-amd64        # Build for Linux x64
+make build-windows-amd64      # Build for Windows x64
+make build-all                # Build all four
 
-# Output goes to: bin/{VERSION}/{PLATFORM}/rescale-int
+# Output goes to: bin/{VERSION}/{PLATFORM}/rescale-int (rescale-int.exe on Windows)
 # Example: bin/v4.9.9/darwin-arm64/rescale-int
 
 # Production GUI build
@@ -102,6 +105,11 @@ GOFIPS140=certified CGO_LDFLAGS="-framework UniformTypeIdentifiers" wails build 
 go build -o bin/dev/rescale-int ./cmd/rescale-int
 RESCALE_ALLOW_NON_FIPS=true ./bin/dev/rescale-int --version
 ```
+
+The build targets make the command-line program, one file per platform. The macOS ones use
+cgo, for the sleep prevention in `internal/platform`, so they, and `make build-all` with
+them, need a Mac with the Xcode command line tools; an Apple silicon Mac builds both. The
+Linux and Windows ones need no cgo and cross-compile.
 
 **IMPORTANT:** Never output binaries to the project root directory. The `bin/` directory is gitignored; the root is not.
 
@@ -117,7 +125,7 @@ See [Go FIPS 140-3 Documentation](https://go.dev/doc/security/fips140) for detai
 ## Code Style
 
 - Follow standard Go conventions and idioms
-- Run `gofmt` before committing
+- Run `gofmt` before committing; CI fails on a Go file it would change
 - Run `go vet` to catch common mistakes
 - Add comments for exported functions and types
 
@@ -126,6 +134,9 @@ See [Go FIPS 140-3 Documentation](https://go.dev/doc/security/fips140) for detai
 ```bash
 # Format all code
 gofmt -w .
+
+# List the Go files that need formatting (same check CI makes; prints nothing when all is well)
+git ls-files -z '*.go' | xargs -0 gofmt -l
 
 # Check for issues (same invocation CI runs)
 GOFIPS140=certified go vet -tags fips ./...
@@ -156,8 +167,12 @@ Go tests must not read from a checked-in fixture directory: `testdata/` is gitig
 Inline fixture content in the test file and write it to `t.TempDir()`, which is what the
 config tests do. Keep tests hermetic: an isolated home directory, cleared credential
 variables such as `RESCALE_API_KEY`, and local test servers instead of the live platform.
-Pull requests run the Go suite on Windows and Linux, and the frontend tests, lint and build
-and `go vet` on macOS (`.github/workflows/test.yml`).
+Pull requests run the Go suite on Windows and Linux, a `gofmt` check on Linux, and the
+frontend tests, lint and build and `go vet` on macOS (`.github/workflows/test.yml`).
+
+One table pins what each way to download does about names and about what is already in the
+folder. A change that alters one of its cells changes the table in the same commit; see
+[Download Scenarios](TESTING.md#download-scenarios).
 
 See [TESTING.md](TESTING.md) for the full test guide.
 
@@ -172,6 +187,7 @@ See [TESTING.md](TESTING.md) for the full test guide.
 4. **Test thoroughly**:
    - Run `make test`
    - Run `GOFIPS140=certified go vet -tags fips ./...`
+   - Check the formatting of your Go files, as under [Formatting](#formatting)
    - Run `npm run test:run` and `npm run lint` in `frontend/` if you touched the frontend
    - Test the GUI manually if UI changes
 5. **Commit with clear messages**:
@@ -213,8 +229,16 @@ The package tree, with what each package is for, is in
 Use the event bus for decoupled communication:
 
 ```go
-// Publish an event
-eventBus.PublishStateChange(jobName, oldStatus, newStatus, stage, jobID, errMsg)
+// Publish a log line, which the GUI shows on its Activity tab
+eventBus.PublishLog(events.InfoLevel, message, stage, jobName, nil)
+
+// Publish any other event as a value of its own type
+eventBus.Publish(&events.StateChangeEvent{
+    BaseEvent: events.BaseEvent{EventType: events.EventStateChange, Time: time.Now()},
+    JobName:   jobName,
+    NewStatus: newStatus,
+    Stage:     stage,
+})
 
 // Subscribe to events
 ch := eventBus.Subscribe(events.EventStateChange)
