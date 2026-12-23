@@ -502,7 +502,8 @@ func (c *Config) MergeWithFlagsAndTokenFile(apiKey, tokenFilePath, apiBaseURL st
 		c.APIBaseURL = envURL
 		c.TenantURL = envURL
 	}
-	if envProxy := os.Getenv("HTTPS_PROXY"); envProxy != "" && c.ProxyHost == "" {
+	// In cmd, set HTTPS_PROXY=http://proxy:8080 && … keeps the space before the &&.
+	if envProxy := strings.TrimSpace(os.Getenv("HTTPS_PROXY")); envProxy != "" && c.ProxyHost == "" {
 		c.parseProxyURL(envProxy)
 	}
 
@@ -540,6 +541,12 @@ func (c *Config) parseProxyURL(proxyURL string) {
 	}
 	if (misread || c.ProxyHost != "") && c.ProxyMode == "no-proxy" {
 		c.ProxyMode = "system"
+	}
+	if misread || c.ProxyHost == "" {
+		// To stderr, not to the logger, whose output the CLI drops. The line does
+		// not repeat the address.
+		fmt.Fprintln(os.Stderr, "[WARN] HTTPS_PROXY could not be read as a proxy address, so connections may fail or go out without the proxy. "+
+			"Write it as http://host:port, and percent-encode special characters in a login (%25 for %, %2F for /, %23 for #).")
 	}
 }
 

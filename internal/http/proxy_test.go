@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"net/url"
 	"testing"
+
+	"github.com/rescale/rescale-int/internal/config"
 )
 
 // TestProxyFuncWithBypass covers the NoProxy matching rules: an empty list
@@ -70,5 +72,31 @@ func TestProxyFuncWithBypass(t *testing.T) {
 				t.Errorf("expected proxy host proxy.corp:8080, got %s", result.Host)
 			}
 		})
+	}
+}
+
+// System mode takes the proxy from the environment, also with a space around the
+// address, of which net/http makes another one.
+func TestSystemProxyIgnoresSpacesAroundTheAddress(t *testing.T) {
+	t.Setenv("HTTPS_PROXY", "http://proxy.example.com:3128 ")
+	t.Setenv("NO_PROXY", "direct.example.com")
+	client, err := ConfigureHTTPClient(&config.Config{ProxyMode: "system"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for host, want := range map[string]string{"platform.example.com": "http://proxy.example.com:3128", "direct.example.com": ""} {
+		req, err := http.NewRequest("GET", "https://"+host+"/", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		if proxy, err := client.Transport.(*http.Transport).Proxy(req); err != nil {
+			t.Errorf("%s: %v", host, err)
+		} else if proxy != nil {
+			got = proxy.String()
+		}
+		if got != want {
+			t.Errorf("a request to %s goes through %q, want %q", host, got, want)
+		}
 	}
 }

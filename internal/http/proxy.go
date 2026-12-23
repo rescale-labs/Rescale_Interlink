@@ -48,7 +48,7 @@ func ConfigureHTTPClient(cfg *config.Config) (*nethttp.Client, error) {
 
 	case "system":
 		// Use system proxy settings from environment
-		transport.Proxy = nethttp.ProxyFromEnvironment
+		transport.Proxy = systemProxy()
 
 	case "ntlm":
 		// NTLM authentication
@@ -140,6 +140,17 @@ func ConfigureHTTPClient(cfg *config.Config) (*nethttp.Client, error) {
 	}
 
 	return client, nil
+}
+
+// systemProxy chooses a request's proxy as net/http's ProxyFromEnvironment does,
+// from the same variables, but without the spaces around an address, such as the
+// one that cmd keeps from set HTTPS_PROXY=http://proxy:8080 && …. With one, net/http
+// reads a wrong address or none, and requests fail or go out without the proxy.
+func systemProxy() func(*nethttp.Request) (*url.URL, error) {
+	env := httpproxy.FromEnvironment()
+	env.HTTPProxy, env.HTTPSProxy = strings.TrimSpace(env.HTTPProxy), strings.TrimSpace(env.HTTPSProxy)
+	proxyFor := env.ProxyFunc()
+	return func(req *nethttp.Request) (*url.URL, error) { return proxyFor(req.URL) }
 }
 
 // BuildProxyURL constructs a proxy URL from config.

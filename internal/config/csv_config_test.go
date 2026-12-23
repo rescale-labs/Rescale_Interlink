@@ -510,8 +510,13 @@ func TestMergeWithFlagsAndTokenFile(t *testing.T) {
 	})
 }
 
-// HTTPS_PROXY gives the proxy's own host and port.
+// HTTPS_PROXY gives the proxy's own host and port. A space that cmd left at its
+// end is no part of it.
 func TestProxyAddressFromEnvironment(t *testing.T) {
+	home := t.TempDir() // without a token file, whose warnings would be printed too
+	for _, env := range []string{"HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA"} {
+		t.Setenv(env, home)
+	}
 	for _, tt := range []struct {
 		address, host string
 		port          int
@@ -529,6 +534,8 @@ func TestProxyAddressFromEnvironment(t *testing.T) {
 		{"http://[2001:db8::1]:3128", "[2001:db8::1]", 3128},
 		{"http://user:SECRET@[2001:db8::1]:3128", "[2001:db8::1]", 3128},
 		{"http://[2001:db8::1]", "[2001:db8::1]", 0},
+		{"http://proxy.example.com:3128 ", "proxy.example.com", 3128},
+		{" proxy.example.com:3128\t", "proxy.example.com", 3128},
 		// A login that is not percent-encoded: no host can be told from it.
 		{"http://user:SEC%RET@proxy.example.com:3128", "", 0},
 		{"http://user:12#SECRET@proxy.example.com:3128", "", 0},
@@ -540,8 +547,17 @@ func TestProxyAddressFromEnvironment(t *testing.T) {
 		if cfg.ProxyHost != tt.host || cfg.ProxyPort != tt.port || cfg.ProxyMode != "system" {
 			t.Errorf("%s: host %q, port %d, mode %q; want %q, %d, system", tt.address, cfg.ProxyHost, cfg.ProxyPort, cfg.ProxyMode, tt.host, tt.port)
 		}
-		if cfg.ProxyUser != "" || cfg.ProxyPassword != "" || strings.Contains(said, "SEC") {
-			t.Errorf("%s: user %q, password %q, printed %q; want none", tt.address, cfg.ProxyUser, cfg.ProxyPassword, said)
+		if cfg.ProxyUser != "" || cfg.ProxyPassword != "" {
+			t.Errorf("%s: user %q, password %q; want none", tt.address, cfg.ProxyUser, cfg.ProxyPassword)
+		}
+		// An address that cannot be read is said on one line, without any of it.
+		wantSaid := ""
+		if tt.host == "" {
+			wantSaid = "[WARN] HTTPS_PROXY could not be read as a proxy address, so connections may fail or go out without the proxy. " +
+				"Write it as http://host:port, and percent-encode special characters in a login (%25 for %, %2F for /, %23 for #).\n"
+		}
+		if said != wantSaid {
+			t.Errorf("%s: printed %q, want %q", tt.address, said, wantSaid)
 		}
 	}
 }
