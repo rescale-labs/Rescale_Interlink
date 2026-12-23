@@ -17,7 +17,7 @@ vi.mock('../../wailsjs/runtime/runtime', () => ({
 const app = vi.hoisted(() => ({
   UpdateConfig: vi.fn(),
   SaveConfig: vi.fn(),
-  GetConfig: vi.fn(() => Promise.resolve({ tarWorkers: 4 })),
+  GetConfig: vi.fn((): Promise<Record<string, unknown>> => Promise.resolve({})),
   GetCredentialSource: vi.fn(() => Promise.resolve({})),
   ClearSavedAPIKey: vi.fn(() => Promise.resolve({ credentialSource: {} })),
   StartBulkRunWithOptions: vi.fn(() => Promise.resolve('run_1')),
@@ -112,6 +112,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   app.UpdateConfig.mockResolvedValue(undefined)
   app.SaveConfig.mockResolvedValue(undefined)
+  app.GetConfig.mockResolvedValue({ tarWorkers: 4 })
   app.GetRunStatus.mockResolvedValue({ state: 'idle' })
   useConfigStore.setState({ config: new wailsapp.ConfigDTO({ tarWorkers: 4 }), _lastSave: Promise.resolve(null) })
 })
@@ -119,7 +120,7 @@ beforeEach(() => {
 afterEach(() => {
   useRunStore.getState().stopPolling()
   useRunStore.setState({
-    activeRun: null, completedRuns: [], queuedJob: null, queueStatus: null, _eventListenersSetup: false,
+    activeRun: null, completedRuns: [], queuedJob: null, queueStatus: null, _eventListenersSetup: false, _queuedFor: null,
   })
   useJobStore.setState({ workflowState: 'initial', errorMessage: '', scannedJobs: [] })
   useSingleJobStore.getState().reset()
@@ -399,6 +400,51 @@ describe('a queued run that was refused', () => {
     endRun()
     await vi.advanceTimersByTimeAsync(1000)
     expect(app.StartBulkRunWithOptions).toHaveBeenCalledTimes(2)
+  })
+
+  describe('for a change of account', () => {
+    const queueBehindRun0 = () => {
+      useRunStore.getState().setupEventListeners()
+      useRunStore.getState().registerRun('run_0', 'single', 1, [])
+      useRunStore.getState().setQueuedJob({ runType: 'pur', source: [], input: { jobs: [job], opts: {} as wailsapp.PURRunOptionsDTO } })
+    }
+
+    // It would go to another account, with nobody asked.
+    it.each(['apiKey', 'apiBaseUrl'])('(%s) starts with the new one when asked to', async (setting) => {
+      queueBehindRun0()
+      await vi.advanceTimersByTimeAsync(0)
+      app.GetConfig.mockResolvedValue({ tarWorkers: 4, [setting]: 'FAKE-B' })
+      endRun()
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(app.StartBulkRunWithOptions).not.toHaveBeenCalled()
+      expect(useRunStore.getState().queueStatus).toMatch(/^failed: the API key or platform was changed/)
+      expect(useRunStore.getState().queuedJob).not.toBeNull()
+
+      useRunStore.getState().startQueuedAgain()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(app.StartBulkRunWithOptions).toHaveBeenCalledTimes(1)
+    })
+
+    it('is kept when the settings could not be read as it was queued', async () => {
+      app.GetConfig.mockRejectedValueOnce('FAKE: no settings')
+      queueBehindRun0()
+      endRun()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(app.StartBulkRunWithOptions).not.toHaveBeenCalled()
+      expect(useRunStore.getState().queueStatus).toBe('failed: FAKE: no settings')
+    })
+
+    it('is not refused when the change was only being applied as it was queued', async () => {
+      const apply = held(app.UpdateConfig)
+      editAndLeaveField()
+      queueBehindRun0()
+      await vi.advanceTimersByTimeAsync(0)
+      app.GetConfig.mockResolvedValue({ tarWorkers: 4, apiKey: 'FAKE-B' })
+      apply.ok()
+      endRun()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(app.StartBulkRunWithOptions).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('stays, with the reason, when the results of the run before it are left', async () => {

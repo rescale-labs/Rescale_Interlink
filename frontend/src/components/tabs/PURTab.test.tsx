@@ -18,6 +18,7 @@ const app = vi.hoisted(() => ({
   SelectDirectory: vi.fn(),
   GetLocalFilesInfo: vi.fn(),
   UpdateConfig: vi.fn(),
+  GetConfig: vi.fn(() => Promise.resolve({})),
   StartBulkRunWithOptions: vi.fn(),
   GetRunStatus: vi.fn(),
   CancelRun: vi.fn(() => Promise.resolve()),

@@ -181,6 +181,16 @@ export function startRefusal(what: 'run' | 'job', err: unknown): string {
   return `The ${what} was not started: ${reason}${hint}`
 }
 
+// The account and platform a run started now would go to: the backend's, once it
+// has answered the last save.
+function accountInUse(): Promise<string> {
+  const account = useConfigStore.getState().waitForSave().then(() => App.GetConfig())
+    .then(({ apiBaseUrl, apiKey }) => `${apiBaseUrl} ${apiKey}`)
+  // A failure is for the start of the queued run to show, which can be long after.
+  account.catch(() => {})
+  return account
+}
+
 interface RunStore {
   activeRun: ActiveRun | null
   completedRuns: CompletedRun[]
@@ -211,6 +221,7 @@ interface RunStore {
   // Internal
   _pollInterval: ReturnType<typeof setInterval> | null
   _eventListenersSetup: boolean
+  _queuedFor: Promise<string> | null // The accountInUse when the queued run was last asked for
 }
 
 export const useRunStore = create<RunStore>((set, get) => ({
@@ -222,6 +233,7 @@ export const useRunStore = create<RunStore>((set, get) => ({
 
   _pollInterval: null,
   _eventListenersSetup: false,
+  _queuedFor: null,
 
   registerRun: (runId, runType, totalJobs, initialJobRows) => {
     const activeRun: ActiveRun = {
@@ -270,9 +282,10 @@ export const useRunStore = create<RunStore>((set, get) => ({
     } catch { /* ignore — may already be idle */ }
   },
 
-  setQueuedJob: (job) => set({ queuedJob: job }),
+  setQueuedJob: (job) => set({ queuedJob: job, _queuedFor: accountInUse() }),
   setQueueStatus: (status) => set({ queueStatus: status }),
   startQueuedAgain: () => {
+    set({ _queuedFor: accountInUse() })
     if (get().activeRun?.status === 'active' || isStopping(get())) set({ queueStatus: 'queued' })
     else void startQueuedJobWithRetry()
   },
@@ -664,6 +677,11 @@ async function startQueuedJobWithRetry(maxAttempts = 5) {
 
       const saveError = await useConfigStore.getState().waitForSave()
       if (saveError) throw new Error(saveError)
+
+      const queuedFor = await useRunStore.getState()._queuedFor
+      if (queuedFor && queuedFor !== await accountInUse()) {
+        throw new Error('the API key or platform was changed after the run was queued. Start Again starts it with the new one.')
+      }
 
       // Safe to start
       if (queuedJob.runType === 'single') {
