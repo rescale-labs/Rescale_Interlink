@@ -134,7 +134,8 @@ func NewEngine(cfg *config.Config) (*Engine, error) {
 	}, nil
 }
 
-// GetConfig returns a copy of the current configuration
+// GetConfig returns the configuration the engine uses, not a copy: the GUI's
+// Setup tab changes it in place. A caller that needs it to hold still copies it.
 func (e *Engine) GetConfig() *config.Config {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
@@ -170,7 +171,7 @@ func (e *Engine) UpdateConfig(cfg *config.Config) error {
 
 	e.publishLog(events.InfoLevel, "Configuration updated", "", "")
 
-	// Try to get user email for the event (non-blocking, best effort)
+	// The user's email for the event, best effort: waits at most 5 seconds.
 	var email string
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

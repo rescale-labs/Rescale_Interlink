@@ -1,4 +1,5 @@
-// Package models defines data structures for the PUR application.
+// Package models defines the data structures Interlink's packages share: job
+// specifications, run state, and the platform API's requests and responses.
 package models
 
 import (
@@ -67,10 +68,10 @@ type JobState struct {
 	JobName        string
 	Directory      string
 	TarPath        string
-	TarStatus      string // "pending", "success", "failed"
+	TarStatus      string // "pending", "success", "failed", "skipped"
 	FileID         string
-	UploadStatus   string  // "pending", "success", "failed"
-	UploadProgress float64 // 0.0-100.0 upload percentage (transient, not persisted)
+	UploadStatus   string  // "pending", "success", "failed", "skipped"
+	UploadProgress float64 // 0.0 to 1.0 (transient, not persisted)
 	JobID          string
 	SubmitStatus   string // "pending", "creating", "success", "failed", "skipped", "indeterminate"
 	ExtraFileIDs   string
@@ -309,7 +310,6 @@ type JobFile struct {
 
 // ToCloudFile converts a JobFile to a CloudFile for download operations.
 // This allows using job file metadata directly without calling GetFileInfo API.
-// 2025-11-20: Added to optimize job downloads by eliminating GetFileInfo call
 func (jf *JobFile) ToCloudFile() *CloudFile {
 	return &CloudFile{
 		ID:                   jf.ID,
