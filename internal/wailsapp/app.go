@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 
 	"github.com/rs/zerolog"
@@ -111,7 +112,10 @@ func (a *App) changeConfig(change func(cfg *config.Config)) {
 		wailsLogger.Info().Msg("API settings changed, updating the engine's client in the background")
 		go func() {
 			if err := a.engine.RefreshAPIClient(); err != nil {
-				a.logError("config", fmt.Sprintf("The new connection settings are not in use yet: %v. Apply the settings again to retry.", err))
+				// The message names the proxy by its host name.
+				host := a.settings().ProxyHost
+				cause := strings.ReplaceAll(err.Error(), host[:strings.LastIndex(host, "@")+1], "")
+				a.logError("config", fmt.Sprintf("The new connection settings are not in use yet: %s. Apply the settings again to retry.", cause))
 				return
 			}
 			// The earlier client served until now, so a list fetched meanwhile
