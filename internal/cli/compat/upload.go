@@ -146,10 +146,10 @@ func compatUploadFiles(ctx context.Context, filePatterns []string, folderID, rep
 	return writeJSON(os.Stdout, env)
 }
 
-// compatUploadFilesReturnIDs uploads pre-validated file paths and returns file IDs.
-// Used by submit to upload input files without printing individual IDs.
-func compatUploadFilesReturnIDs(ctx context.Context, filePaths []string, folderID string, apiClient *api.Client, cc *CompatContext) ([]string, error) {
-	cloudFiles, err := compatUploadCoreValidated(ctx, filePaths, folderID, apiClient, cc)
+// compatUploadFilesReturnIDs uploads pre-validated file paths to My Library and
+// returns file IDs. Used by submit, which does not print individual IDs.
+func compatUploadFilesReturnIDs(ctx context.Context, filePaths []string, apiClient *api.Client, cc *CompatContext) ([]string, error) {
+	cloudFiles, err := compatUploadCoreValidated(ctx, filePaths, "", apiClient, cc)
 	if err != nil {
 		return nil, err
 	}

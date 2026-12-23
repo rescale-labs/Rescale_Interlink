@@ -180,11 +180,7 @@ func compatDownloadByFileID(ctx context.Context, fileID, outputPath string, apiC
 		if fileBar == nil {
 			fileBar = downloadUI.AddFileBar(1, fileID, name, outputPath, fileInfo.DecryptedSize)
 		}
-		if err != nil {
-			fileBar.Complete(err)
-		} else {
-			fileBar.Complete(nil)
-		}
+		fileBar.Complete(err)
 	}
 
 	if err != nil {
@@ -463,11 +459,7 @@ func runCompatDownloadBatch(ctx context.Context, items []compatDownloadItem, lab
 			if fileBar == nil {
 				fileBar = downloadUI.AddFileBar(item.idx+1, item.fileID, item.name, outputPath, item.size)
 			}
-			if dlErr != nil {
-				fileBar.Complete(dlErr)
-			} else {
-				fileBar.Complete(nil)
-			}
+			fileBar.Complete(dlErr)
 		}
 
 		if dlErr != nil {

@@ -22,7 +22,6 @@ import (
 
 func newSubmitCmd() *cobra.Command {
 	var inputFile string
-	var jobType string
 	var endToEnd bool
 	var fileMatchers []string
 	var excludeTerm string
@@ -36,9 +35,6 @@ func newSubmitCmd() *cobra.Command {
 		Short: "Submit a job from an SGE script",
 		Args:  cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Accept and ignore -t/--type (rescale-cli uses this for job type, always "script")
-			_ = jobType
-
 			// Determine script file and input files from positional args
 			scriptFile := inputFile
 			inputFiles := args
@@ -131,7 +127,7 @@ func newSubmitCmd() *cobra.Command {
 				filepath.Join(tmpDir, "run.sh"),
 				filepath.Join(tmpDir, "input.zip"),
 			}
-			fileIDs, err := compatSubmitUploadFn(ctx, uploadPaths, "", client, cc)
+			fileIDs, err := compatSubmitUploadFn(ctx, uploadPaths, client, cc)
 			if err != nil {
 				return fmt.Errorf("failed to upload files: %w", err)
 			}
@@ -200,8 +196,6 @@ func newSubmitCmd() *cobra.Command {
 	}
 
 	cmd.Flags().StringVarP(&inputFile, "input-file", "i", "", "SGE script file path")
-	cmd.Flags().StringVarP(&jobType, "type", "t", "script", "Job type (accepted and ignored)")
-	cmd.Flags().MarkHidden("type")
 	cmd.Flags().BoolVarP(&endToEnd, "end-to-end", "E", false, "Full workflow: submit, monitor, download")
 	cmd.Flags().StringSliceVarP(&fileMatchers, "file-matcher", "f", nil, "Download filter glob patterns (E2E mode)")
 	cmd.Flags().StringVar(&excludeTerm, "exclude", "", "Exclude files matching term (E2E mode)")
@@ -212,7 +206,10 @@ func newSubmitCmd() *cobra.Command {
 	cmd.Flags().StringVar(&pCluster, "p-cluster", "", "Persistent cluster ID")
 	cmd.Flags().BoolVar(&waiveSLA, "waive-sla", false, "Waive SLA (low priority)")
 
-	// Accepted-but-ignored flags (rescale-cli has these, scripts may pass them)
+	// Accepted-but-ignored flags (rescale-cli has these, scripts may pass them).
+	// rescale-cli's job type is always "script".
+	cmd.Flags().StringP("type", "t", "script", "Job type (accepted and ignored)")
+	cmd.Flags().MarkHidden("type")
 	var verify string
 	var maxConcurrent int
 	cmd.Flags().StringVar(&verify, "verify", "true", "Verify file integrity (accepted, ignored)")
@@ -320,7 +317,7 @@ func matchesE2EFilters(name string, fileMatchers []string, excludeTerm, searchTe
 	if len(fileMatchers) > 0 {
 		matched := false
 		for _, pattern := range fileMatchers {
-			if ok, _ := matchGlob(pattern, name); ok {
+			if ok, _ := filepath.Match(pattern, name); ok {
 				matched = true
 				break
 			}
@@ -345,11 +342,6 @@ func matchesE2EFilters(name string, fileMatchers []string, excludeTerm, searchTe
 	}
 
 	return true
-}
-
-// matchGlob does filepath.Match-style glob matching.
-func matchGlob(pattern, name string) (bool, error) {
-	return filepath.Match(pattern, name)
 }
 
 // containsInsensitive does case-insensitive substring search.

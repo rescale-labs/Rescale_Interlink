@@ -433,7 +433,7 @@ func newFakeSubmitAPI(t *testing.T) *fakeSubmitAPI {
 
 	orig := compatSubmitUploadFn
 	t.Cleanup(func() { compatSubmitUploadFn = orig })
-	compatSubmitUploadFn = func(context.Context, []string, string, *api.Client, *CompatContext) ([]string, error) {
+	compatSubmitUploadFn = func(context.Context, []string, *api.Client, *CompatContext) ([]string, error) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.uploads++
