@@ -22,6 +22,10 @@ import (
 	"github.com/rescale/rescale-int/internal/services"
 )
 
+// startStderr is the stderr the package's logger was created with: under
+// go test -json, os.Stderr is standard output by the time a test runs.
+var startStderr = os.Stderr
+
 // An Azure transport error and an S3 presigned GET quote their URL,
 // credentials and all.
 var credentialErrors = []string{
@@ -89,7 +93,7 @@ func TestGUICarriesNoCredentials(t *testing.T) {
 		}
 	}
 	// The GUI's own logger (a failed single-job upload, config errors) too.
-	if wailsLogger == nil || wailsLogger.Output() != reporting.RedactWriter(os.Stderr) {
+	if wailsLogger == nil || wailsLogger.Output() != reporting.RedactWriter(startStderr) {
 		t.Error("the GUI's logger writes to stderr without redacting credentials")
 	}
 
