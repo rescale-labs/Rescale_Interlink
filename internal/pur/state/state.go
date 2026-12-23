@@ -7,7 +7,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -71,6 +73,10 @@ func NewManager(filePath string) *Manager {
 	}
 }
 
+// header is the first row of every state file.
+var header = []string{"Index", "JobName", "Directory", "TarPath", "TarStatus", "FileID",
+	"UploadStatus", "JobID", "SubmitStatus", "ExtraFileIDs", "ErrorMessage", "LastUpdated"}
+
 // Load loads state from CSV file. An in-memory manager has no file, and starts
 // from the empty map it was constructed with.
 func (m *Manager) Load() error {
@@ -91,22 +97,25 @@ func (m *Manager) Load() error {
 	if err != nil {
 		return fmt.Errorf("failed to open state file: %w", err)
 	}
-	records, err := csv.NewReader(bytes.NewReader(data)).ReadAll()
+	// A program that saved the file again can have put a byte order mark first.
+	reader := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(data, []byte("\ufeff"))))
+	first, err := reader.Read()
+	if err == io.EOF {
+		return nil // Empty state file
+	}
+	// Anything else, such as the jobs CSV given for the state file by mistake,
+	// would read as a state with no jobs, and the first save would replace it.
+	if err != nil || len(first) < len(header) || !slices.Equal(first[:len(header)], header) {
+		return reporting.UsageError(fmt.Errorf("%s does not start with a state file's header (%s,...) and was left as it is: "+
+			"give the state a file of its own or, if another program changed this one, restore it or save it with commas",
+			m.filePath, strings.Join(header[:3], ",")))
+	}
+	records, err := reader.ReadAll()
 	if err != nil {
 		return fmt.Errorf("failed to read state CSV: %w", err)
 	}
 
-	if len(records) < 2 {
-		return nil // Empty state file
-	}
-
-	// Expected header: Index,JobName,Directory,TarPath,TarStatus,FileID,UploadStatus,JobID,SubmitStatus,ExtraFileIDs,ErrorMessage,LastUpdated
-	for i := 1; i < len(records); i++ {
-		record := records[i]
-		if len(record) < 12 {
-			continue
-		}
-
+	for _, record := range records {
 		var index int
 		fmt.Sscanf(record[0], "%d", &index)
 
@@ -163,9 +172,6 @@ func (m *Manager) saveUnlocked() error {
 	var buf bytes.Buffer
 	writer := csv.NewWriter(&buf)
 
-	// Write header
-	header := []string{"Index", "JobName", "Directory", "TarPath", "TarStatus", "FileID",
-		"UploadStatus", "JobID", "SubmitStatus", "ExtraFileIDs", "ErrorMessage", "LastUpdated"}
 	if err := writer.Write(header); err != nil {
 		return fmt.Errorf("failed to write state header: %w", err)
 	}

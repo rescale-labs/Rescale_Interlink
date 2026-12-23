@@ -57,6 +57,10 @@ func TestDOEPrintsAStateFileOfTheSweepsOwn(t *testing.T) {
 		if err != nil || !strings.Contains(out, state+" already exists") {
 			t.Errorf("%s again: %v, and no note that %s already exists:\n%s", tt.output, err, state, out)
 		}
+		// It can be another sweep's, whose cases have the same names.
+		if !strings.Contains(out, "with other values and the same case names") {
+			t.Errorf("%s again: the note does not say that another sweep's state file counts:\n%s", tt.output, out)
+		}
 		// The file may be the user's own, so the note does not advise deleting it.
 		if strings.Contains(strings.ToLower(out), "delete") {
 			t.Errorf("%s again: the note advises deleting the file:\n%s", tt.output, out)

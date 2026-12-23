@@ -352,3 +352,27 @@ func TestPURRunNamesTheIDsItCreates(t *testing.T) {
 		}
 	}
 }
+
+// A jobs CSV given for the state file too is refused, and stays as it is: no
+// job is created, and the refusal is the user's own error.
+func TestPURKeepsAJobsCSVGivenAsTheStateFile(t *testing.T) {
+	usePURConfig(t)
+	t.Chdir(t.TempDir())
+	writeOutcomeFiles(t, ",case_1,user_included,./solve.sh,emerald,4,1.0,1,,F1,yes\n", "")
+	fake := &fakePlatform{}
+	fake.use(t)
+	before, _ := os.ReadFile("jobs.csv")
+
+	for _, args := range [][]string{{"run"}, {"resume"}, {"resume", "--dry-run"}, {"submit-existing"}} {
+		var err error
+		captureStdout(t, func() {
+			err = runPURCommand(t, newPURCmd(), append(args, "--jobs-csv", "jobs.csv", "--state", "jobs.csv")...)
+		})
+		if err == nil || !strings.Contains(err.Error(), "jobs.csv does not start with a state file's header") || !reporting.IsUsageError(err) {
+			t.Errorf("pur %v returned %v, want the state file refused as the user's own error", args, err)
+		}
+	}
+	if after, _ := os.ReadFile("jobs.csv"); string(after) != string(before) || fake.creates != 0 {
+		t.Errorf("%d job(s) created, and jobs.csv now holds\n%s", fake.creates, after)
+	}
+}

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/rescale/rescale-int/internal/models"
+	"github.com/rescale/rescale-int/internal/reporting"
 )
 
 // TestConcurrentTransitionsDoNotRaceWithCheckpoints reproduces F16 under -race:
@@ -296,6 +297,45 @@ func TestInMemoryManagerWritesNothing(t *testing.T) {
 			names = append(names, entry.Name())
 		}
 		t.Errorf("a run with no state file wrote %v into the working directory", names)
+	}
+}
+
+// A file that is not a state file is refused rather than loaded as a state with
+// no jobs, which the first save would replace it with. An empty file, and a
+// state that another program saved with a byte order mark, still load.
+func TestLoadRefusesAnotherKindOfFile(t *testing.T) {
+	const head = "Index,JobName,Directory,TarPath,TarStatus,FileID,UploadStatus,JobID,SubmitStatus,ExtraFileIDs,ErrorMessage,LastUpdated\n"
+	const row = "1,job_1,,,skipped,,skipped,J1,success,,,2026-01-02T03:04:05Z\n"
+	for name, tc := range map[string]struct {
+		content string
+		refused bool
+		jobs    int
+	}{
+		"empty":                    {"", false, 0},
+		"header alone":             {head, false, 0},
+		"byte order mark":          {"\ufeff" + head + row, false, 1},
+		"byte order mark, quotes":  {"\ufeff" + strings.Replace(head, "Index", `"Index"`, 1) + row, false, 1},
+		"jobs CSV":                 {"Directory,JobName,AnalysisCode,Command,CoreType,CoresPerSlot,WalltimeHours,Slots,LicenseSettings\nrun_1,run_1,user_included,./run.sh,emerald,4,1.0,1,\n", true, 0},
+		"jobs CSV, no rows":        {"Directory,JobName,AnalysisCode\n", true, 0},
+		"semicolons":               {strings.ReplaceAll(head+row, ",", ";"), true, 0},
+		"a script":                 {"#!/bin/sh\n./run.sh\n", true, 0},
+		"a script that is no CSV":  {"echo \"run\"\n", true, 0},
+		"state rows and no header": {row, true, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "file")
+			if err := os.WriteFile(path, []byte(tc.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			mgr := NewManager(path)
+			err := mgr.Load()
+			if (err != nil) != tc.refused || (tc.refused && !reporting.IsUsageError(err)) {
+				t.Errorf("Load returned %v, want a refusal that is the user's own: %v", err, tc.refused)
+			}
+			if got := len(mgr.GetAllStates()); got != tc.jobs {
+				t.Errorf("%d jobs loaded, want %d", got, tc.jobs)
+			}
+		})
 	}
 }
 
