@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/rescale/rescale-int/internal/api"
+	"github.com/rescale/rescale-int/internal/reporting"
 )
 
 // SplitFolderPath splits a remote folder path into its segments, accepting both
@@ -23,7 +24,7 @@ func SplitFolderPath(path string) ([]string, error) {
 			continue
 		}
 		if segment == ".." {
-			return nil, fmt.Errorf("invalid folder path %q: %q segments are not supported", path, "..")
+			return nil, reporting.UsageError(fmt.Errorf("invalid folder path %q: %q segments are not supported", path, ".."))
 		}
 		segments = append(segments, segment)
 	}

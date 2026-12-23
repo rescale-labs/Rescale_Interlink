@@ -15,7 +15,8 @@ import (
 )
 
 // A run the user stops ends its log as stopped: not as completed, and not as
-// an error, as when the stop cut off the upload of a common input file.
+// an error, as when the stop cut off the search for the upload folder or the
+// upload of a common input file. No job of it failed.
 func TestStoppedRunLogsThatItWasStopped(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, `{"detail":"refused"}`, http.StatusBadRequest)
@@ -26,7 +27,11 @@ func TestStoppedRunLogsThatItWasStopped(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for name, files := range map[string][]string{"stopped": nil, "stopped during the common file's upload": {common}} {
+	for name, opts := range map[string]RunOptions{
+		"stopped": {},
+		"stopped during the common file's upload":         {CommonInputFiles: []string{common}},
+		"stopped during the search for the upload folder": {UploadFolder: "runs"},
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("HOME", t.TempDir())
 			// The engine's own client goes to a proxy on a closed local port, and
@@ -44,8 +49,7 @@ func TestStoppedRunLogsThatItWasStopped(t *testing.T) {
 
 			ctx, stop := context.WithCancel(context.Background())
 			stop()
-			_ = engine.RunFromSpecsWithOptions(ctx, []models.JobSpec{job}, filepath.Join(t.TempDir(), "state.csv"),
-				RunOptions{CommonInputFiles: files})
+			_ = engine.RunFromSpecsWithOptions(ctx, []models.JobSpec{job}, filepath.Join(t.TempDir(), "state.csv"), opts)
 
 			var logged []string
 			for len(logs) > 0 {
@@ -55,6 +59,9 @@ func TestStoppedRunLogsThatItWasStopped(t *testing.T) {
 			if !strings.Contains(all, "Pipeline stopped by user") ||
 				strings.Contains(all, "Pipeline completed successfully") || strings.Contains(all, "Pipeline error") {
 				t.Errorf("a stopped run logged\n%s\nwant it stopped, and neither completed nor an error", all)
+			}
+			if _, _, failed, _, _ := engine.GetRunStats(); failed > 0 {
+				t.Errorf("%d job(s) of a stopped run failed, want none", failed)
 			}
 		})
 	}

@@ -179,8 +179,8 @@ func sameAPIClient(a, b *config.Config) bool {
 // ErrClientNotCurrent is why a run does not start while the API client in use
 // was built from other connection settings than the run's: it would go to the
 // account, platform or proxy of the settings before.
-var ErrClientNotCurrent = errors.New("the connection settings were changed and the new ones are not in use yet: " +
-	"wait a moment and start again, or apply them again in the Setup tab")
+var ErrClientNotCurrent = reporting.UsageError(errors.New("the connection settings were changed and the new ones are not in use yet: " +
+	"wait a moment and start again, or apply them again in the Setup tab"))
 
 // ClientServes returns ErrClientNotCurrent unless the API client in use was
 // built from cfg's connection settings. It was not while the client for a
@@ -484,7 +484,80 @@ func (e *Engine) ScanToSpecs(template models.JobSpec, opts ScanOptions) ([]model
 
 // RunFromSpecsWithOptions executes the pipeline from an in-memory job list with
 // additional PUR options (extra input files, decompress flag, tar cleanup).
+//
+// The GUI already shows the run by then (StartRun) and reads one that ends with
+// no job failed as completed. So a run that is refused, or whose set-up fails,
+// ends as one that fails later does: its jobs failed, each with the reason, a
+// completion event and a log line.
 func (e *Engine) RunFromSpecsWithOptions(ctx context.Context, jobs []models.JobSpec, stateFile string, opts RunOptions) error {
+	e.mu.Lock()
+	ctx, e.cancel = context.WithCancel(ctx)
+	// Safety fallback — if state wasn't already initialized by StartRun()
+	if e.state == nil {
+		e.state = state.NewManager(stateFile)
+	}
+	st := e.state
+	e.mu.Unlock()
+
+	startTime := time.Now()
+	err := e.runPipeline(ctx, st, jobs, opts)
+	duration := time.Since(startTime)
+
+	if err != nil && ctx.Err() == nil {
+		e.failWaitingJobs(st, jobs, err)
+	}
+
+	// Emit completion event
+	stats := e.publishComplete(duration)
+
+	// Only report if all jobs failed, not cancelled, and there were jobs to run,
+	// on the first job error that warrants a report: the pipeline's roll-up
+	// names no cause, and a job an upload lock refused is the user's to act on.
+	if stats.Failed > 0 && stats.Completed == 0 && ctx.Err() == nil {
+		reporting.ClassifyAndPublish(e.eventBus, err, reporting.CategoryPURPipeline, "run")
+	}
+
+	// A stopped run reads as stopped whatever the pipeline returned: nil, or
+	// the error of the common-file upload the stop cut off.
+	switch {
+	case ctx.Err() != nil:
+		e.publishLog(events.InfoLevel, "Pipeline stopped by user", "run", "")
+	case err != nil:
+		e.publishLog(events.ErrorLevel, fmt.Sprintf("Pipeline error: %v", err), "run", "")
+	default:
+		e.publishLog(events.InfoLevel, fmt.Sprintf("Pipeline completed successfully in %s", duration.Round(time.Second)), "run", "")
+	}
+	return err
+}
+
+// failWaitingJobs fails each job the run ended without starting, with err as
+// the reason: the run was refused, or its set-up or a common input file failed.
+// A single job has no row until its pipeline starts, so one is made for it.
+func (e *Engine) failWaitingJobs(st *state.Manager, jobs []models.JobSpec, err error) {
+	for i, job := range jobs {
+		row := st.GetState(i + 1)
+		if row == nil {
+			row = st.InitializeState(i+1, job.JobName, job.Directory)
+		}
+		if row.SubmitStatus != "pending" {
+			continue
+		}
+		row.SubmitStatus, row.ErrorMessage = "failed", err.Error()
+		if saveErr := st.UpdateState(row); saveErr != nil {
+			e.publishLog(events.WarnLevel, fmt.Sprintf("Failed to save the job's state: %v", saveErr), "run", row.JobName)
+		}
+		e.eventBus.Publish(&events.StateChangeEvent{
+			BaseEvent:    events.BaseEvent{EventType: events.EventStateChange, Time: time.Now()},
+			JobName:      row.JobName,
+			Stage:        "submit",
+			NewStatus:    "failed",
+			ErrorMessage: row.ErrorMessage,
+		})
+	}
+}
+
+// runPipeline sets the run up and runs it to its end.
+func (e *Engine) runPipeline(ctx context.Context, st *state.Manager, jobs []models.JobSpec, opts RunOptions) error {
 	e.mu.RLock()
 	cfg := opts.Config
 	if cfg == nil {
@@ -493,60 +566,35 @@ func (e *Engine) RunFromSpecsWithOptions(ctx context.Context, jobs []models.JobS
 	e.mu.RUnlock()
 
 	if cfg.APIKey == "" {
-		return fmt.Errorf("API key not configured - please enter your API key in the Setup tab and click 'Apply Changes' before running jobs")
+		return reporting.UsageError(errors.New("API key not configured - please enter your API key in the Setup tab and click 'Apply Changes' before running jobs"))
 	}
 	if err := e.ClientServes(cfg); err != nil {
 		return err
 	}
 
 	if len(jobs) == 0 {
-		return fmt.Errorf("no jobs provided")
+		return reporting.UsageError(errors.New("no jobs provided"))
 	}
-
-	e.mu.Lock()
-
-	// Create cancellable context
-	ctx, e.cancel = context.WithCancel(ctx)
 
 	e.publishLog(events.InfoLevel, fmt.Sprintf("Starting pipeline with %d jobs (in-memory, with options)...", len(jobs)), "run", "")
 
-	// Safety fallback — if state wasn't already initialized by StartRun()
-	if e.state == nil {
-		e.state = state.NewManager(stateFile)
-	}
-
 	// Resolve the upload folder path to an ID before any upload starts, so a bad
-	// path fails the run up front rather than after tarring has begun.
-	//
-	// The resolve is one API round trip per path segment, so it runs outside the
-	// lock for the same reason RefreshAPIClient builds its client outside it: a
-	// slow link or a proxy warmup would otherwise block every RLock accessor
-	// (GetConfig, API, TransferService, FileService) for the duration, which the
-	// user sees as the GUI freezing the moment they press Run.
+	// path fails the run up front rather than after tarring has begun. It is one
+	// API round trip per path segment, so no lock is held: everything that calls
+	// GetConfig or API would freeze for as long.
 	var uploadFolderID string
 	if opts.UploadFolder != "" || opts.UploadFolderParent != "" {
-		apiClient := e.apiClient
-		e.mu.Unlock()
-
-		folderID, ferr := folder.ResolveOrCreatePath(ctx, apiClient, opts.UploadFolderParent, opts.UploadFolder)
-
-		e.mu.Lock()
-		if ferr != nil {
-			e.mu.Unlock()
-			e.publishLog(events.ErrorLevel, fmt.Sprintf("Failed to resolve upload folder: %v", ferr), "run", "")
-			return ferr
+		var err error
+		uploadFolderID, err = folder.ResolveOrCreatePath(ctx, e.API(), opts.UploadFolderParent, opts.UploadFolder)
+		if err != nil {
+			return fmt.Errorf("failed to resolve upload folder: %w", err)
 		}
-		uploadFolderID = folderID
-		e.publishLog(events.InfoLevel, fmt.Sprintf("Uploads target folder %s", folderID), "run", "")
+		e.publishLog(events.InfoLevel, fmt.Sprintf("Uploads target folder %s", uploadFolderID), "run", "")
 	}
 
 	// Create pipeline directly from JobSpecs with shared state manager and extra input files
-	pip, err := pipeline.NewPipeline(cfg, e.apiClient, jobs, pipeline.PipelineOptions{
-		// StateFile guards the window opened by the unlocked folder resolve
-		// above: a concurrent ResetRun can nil e.state before the relock, and
-		// the pipeline must not silently fall back to a pathless manager.
-		StateFile:        stateFile,
-		ExistingState:    e.state,
+	pip, err := pipeline.NewPipeline(cfg, e.API(), jobs, pipeline.PipelineOptions{
+		ExistingState:    st,
 		CommonInputFiles: opts.CommonInputFiles,
 		DecompressCommon: opts.DecompressCommon,
 		UploadFolderID:   uploadFolderID,
@@ -554,9 +602,7 @@ func (e *Engine) RunFromSpecsWithOptions(ctx context.Context, jobs []models.JobS
 		RmTarOnSuccess:   opts.RmTarOnSuccess,
 	})
 	if err != nil {
-		e.mu.Unlock()
-		e.publishLog(events.ErrorLevel, fmt.Sprintf("Failed to create pipeline: %v", err), "run", "")
-		return err
+		return fmt.Errorf("failed to create pipeline: %w", err)
 	}
 
 	pip.SetSyncUploader(&syncUploaderAdapter{ts: e.transferService})
@@ -583,7 +629,7 @@ func (e *Engine) RunFromSpecsWithOptions(ctx context.Context, jobs []models.JobS
 			jobName, stage, newStatus, uploadProgress), "engine", "")
 
 		if stage == "upload" && uploadProgress > 0 {
-			e.state.UpdateUploadProgressByName(jobName, uploadProgress)
+			st.UpdateUploadProgressByName(jobName, uploadProgress)
 		}
 
 		e.eventBus.Publish(&events.StateChangeEvent{
@@ -600,34 +646,7 @@ func (e *Engine) RunFromSpecsWithOptions(ctx context.Context, jobs []models.JobS
 		})
 	})
 
-	e.mu.Unlock()
-
-	// Run the pipeline
-	startTime := time.Now()
-	err = pip.Run(ctx)
-	duration := time.Since(startTime)
-
-	// Emit completion event
-	stats := e.publishComplete(duration)
-
-	// Only report if all jobs failed, not cancelled, and there were jobs to run,
-	// on the first job error that warrants a report: the pipeline's roll-up
-	// names no cause, and a job an upload lock refused is the user's to act on.
-	if stats.Failed > 0 && stats.Completed == 0 && ctx.Err() == nil {
-		reporting.ClassifyAndPublish(e.eventBus, err, reporting.CategoryPURPipeline, "run")
-	}
-
-	// A stopped run reads as stopped whatever the pipeline returned: nil, or
-	// the error of the common-file upload the stop cut off.
-	switch {
-	case ctx.Err() != nil:
-		e.publishLog(events.InfoLevel, "Pipeline stopped by user", "run", "")
-	case err != nil:
-		e.publishLog(events.ErrorLevel, fmt.Sprintf("Pipeline error: %v", err), "run", "")
-	default:
-		e.publishLog(events.InfoLevel, fmt.Sprintf("Pipeline completed successfully in %s", duration.Round(time.Second)), "run", "")
-	}
-	return err
+	return pip.Run(ctx)
 }
 
 // Stop cancels any running operations
