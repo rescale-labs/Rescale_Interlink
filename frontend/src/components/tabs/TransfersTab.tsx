@@ -14,7 +14,7 @@ import {
   ChevronDownIcon,
 } from '@heroicons/react/24/outline'
 import clsx from 'clsx'
-import { useTransferStore, TransferTask, TransferBatch, Enumeration, extractDiskSpaceInfo, formatSpeed, formatETA, BATCH_PAGE_SIZE } from '../../stores'
+import { useTransferStore, TransferTask, TransferBatch, Enumeration, extractDiskSpaceInfo, byLatestEnd, formatSpeed, formatETA, BATCH_PAGE_SIZE } from '../../stores'
 import { useTabNavigation } from '../../App'
 import { formatSize as formatSizeWith } from '../../utils/formatSize'
 
@@ -770,10 +770,7 @@ export function TransfersTab() {
     }
 
     // Fingerprint: use task ID + completedAt, which changes on each failure attempt
-    const sorted = [...failedDiskSpace].sort((a, b) =>
-      (b.completedAt || '').localeCompare(a.completedAt || '')
-    )
-    const latest = sorted[0]
+    const latest = [...failedDiskSpace].sort(byLatestEnd)[0]
     const fingerprint = `${latest.id}:${latest.completedAt || Date.now()}`
 
     setDiskSpaceIncident({

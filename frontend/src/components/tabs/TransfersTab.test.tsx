@@ -26,6 +26,14 @@ const daemonBatch = (overrides: Partial<wailsapp.DaemonBatchStatsDTO> = {}): wai
   totalBytes: 5120, progress: 1, speed: 0, totalKnown: true, ...overrides,
 })
 
+// An auto-download that ran out of disk space.
+const failedTask = (id: string, completedAt: number): wailsapp.DaemonTransferTaskDTO => ({
+  id, type: 'download', state: 'failed', name: `${id}.dat`, source: id, dest: `/downloads/${id}.dat`,
+  size: 1024, progress: 0, speed: 0, error: 'insufficient disk space: have 1.0 GB available, need 2.0 GB',
+  sourceLabel: 'Daemon', batchId: 'daemon-batch', batchLabel: 'job-1',
+  createdAt: 1_790_000_000_000, startedAt: 1_790_000_001_000, completedAt,
+})
+
 const showDaemon = (snapshot: Partial<wailsapp.DaemonTransferSnapshotDTO>) => {
   app.GetDaemonTransferSnapshot.mockResolvedValue({ tasks: [], batches: [], ...snapshot })
   render(<TransfersTab />)
@@ -54,5 +62,14 @@ describe('TransfersTab auto-download batches', () => {
 
     expect(await screen.findByText('100% — Completed 1 of 1 files')).toBeInTheDocument()
     expect(screen.queryByText(/No files to download/)).toBeNull()
+  })
+})
+
+describe('TransfersTab auto-download failures', () => {
+  it('shows the disk space banner when two files failed for lack of space', async () => {
+    showDaemon({ tasks: [failedTask('a', 1_790_000_002_000), failedTask('b', 1_790_000_003_000)] })
+
+    expect(await screen.findByText('2 downloads failed: insufficient disk space.')).toBeInTheDocument()
+    expect(screen.getAllByText('No disk space')).toHaveLength(2)
   })
 })

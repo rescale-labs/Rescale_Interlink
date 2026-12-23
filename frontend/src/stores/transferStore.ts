@@ -30,6 +30,13 @@ export function extractDiskSpaceInfo(error: string): { available: string; needed
   return { available: availMatch[1], needed: needMatch ? needMatch[1] : 'unknown' }
 }
 
+// Orders transfers latest-ended first. Compares times, not their text: the
+// GUI's own transfers carry this machine's UTC offset, the daemon's carry UTC.
+export function byLatestEnd(a: TransferTask, b: TransferTask): number {
+  const endedAt = (t: TransferTask) => new Date(t.completedAt || 0).getTime() || 0
+  return endedAt(b) - endedAt(a)
+}
+
 export interface Enumeration {
   id: string
   folderName: string
@@ -133,6 +140,12 @@ export function formatETA(etaMs: number): string {
   const hours = Math.floor(minutes / 60)
   const remainingMinutes = minutes % 60
   return `${hours}h ${remainingMinutes}m`
+}
+
+// The daemon sends times as Unix milliseconds, and none for a step not reached.
+// A transfer carries them as text, as the GUI's own transfers do.
+function isoTime(unixMs?: number): string {
+  return unixMs ? new Date(unixMs).toISOString() : ''
 }
 
 // Convert DTO to enhanced TransferTask
@@ -275,27 +288,24 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
       const snapshot = await App.GetDaemonTransferSnapshot()
       if (!snapshot) return
 
-      const daemonTasks = (snapshot.tasks || []).map((t): TransferTask => {
-        const base: wailsapp.TransferTaskDTO = {
-          id: t.id,
-          type: t.type,
-          state: t.state,
-          name: t.name,
-          source: t.source,
-          dest: t.dest,
-          size: t.size,
-          progress: t.progress,
-          speed: t.speed,
-          error: t.error || '',
-          sourceLabel: t.sourceLabel,
-          batchID: t.batchId,
-          batchLabel: t.batchLabel,
-          createdAt: t.createdAt,
-          startedAt: t.startedAt || 0,
-          completedAt: t.completedAt || 0,
-        } as unknown as wailsapp.TransferTaskDTO
-        return enhanceTask(base)
-      })
+      const daemonTasks = (snapshot.tasks || []).map((t) => enhanceTask({
+        id: t.id,
+        type: t.type,
+        state: t.state,
+        name: t.name,
+        source: t.source,
+        dest: t.dest,
+        size: t.size,
+        progress: t.progress,
+        speed: t.speed,
+        error: t.error || '',
+        sourceLabel: t.sourceLabel,
+        batchID: t.batchId,
+        batchLabel: t.batchLabel,
+        createdAt: isoTime(t.createdAt),
+        startedAt: isoTime(t.startedAt),
+        completedAt: isoTime(t.completedAt),
+      }))
 
       const daemonBatches = (snapshot.batches || []).map((b): TransferBatch => ({
         batchID: b.batchId,

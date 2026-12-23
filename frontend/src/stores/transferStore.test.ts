@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { wailsapp } from '../../wailsjs/go/models'
-import { useTransferStore, classifyError, BATCH_PAGE_SIZE, type Enumeration } from './transferStore'
+import { useTransferStore, classifyError, byLatestEnd, BATCH_PAGE_SIZE, type Enumeration, type TransferTask } from './transferStore'
 
 // The shared setup mock doesn't carry the batch/daemon bindings this store uses,
 // so this file declares its own; it overrides the setup mock for this module.
@@ -276,6 +276,19 @@ describe('transferStore fetch namespaces', () => {
     }])
   })
 
+  it('gives a daemon task its times as text, empty for a step not reached', async () => {
+    vi.mocked(App.GetDaemonTransferSnapshot).mockResolvedValue(wailsapp.DaemonTransferSnapshotDTO.createFrom({
+      tasks: [{ id: 'daemon-task', sourceLabel: 'Daemon', createdAt: 1_790_000_000_500, startedAt: 1_790_000_001_000 }],
+      batches: [],
+    }))
+
+    await useTransferStore.getState().fetchDaemonSnapshot()
+
+    expect(useTransferStore.getState().tasks[0]).toMatchObject({
+      createdAt: '2026-09-21T14:13:20.500Z', startedAt: '2026-09-21T14:13:21.000Z', completedAt: '',
+    })
+  })
+
   it('a full poll tick leaves both namespaces populated', async () => {
     vi.mocked(App.GetUngroupedTransferTasks).mockResolvedValue([taskDTO({ id: 'local-task' })])
     vi.mocked(App.GetTransferBatches).mockResolvedValue([batchDTO({ batchID: 'local-batch' })])
@@ -291,6 +304,20 @@ describe('transferStore fetch namespaces', () => {
     const { tasks, batches } = useTransferStore.getState()
     expect(tasks.map(t => t.id).sort()).toEqual(['daemon-task', 'local-task'])
     expect(batches.map(b => b.batchID).sort()).toEqual(['daemon-batch', 'local-batch'])
+  })
+})
+
+describe('byLatestEnd', () => {
+  const ended = (id: string, completedAt?: unknown) => ({ id, completedAt }) as TransferTask
+
+  it('orders by the moment, whatever the UTC offset, unfinished last', () => {
+    const tasks = [ended('none'), ended('daemon', '2026-12-23T01:00:00.000Z'), ended('gui', '2026-12-22T18:00:00-08:00')]
+    expect(tasks.sort(byLatestEnd).map(t => t.id)).toEqual(['gui', 'daemon', 'none'])
+  })
+
+  it('takes a value of the wrong type without throwing', () => {
+    const tasks = [ended('object', {}), ended('text', 'soon'), ended('number', 1_790_000_000_000)]
+    expect(tasks.sort(byLatestEnd)[0].id).toBe('number')
   })
 })
 

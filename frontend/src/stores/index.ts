@@ -3,7 +3,7 @@ export { useConfigStore } from './configStore';
 export { useLogStore } from './logStore';
 export { useFileBrowserStore, selectRemoteDestination } from './fileBrowserStore';
 export type { BrowseMode, RemoteBrowserState } from './fileBrowserStore';
-export { useTransferStore, extractDiskSpaceInfo, formatSpeed, formatETA, BATCH_PAGE_SIZE } from './transferStore';
+export { useTransferStore, extractDiskSpaceInfo, byLatestEnd, formatSpeed, formatETA, BATCH_PAGE_SIZE } from './transferStore';
 export type { TransferTask, TransferBatch, Enumeration } from './transferStore';
 export { useJobStore, DEFAULT_JOB_TEMPLATE } from './jobStore';
 export type { AnalysisCode, Project } from './jobStore';
