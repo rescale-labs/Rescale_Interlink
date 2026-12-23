@@ -179,7 +179,7 @@ var (
 	homePathRe = regexp.MustCompile(`(/Users/[^/]+|/home/[^/]+|C:\\Users\\[^\\]+)`)
 )
 
-// RedactError strips sensitive data from an error message using an allowlist approach.
+// RedactError strips sensitive data from an error message, pattern by pattern.
 // On top of RedactSecrets it removes hex tokens, URL query params, email
 // addresses, auth tokens and home directories: a report leaves the machine.
 func RedactError(msg string) string {

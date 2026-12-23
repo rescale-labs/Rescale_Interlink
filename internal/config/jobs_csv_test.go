@@ -132,6 +132,3 @@ func TestParseLicenseJSON(t *testing.T) {
 		})
 	}
 }
-
-// parseJobRow is not exported, so we can't test it directly.
-// We test it indirectly through LoadJobsCSV

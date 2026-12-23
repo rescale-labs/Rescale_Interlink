@@ -190,7 +190,7 @@ func TestCooldownMergeExtends(t *testing.T) {
 	}
 }
 
-// TestCooldownRemaining returns zero when no cooldown active.
+// TestCooldownRemainingNoCooldown verifies zero is returned when no cooldown is active.
 func TestCooldownRemainingNoCooldown(t *testing.T) {
 	rl := NewRateLimiter(1.0, 1.0)
 

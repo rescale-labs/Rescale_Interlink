@@ -89,7 +89,7 @@ func (c *Client) sendRequest(ctx context.Context, req *Request) (*Response, erro
 //   - If Wait: sleeps the indicated duration, then loops back
 //   - On connection error: returns ErrCoordinatorUnreachable immediately
 //
-// The loop is essential for slow scopes like job-submission (0.139 req/sec = ~7s between tokens).
+// The loop is essential for slow scopes like job-submission (0.236 req/sec = ~4s between tokens).
 // A premature fallback would bypass the coordinator under normal operation.
 func (c *Client) Acquire(ctx context.Context, baseURL, keyHash string, scope ratelimit.Scope) error {
 	for {

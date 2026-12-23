@@ -32,7 +32,8 @@ var ErrCoordinatorUnreachable = errors.New("coordinator unreachable")
 // the cross-process rate limit coordinator. This avoids a circular import
 // between ratelimit and ratelimit/coordinator packages.
 //
-// The coordinator package implements this interface via its Client type.
+// The coordinator package implements this interface via the adapter around its
+// Client type.
 type CoordinatorClient interface {
 	// Acquire blocks until the coordinator grants a token or ctx is cancelled.
 	// Returns ErrCoordinatorUnreachable on connection failure (the ONLY path to local fallback).
@@ -551,7 +552,8 @@ func (s *LimiterStore) SetStaleConnectionCleanup(fn func()) {
 
 // BeginTransferActivity signals that a transfer batch is active.
 // Starts a coordinator keepalive if not already running.
-// Called from transfer.RunBatch/RunBatchFromChannel to cover both GUI and CLI paths.
+// Called from transfer.RunBatch/RunBatchFromChannel, and by the uploads and
+// retries that run outside them.
 func (s *LimiterStore) BeginTransferActivity() {
 	// Resolved before taking keepaliveMu so the two mutexes are never held at
 	// once. Nothing acquires them in the opposite order today, and keeping them

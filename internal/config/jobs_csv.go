@@ -196,7 +196,7 @@ func LoadJobsCSV(path string) ([]models.JobSpec, error) {
 	return jobs, nil
 }
 
-// validateLicenseJSON validates that license settings is valid JSON and returns a map
+// validateLicenseJSON validates that license settings is a non-empty JSON object
 func validateLicenseJSON(licenseJSON string) error {
 	licenseJSON = strings.TrimSpace(licenseJSON)
 	if licenseJSON == "" {

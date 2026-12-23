@@ -394,7 +394,8 @@ func (rl *RateLimiter) timeUntilNextTokenUnlocked() time.Duration {
 	return wait
 }
 
-// GetCurrentTokens returns the current number of tokens (for testing/debugging).
+// GetCurrentTokens returns the current number of tokens, for the coordinator's
+// status and for tests.
 func (rl *RateLimiter) GetCurrentTokens() float64 {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()

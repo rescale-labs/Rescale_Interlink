@@ -494,7 +494,8 @@ func authScheme(apiKey string) string {
 }
 
 // getStringField safely extracts a string value from a map[string]interface{}
-// Returns empty string and logs a warning if the key is missing or not a string
+// Returns empty string if the key is missing, and logs a warning too if its
+// value is not a string
 func getStringField(m map[string]interface{}, key string, context string) string {
 	if m == nil {
 		return ""
@@ -2797,7 +2798,8 @@ type JobTag struct {
 }
 
 // GetJobTags retrieves all tags for a job.
-// Used by auto-download eligibility engine to check correctness tags.
+// Used by auto-download eligibility engine to check for the tag a job set to
+// "Conditional" needs, and for the tags clients leave on jobs they download.
 func (c *Client) GetJobTags(ctx context.Context, jobID string) ([]string, error) {
 	path := fmt.Sprintf("/api/v3/jobs/%s/tags/", jobID)
 

@@ -12,19 +12,8 @@ import (
 // This error is returned when attempting to upload a file that would create a duplicate.
 var ErrFileAlreadyExists = errors.New("file already exists")
 
-// IsFileExistsError checks if an error indicates a duplicate file.
-//
-// This function detects "file already exists" errors from multiple sources:
-//  1. Wrapped ErrFileAlreadyExists error
-//  2. HTTP 409 Conflict status code
-//  3. Error messages containing "already exists", "duplicate", or "conflict"
-//
-// Usage:
-//
-//	cloudFile, err := upload.UploadFileToFolder(...)
-//	if api.IsFileExistsError(err) {
-//	    // Handle conflict
-//	}
+// IsFileExistsError checks if an error indicates a duplicate file: it wraps
+// ErrFileAlreadyExists, or its message holds one of the phrases below.
 func IsFileExistsError(err error) bool {
 	if err == nil {
 		return false

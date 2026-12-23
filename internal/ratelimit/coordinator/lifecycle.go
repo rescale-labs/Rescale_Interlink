@@ -63,12 +63,11 @@ func ReadPIDFile() int {
 // Returns a connected Client, or an error if the coordinator cannot be reached.
 //
 // Steps:
-//  1. Try connecting to existing coordinator (500ms timeout)
-//  2. If connected: return client
-//  3. Check PID file — if valid PID exists, wait up to 3s for socket
-//  4. If no coordinator: spawn via exec.Command(os.Executable(), "ratelimit-coordinator", "run")
-//  5. Wait up to 3s for socket to appear
-//  6. Connect and return client, or return error
+//  1. Try connecting to existing coordinator (500ms timeout), and return client if connected
+//  2. Check PID file — if valid PID exists, wait up to 3s for socket
+//  3. If no coordinator: spawn via exec.Command(os.Executable(), "ratelimit-coordinator", "run")
+//  4. Wait up to 3s for socket to appear
+//  5. Connect and return client, or return error
 func EnsureCoordinator() (*Client, error) {
 	path, err := SocketPath()
 	if err != nil {

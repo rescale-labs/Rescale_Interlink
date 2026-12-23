@@ -37,7 +37,7 @@ type ScopeConfig struct {
 // Rules are matched in order of specificity: longer patterns and method-specific
 // rules take precedence over shorter/wildcard ones.
 type EndpointRule struct {
-	// Pattern is a path prefix to match against (e.g., "/api/v2/jobs/").
+	// Pattern is a part of the path to match (e.g., "/api/v2/jobs/" or "/submit/").
 	// Matched using strings.Contains for flexibility with path parameters.
 	Pattern string
 

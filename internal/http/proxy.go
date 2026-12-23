@@ -196,8 +196,8 @@ func warmupProxy(client *nethttp.Client, cfg *config.Config) error {
 }
 
 // WarmupProxyConnection performs a standalone proxy warmup using a temporary HTTP client.
-// Called before each upload in Basic proxy mode to prevent proxy session expiry
-// during long batch runs. This is separate from the startup warmup in
+// Called in Basic proxy mode before transfers and credential requests, to prevent
+// proxy session expiry during long batch runs. This is separate from the startup warmup in
 // ConfigureHTTPClient -- it creates a fresh connection each time.
 // Scoped to Basic proxy mode only (NTLM requires full transport setup).
 func WarmupProxyConnection(ctx context.Context, cfg *config.Config) error {

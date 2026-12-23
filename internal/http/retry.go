@@ -31,11 +31,11 @@ const (
 
 // Config holds retry parameters for ExecuteWithRetry
 type Config struct {
-	// MaxRetries is the maximum number of retry attempts (default: 10)
+	// MaxRetries is how many times the operation may run, the first included
 	MaxRetries int
-	// InitialDelay is the base delay for exponential backoff (default: 200ms)
+	// InitialDelay is the base delay for exponential backoff
 	InitialDelay time.Duration
-	// MaxDelay is the maximum delay between retries (default: 15s)
+	// MaxDelay is the maximum delay between retries
 	MaxDelay time.Duration
 	// MaxElapsed caps the wall-clock time one operation may spend retrying,
 	// counted from its first failure so that an attempt that broke after a long
@@ -178,7 +178,7 @@ func CalculateBackoff(attempt int, initialDelay, maxDelay time.Duration) time.Du
 // ExecuteWithRetry runs an operation with intelligent retry logic
 //
 // Retry strategy:
-//   - Credential errors: Refresh credentials and retry immediately
+//   - Credential errors: Refresh credentials and retry after CredentialRetryPause
 //   - Network/Retryable errors: Exponential backoff with full jitter
 //   - Fatal errors: Return immediately without retry
 //   - Context cancellation: Return immediately
@@ -243,7 +243,7 @@ func ExecuteWithRetry(ctx context.Context, config Config, operation func() error
 			return err
 
 		case ErrorTypeCredential:
-			// Credential errors - force refresh and retry immediately
+			// Credential errors - a brief pause, then the next attempt refreshes them
 			if attempt < config.MaxRetries-1 {
 				credentialRetryPause := CredentialRetryPause
 				// Budget first, then announce: telling the user we are "waiting 1s"
@@ -255,7 +255,7 @@ func ExecuteWithRetry(ctx context.Context, config Config, operation func() error
 				if config.OnRetry != nil {
 					config.OnRetry(attempt+1, err, errType, credentialRetryPause)
 				}
-				// Brief pause before credential refresh (1 second), context-aware
+				// Brief pause before credential refresh, context-aware
 				select {
 				case <-time.After(credentialRetryPause):
 				case <-ctx.Done():
