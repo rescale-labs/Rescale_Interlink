@@ -302,10 +302,8 @@ func (ts *TransferService) executePreRegisteredBatch(ctx context.Context, items 
 
 // StartStreamingDownloadBatch accepts a channel of TransferRequest and registers+dispatches
 // them incrementally as they arrive. Downloads begin within seconds of scan start.
-// The batchCtx is cancelled when CancelBatch is called (via batchCancelFuncs in queue).
-// cancelFn parameter for atomic cancel registration — if non-nil, registered as
-// the batch cancel function so CancelBatch() cancels the caller's context (which propagates
-// to batchCtx). If nil, falls back to internal batchCancel.
+// cancelFn cancels ctx. It is registered as the batch's cancel function before
+// anything else, so CancelBatch stops both the batch and the caller's own work.
 func (ts *TransferService) StartStreamingDownloadBatch(
 	ctx context.Context,
 	requestCh <-chan TransferRequest,
@@ -346,17 +344,9 @@ func (ts *TransferService) startStreamingBatch(
 		return fmt.Errorf("API client not configured")
 	}
 
-	// Create a cancellable batch context — CancelBatch() will cancel this
+	// CancelBatch cancels this through the caller's ctx.
 	batchCtx, batchCancel := context.WithCancel(ctx)
-
-	// Register caller-provided cancelFn if given (cancels the caller's context
-	// → batchCtx). This eliminates the race window between RegisterBatchCancel
-	// and any external override.
-	if cancelFn != nil {
-		ts.queue.RegisterBatchCancel(batchID, cancelFn)
-	} else {
-		ts.queue.RegisterBatchCancel(batchID, batchCancel)
-	}
+	ts.queue.RegisterBatchCancel(batchID, cancelFn)
 
 	// PreRegisterBatch gives the UI something to show immediately, and
 	// implicitly marks scan-in-progress so BatchStats reports TotalKnown=false
@@ -945,6 +935,8 @@ func (ts *TransferService) ExecuteRetry(task *transfer.TransferTask, token trans
 
 	ctx := context.Background()
 
+	// The task keeps its ID: queue.Retry has already put it back to TaskQueued.
+	// One worker, because a retry runs alone and gets the whole thread pool.
 	if task.Type == transfer.TaskTypeUpload {
 		req := TransferRequest{
 			Type:   TransferTypeUpload,
@@ -955,7 +947,7 @@ func (ts *TransferService) ExecuteRetry(task *transfer.TransferTask, token trans
 			// Tags live on the task precisely so a retry still applies them.
 			Tags: task.GetTags(),
 		}
-		ts.executeUploadRetry(ctx, req, task.ID, token, apiClient)
+		ts.executeTask(ctx, req, task.ID, token, apiClient, 1, ts.uploadDirection())
 	} else {
 		// A row for a name refused before any transfer: the name is refused
 		// still, and a retry must not fetch under the file ID instead.
@@ -972,22 +964,8 @@ func (ts *TransferService) ExecuteRetry(task *transfer.TransferTask, token trans
 			Name:   task.Name,
 			Size:   task.Size,
 		}
-		ts.executeDownloadRetry(ctx, req, task.ID, token, apiClient)
+		ts.executeTask(ctx, req, task.ID, token, apiClient, 1, ts.downloadDirection())
 	}
-}
-
-// executeUploadRetry delegates to executeTask with the existing task ID.
-// The task was already reset to TaskQueued by queue.Retry().
-// workerCount=1 — retry is single-file outside batch, gets full thread pool.
-func (ts *TransferService) executeUploadRetry(ctx context.Context, req TransferRequest, taskID string, token transfer.AttemptToken, apiClient *api.Client) {
-	ts.executeTask(ctx, req, taskID, token, apiClient, 1, ts.uploadDirection())
-}
-
-// executeDownloadRetry delegates to executeTask with the existing task ID.
-// The task was already reset to TaskQueued by queue.Retry().
-// workerCount=1 — retry is single-file outside batch, gets full thread pool.
-func (ts *TransferService) executeDownloadRetry(ctx context.Context, req TransferRequest, taskID string, token transfer.AttemptToken, apiClient *api.Client) {
-	ts.executeTask(ctx, req, taskID, token, apiClient, 1, ts.downloadDirection())
 }
 
 func (ts *TransferService) CancelTransfer(taskID string) error {
