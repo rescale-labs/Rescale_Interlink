@@ -793,6 +793,49 @@ func TestUploadStreamingReleasesPlannedMemory(t *testing.T) {
 	}
 }
 
+// slowPartUploader takes a while to send a part, and cuts a file into one small
+// part whatever size the upload was planned for.
+type slowPartUploader struct {
+	fakeStreamingUploader
+	took time.Duration
+}
+
+func (s *slowPartUploader) InitStreamingUpload(ctx context.Context, params transfer.StreamingUploadInitParams) (*transfer.StreamingUpload, error) {
+	params.FileSize = 64
+	return s.fakeStreamingUploader.InitStreamingUpload(ctx, params)
+}
+
+func (s *slowPartUploader) UploadCiphertext(ctx context.Context, u *transfer.StreamingUpload, partIndex int64, ciphertext []byte) (*transfer.PartResult, error) {
+	time.Sleep(s.took)
+	return s.fakeStreamingUploader.UploadCiphertext(ctx, u, partIndex, ciphertext)
+}
+
+// Threads that other transfers free are for parts no worker has taken. With the
+// last part under way no worker is added: one added as the last worker leaves
+// would join a group that is already waited for, and that panic ends every
+// transfer.
+func TestUploadStreamingAddsNoWorkerAfterTheLastPart(t *testing.T) {
+	const planned = 2 << 30 // large enough to be given more threads
+	file := filepath.Join(t.TempDir(), "large.dat")
+	if err := os.WriteFile(file, make([]byte, 64), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		mgr := resources.NewManager(resources.Config{MaxThreads: 32, AutoScale: true, CPUCores: 16, MemoryBudget: 8 << 30})
+		handle := internaltransfer.NewManager(mgr).AllocateTransfer(planned, 32)
+		defer handle.Complete()
+		threads := handle.GetThreads()
+
+		fake := &slowPartUploader{took: 250 * time.Millisecond} // two rounds of the scaler
+		if _, err := uploadStreaming(context.Background(), fake, UploadParams{LocalPath: file, TransferHandle: handle}, planned); err != nil {
+			t.Fatal(err)
+		}
+		if got := handle.GetThreads(); got != threads {
+			t.Errorf("the upload took %d threads more with its last part under way", got-threads)
+		}
+	})
+}
+
 // TestProgressInterpolatorEmptyFile verifies that the progress interpolator
 // handles 0-byte files correctly (no NaN from 0/0 division).
 func TestProgressInterpolatorEmptyFile(t *testing.T) {

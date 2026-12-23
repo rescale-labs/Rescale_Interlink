@@ -16,13 +16,17 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rescale/rescale-int/internal/cloud"
 	"github.com/rescale/rescale-int/internal/cloud/providers/testsupport"
+	"github.com/rescale/rescale-int/internal/constants"
 	"github.com/rescale/rescale-int/internal/crypto" // package name is 'encryption'
 	"github.com/rescale/rescale-int/internal/diskspace"
 	"github.com/rescale/rescale-int/internal/models"
+	"github.com/rescale/rescale-int/internal/resources"
+	internaltransfer "github.com/rescale/rescale-int/internal/transfer"
 )
 
 // waitFor blocks until want reports true, failing the test if it never does.
@@ -670,6 +674,45 @@ func TestDownloadCBCStreamingBoundsTheReorderWindow(t *testing.T) {
 	if !bytes.Equal(got, plaintext) {
 		t.Errorf("downloaded %d bytes, want the original %d", len(got), len(plaintext))
 	}
+}
+
+// Threads that other transfers free are for parts no worker has taken. With the
+// last part under way no worker is added: one added as the last worker leaves
+// would join a group that is already waited for, and that panic ends every
+// transfer.
+func TestDownloadCBCStreamingAddsNoWorkerAfterTheLastPart(t *testing.T) {
+	enc, err := encryption.NewCBCStreamingEncryptor()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ciphertext, err := enc.EncryptPart([]byte("0123456789abcdef"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "results.dat")
+	synctest.Test(t, func(t *testing.T) {
+		mgr := resources.NewManager(resources.Config{MaxThreads: 32, AutoScale: true, CPUCores: 16, MemoryBudget: 8 << 30})
+		handle := internaltransfer.NewManager(mgr).AllocateTransfer(2<<30, 32)
+		defer handle.Complete()
+		threads := handle.GetThreads()
+
+		mock := &stallingCBCPartDownloader{ciphertext: ciphertext, release: make(chan struct{})}
+		time.AfterFunc(constants.ProgressUpdateInterval*3/2, func() { close(mock.release) }) // one round of the scaler
+		if err := NewDownloader(mock).downloadCBCStreaming(context.Background(), &DownloadPrep{
+			Params:         cloud.DownloadParams{LocalPath: out, FileInfo: &models.CloudFile{DecryptedSize: 16}},
+			FormatVersion:  2,
+			PartSize:       64,
+			EncryptionKey:  enc.GetKey(),
+			IV:             enc.GetInitialIV(),
+			EncryptedSize:  int64(len(ciphertext)),
+			TransferHandle: handle,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got := handle.GetThreads(); got != threads {
+			t.Errorf("the download took %d threads more with its last part under way", got-threads)
+		}
+	})
 }
 
 // replacedCBCPartDownloader serves a v2 object that is replaced under the

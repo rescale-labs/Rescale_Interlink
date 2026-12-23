@@ -757,6 +757,11 @@ func (d *Downloader) downloadCBCStreaming(ctx context.Context, prep *DownloadPre
 	// Declared before worker function so the closure can capture it
 	var downloadedBytes int64 // Bytes downloaded from cloud (updated via streaming callback)
 
+	// Closed when a worker finds that no part is left to take, which is when
+	// another worker would have nothing to do.
+	partsTaken := make(chan struct{})
+	allTaken := sync.OnceFunc(func() { close(partsTaken) })
+
 	// Download worker function - shared by initial workers and dynamically spawned workers
 	downloadWorker := func() {
 		for job := range jobChan {
@@ -802,6 +807,7 @@ func (d *Downloader) downloadCBCStreaming(ctx context.Context, prep *DownloadPre
 				return
 			}
 		}
+		allTaken()
 	}
 
 	// Start initial download worker pool
@@ -831,6 +837,8 @@ func (d *Downloader) downloadCBCStreaming(ctx context.Context, prep *DownloadPre
 			select {
 			case <-downloadCtx.Done():
 				return
+			case <-partsTaken:
+				return
 			case <-ticker.C:
 				// Try to acquire up to 4 more threads at a time
 				acquired := prep.TransferHandle.TryAcquireMore(4)
@@ -857,8 +865,11 @@ func (d *Downloader) downloadCBCStreaming(ctx context.Context, prep *DownloadPre
 		<-dispatchDone
 	}()
 
-	// Close result channel when all workers finish
+	// Close result channel when all workers finish. The scaler stops first: a
+	// worker it adds as the last one leaves would join a group that is already
+	// waited for, and that panics.
 	go func() {
+		<-scalerDone
 		downloadWg.Wait()
 		close(resultChan)
 	}()

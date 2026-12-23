@@ -818,6 +818,11 @@ func uploadStreaming(ctx context.Context, provider cloud.CloudTransfer, params U
 
 	var workerCount int32 = int32(concurrency)
 
+	// Closed when a worker finds that no part is left to take, which is when
+	// another worker would have nothing to do.
+	partsTaken := make(chan struct{})
+	allTaken := sync.OnceFunc(func() { close(partsTaken) })
+
 	// Upload worker function - shared by initial workers and dynamically spawned workers
 	uploadWorker := func() {
 		for enc := range encryptedChan {
@@ -845,6 +850,7 @@ func uploadStreaming(ctx context.Context, provider cloud.CloudTransfer, params U
 				plainSize: enc.plainSize,
 			}
 		}
+		allTaken()
 	}
 
 	var uploadWg sync.WaitGroup
@@ -872,6 +878,8 @@ func uploadStreaming(ctx context.Context, provider cloud.CloudTransfer, params U
 		for {
 			select {
 			case <-uploadCtx.Done():
+				return
+			case <-partsTaken:
 				return
 			case <-ticker.C:
 				// Never grow past the plan's cap: every extra worker holds another
@@ -908,8 +916,11 @@ func uploadStreaming(ctx context.Context, provider cloud.CloudTransfer, params U
 		<-scalerDone   // Wait for scaler goroutine to finish
 	}()
 
-	// Close result channel when all workers finish
+	// Close result channel when all workers finish. The scaler stops first: a
+	// worker it adds as the last one leaves would join a group that is already
+	// waited for, and that panics.
 	go func() {
+		<-scalerDone
 		uploadWg.Wait()
 		close(resultChan)
 	}()
