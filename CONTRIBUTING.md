@@ -27,8 +27,9 @@ cd Rescale_Interlink
 # Install Go dependencies
 go mod download
 
-# Build CLI only (use Makefile for proper output location)
-make build-darwin-arm64  # or make build for current platform
+# Build the CLI only, for the current platform (use the Makefile for the proper output
+# location)
+make build
 
 # Build the frontend once: the root package embeds frontend/dist
 cd frontend && npm ci && npm run build && cd ..
@@ -86,12 +87,15 @@ All production builds MUST be compiled with FIPS 140-3 support for FedRAMP compl
 
 ```bash
 # REQUIRED: Use the Makefile for all builds (enforces FIPS and correct output path)
-make build                    # Build for current platform
-make build-darwin-arm64       # Build for macOS ARM64
-make build-darwin-amd64       # Build for macOS Intel
-make build-linux-amd64        # Build for Linux x64
-make build-windows-amd64      # Build for Windows x64
-make build-all                # Build all four
+# Build for the current platform
+make build
+# Build for macOS ARM64, macOS Intel, Linux x64 and Windows x64
+make build-darwin-arm64
+make build-darwin-amd64
+make build-linux-amd64
+make build-windows-amd64
+# Build all four
+make build-all
 
 # Output goes to: bin/{VERSION}/{PLATFORM}/rescale-int (rescale-int.exe on Windows)
 # Example: bin/v4.9.9/darwin-arm64/rescale-int
@@ -230,7 +234,7 @@ Use the event bus for decoupled communication:
 
 ```go
 // Publish a log line, which the GUI shows on its Activity tab
-eventBus.PublishLog(events.InfoLevel, message, stage, jobName, nil)
+eventBus.PublishLog(events.InfoLevel, message, stage, jobName)
 
 // Publish any other event as a value of its own type
 eventBus.Publish(&events.StateChangeEvent{
@@ -250,6 +254,20 @@ ch := eventBus.Subscribe(events.EventStateChange)
 - Use mutexes appropriately but avoid deadlocks
 - In Wails, use the event bridge to communicate with frontend
 - Release a lock before calling into another component
+
+### Commands, Errors and Start-Up
+
+- A new CLI command reads only flags unless it sets `Args`; one that reads arguments is also
+  listed in `internal/cli/stray_args_test.go`. In a help text or a guide, put a comment on a
+  line of its own, never behind a command: interactive zsh and `cmd.exe` pass it on as
+  arguments, which the command then refuses.
+- Give an error that is the user's to act on a type rather than wording to match:
+  `reporting.UsageError` for a refusal of what was asked for, or an error that
+  `ClassifyErrorClass` knows (`internal/reporting/classifier.go`), such as
+  `validation.ErrRefusedTarget`. Interlink offers no error report for either.
+- Logging, rate limit notices, rate limit sharing and the memory limit are set up in one
+  place, `startup.Init` (`internal/startup`), for the CLI, `daemon run`, compat mode and the
+  app. What one of them does differently is a field of `startup.Options`.
 
 ### Wails GUI
 
