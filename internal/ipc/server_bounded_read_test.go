@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rescale/rescale-int/internal/events"
 	"github.com/rescale/rescale-int/internal/logging"
 )
 
@@ -33,8 +32,7 @@ func shortSocketPath(t *testing.T, name string) string {
 func TestIPCMessageSizeLimit(t *testing.T) {
 	socketPath := shortSocketPath(t, "s.sock")
 
-	eventBus := events.NewEventBus(100)
-	logger := logging.NewLogger("cli", eventBus)
+	logger := logging.NewLogger(os.Stdout)
 
 	handler := &mockHandler{}
 	server := NewServerWithPath(handler, logger, socketPath)
@@ -87,8 +85,7 @@ func TestIPCMessageSizeLimit(t *testing.T) {
 func TestIPCNormalMessageAccepted(t *testing.T) {
 	socketPath := shortSocketPath(t, "n.sock")
 
-	eventBus := events.NewEventBus(100)
-	logger := logging.NewLogger("cli", eventBus)
+	logger := logging.NewLogger(os.Stdout)
 
 	handler := &mockHandler{}
 	server := NewServerWithPath(handler, logger, socketPath)

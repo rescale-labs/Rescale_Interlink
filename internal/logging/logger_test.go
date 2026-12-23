@@ -75,10 +75,7 @@ func TestRoutedOutputColoursForItsDestination(t *testing.T) {
 		t.Fatalf("create: %v", err)
 	}
 	defer stdout.Close()
-	orig := os.Stdout
-	os.Stdout = stdout
-	l := NewLogger("cli", nil)
-	os.Stdout = orig
+	l := NewLogger(stdout)
 
 	// The logger's own output, here a file, and a wrapper that cannot say where
 	// it lands, as the CLI's redacting writer hides the file, are no terminal.

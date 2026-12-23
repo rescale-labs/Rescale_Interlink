@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rescale/rescale-int/internal/events"
 	"github.com/rescale/rescale-int/internal/logging"
 )
 
@@ -81,8 +80,7 @@ func TestUnixIPCClientServer(t *testing.T) {
 	socketPath := filepath.Join(tmpDir, "test.sock")
 
 	// Create logger
-	eventBus := events.NewEventBus(100)
-	logger := logging.NewLogger("cli", eventBus)
+	logger := logging.NewLogger(os.Stdout)
 
 	// Create handler
 	handler := &mockHandler{}
@@ -219,7 +217,7 @@ func TestNoHome_NoSocket(t *testing.T) {
 	if path := GetSocketPath(); path != "" {
 		t.Fatalf("GetSocketPath with no home folder = %q, want none", path)
 	}
-	server := NewServer(&mockHandler{}, logging.NewLogger("test", events.NewEventBus(10)))
+	server := NewServer(&mockHandler{}, logging.NewLogger(os.Stderr))
 	if err := server.Start(); err == nil || !strings.Contains(err.Error(), "home folder") {
 		if err == nil {
 			server.Stop()

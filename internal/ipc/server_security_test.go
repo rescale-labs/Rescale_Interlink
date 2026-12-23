@@ -3,9 +3,9 @@
 package ipc
 
 import (
+	"os"
 	"testing"
 
-	"github.com/rescale/rescale-int/internal/events"
 	"github.com/rescale/rescale-int/internal/logging"
 )
 
@@ -56,8 +56,7 @@ func (h *capturingHandler) RetryFailedInDaemonBatch(userID, batchID string) erro
 }
 
 func newSubprocessModeServerForTest(handler ServiceHandler) *Server {
-	eventBus := events.NewEventBus(100)
-	logger := logging.NewLogger("test", eventBus)
+	logger := logging.NewLogger(os.Stderr)
 	return NewServer(handler, logger)
 }
 

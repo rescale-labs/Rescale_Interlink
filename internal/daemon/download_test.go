@@ -39,7 +39,7 @@ func newDownloadTestDaemon(t *testing.T, baseURL, downloadDir string, elig Eligi
 		StateFile:     filepath.Join(t.TempDir(), "state.json"),
 		Eligibility:   elig,
 	}
-	return newDaemon(appCfg, cfg, api.NewClientForTest(appCfg), NewState(cfg.StateFile), logging.NewLogger("daemon-test", nil))
+	return newDaemon(appCfg, cfg, api.NewClientForTest(appCfg), NewState(cfg.StateFile), logging.NewLogger(os.Stderr))
 }
 
 // runDownloadJob calls downloadJob with a hard deadline, for a job whose folder

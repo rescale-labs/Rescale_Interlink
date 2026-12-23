@@ -8,15 +8,12 @@ import (
 	"github.com/mattn/go-isatty"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
-
-	"github.com/rescale/rescale-int/internal/events"
 )
 
 // Logger wraps zerolog with an output that can be replaced.
 type Logger struct {
-	zlog     zerolog.Logger
-	eventBus *events.EventBus
-	output   io.Writer // current output writer
+	zlog   zerolog.Logger
+	output io.Writer // current output writer
 }
 
 // terminalFd reports whether fd shows colour: a terminal (on Windows, a console
@@ -56,26 +53,11 @@ func NewConsoleWriter(w io.Writer) zerolog.ConsoleWriter {
 	return zerolog.ConsoleWriter{Out: w, TimeFormat: "15:04:05", NoColor: !IsTerminal(w)}
 }
 
-// NewLogger creates a new logger for the specified mode.
-func NewLogger(mode string, eventBus *events.EventBus) *Logger {
-	// CLI mode logs to stdout (stderr is reserved for progress bars); GUI mode
-	// to stderr, for debugging.
-	stream := os.Stderr
-	if mode == "cli" {
-		stream = os.Stdout
-	}
-	output := NewConsoleWriter(stream)
-
-	logger := zerolog.New(output).
-		With().
-		Timestamp().
-		Logger()
-
-	return &Logger{
-		zlog:     logger,
-		eventBus: eventBus,
-		output:   output,
-	}
+// NewLogger creates a logger whose lines a person reads on w.
+func NewLogger(w io.Writer) *Logger {
+	l := &Logger{}
+	l.SetOutput(w)
+	return l
 }
 
 // NewLoggerWithWriter creates a logger that writes to the specified writer.
@@ -122,9 +104,8 @@ func (l *Logger) Warn() *zerolog.Event {
 func (l *Logger) WithOutput(w io.Writer) *Logger {
 	out := NewConsoleWriter(w)
 	return &Logger{
-		zlog:     zerolog.New(out).With().Timestamp().Logger(),
-		eventBus: l.eventBus,
-		output:   out,
+		zlog:   zerolog.New(out).With().Timestamp().Logger(),
+		output: out,
 	}
 }
 

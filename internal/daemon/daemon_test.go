@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"os"
 	"testing"
 
 	"github.com/rescale/rescale-int/internal/config"
@@ -14,7 +15,7 @@ func TestDaemonConstruction(t *testing.T) {
 	appCfg := &config.Config{APIKey: "dummy", APIBaseURL: "https://platform.rescale.com"}
 	daemonCfg := &Config{StateFile: t.TempDir() + "/state.json"}
 
-	d, err := New(appCfg, daemonCfg, logging.NewLogger("daemon-test", nil))
+	d, err := New(appCfg, daemonCfg, logging.NewLogger(os.Stderr))
 	if err != nil {
 		t.Fatalf("New returned error: %v", err)
 	}

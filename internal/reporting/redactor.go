@@ -129,12 +129,9 @@ func (r redactWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// RedactedLogger is logging.NewLogger's logger for mode, writing its lines to w
-// through RedactWriter.
-func RedactedLogger(mode string, w io.Writer) *logging.Logger {
-	l := logging.NewLogger(mode, nil)
-	l.SetOutput(RedactWriter(w))
-	return l
+// RedactedLogger is a logger that writes its lines to w through RedactWriter.
+func RedactedLogger(_ string, w io.Writer) *logging.Logger {
+	return logging.NewLogger(RedactWriter(w))
 }
 
 // RedactedError is err without the credentials its text can quote, such as a
