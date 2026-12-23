@@ -330,6 +330,9 @@ Examples:
 			}
 
 			if outputJSON {
+				if result.Jobs == nil { // every file was skipped: [] rather than null
+					result.Jobs = []filescan.JobFiles{}
+				}
 				enc := json.NewEncoder(os.Stdout)
 				enc.SetIndent("", "  ")
 				return enc.Encode(result)

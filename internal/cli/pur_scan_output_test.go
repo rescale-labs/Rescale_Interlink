@@ -127,6 +127,22 @@ func TestScanFilesJSONCarriesEachJobsWarnings(t *testing.T) {
 	}
 }
 
+// With every matched file skipped, Jobs is an empty list, which a script can go
+// through, not null.
+func TestScanFilesJSONWithoutJobsHoldsAnEmptyList(t *testing.T) {
+	root := t.TempDir()
+	writeScanDeck(t, root, "m1.inp")
+
+	out := runLogged(t, newScanFilesCmd(), "--root", root, "--primary", "*.inp", "--secondary", "*.mesh", "--json")
+	var result struct {
+		Jobs         json.RawMessage
+		SkippedFiles []string
+	}
+	if err := json.Unmarshal([]byte(out), &result); err != nil || len(result.SkippedFiles) != 1 || string(result.Jobs) != "[]" {
+		t.Errorf("Jobs is %s (%v), want [] beside the one skipped file:\n%s", result.Jobs, err, out)
+	}
+}
+
 // A failed --json scan leaves stdout empty and fails, as the other --json
 // commands do; the message goes to stderr with the error.
 func TestScanFilesJSONFailureLeavesStdoutEmpty(t *testing.T) {
