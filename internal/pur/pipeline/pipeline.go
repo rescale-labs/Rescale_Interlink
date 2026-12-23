@@ -342,8 +342,12 @@ type PipelineOptions struct {
 	RecreateIndeterminate bool
 }
 
-// NewPipeline creates a new pipeline.
+// NewPipeline creates a new pipeline, once ValidateBatch accepts cfg and jobs.
 func NewPipeline(cfg *config.Config, apiClient *api.Client, jobs []models.JobSpec, opts PipelineOptions) (*Pipeline, error) {
+	if err := ValidateBatch(cfg, jobs); err != nil {
+		return nil, err
+	}
+
 	// Normalize all job directories to absolute paths at ingress.
 	// This prevents CWD-dependent failures when paths were generated
 	// with a different working directory (especially GUI mode). An empty one is

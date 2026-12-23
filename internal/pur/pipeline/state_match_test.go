@@ -61,7 +61,7 @@ func TestStateFileOfAnotherBatchIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = NewPipeline(&config.Config{}, nil, batchB, opts)
+	_, err = NewPipeline(&config.Config{TarWorkers: 1, UploadWorkers: 1, JobWorkers: 1}, nil, batchB, opts)
 	if err == nil {
 		t.Fatal("batch B was accepted on batch A's state file")
 	}

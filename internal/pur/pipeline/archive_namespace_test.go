@@ -215,7 +215,7 @@ func TestStagingStaysWithTheArchivedInputs(t *testing.T) {
 
 	newBatch(t, []models.JobSpec{shared}, filepath.Join(root, "sweep.csv"))
 	kept := []models.JobSpec{{JobName: "kept", Directory: filepath.Join(shut, "run1")}}
-	if _, err := NewPipeline(&config.Config{}, nil, kept, PipelineOptions{StateFile: filepath.Join(root, "existing.csv"), SkipTarUpload: true}); err != nil {
+	if _, err := NewPipeline(&config.Config{TarWorkers: 1, UploadWorkers: 1, JobWorkers: 1}, nil, kept, PipelineOptions{StateFile: filepath.Join(root, "existing.csv"), SkipTarUpload: true}); err != nil {
 		t.Errorf("submit-existing over a directory it cannot write beside: %v", err)
 	}
 	if entries, _ := os.ReadDir(shut); len(entries) != 1 {
@@ -242,7 +242,7 @@ func TestStagingStaysWithTheArchivedInputs(t *testing.T) {
 	}
 	planted := filepath.Join(filepath.Dir(p.tempDir), archiveNamespace(filepath.Join(root, "planted.csv")))
 	if os.Symlink(data, planted) == nil {
-		if _, err := NewPipeline(&config.Config{}, nil, apart, PipelineOptions{StateFile: filepath.Join(root, "planted.csv")}); err == nil {
+		if _, err := NewPipeline(&config.Config{TarWorkers: 1, UploadWorkers: 1, JobWorkers: 1}, nil, apart, PipelineOptions{StateFile: filepath.Join(root, "planted.csv")}); err == nil {
 			t.Error("a batch stages through a link planted where its directory belongs")
 		}
 	}
