@@ -81,9 +81,9 @@ describe('mergePolledJobRow', () => {
     expect(merged.error).toBe('boom')
   })
 
-  it('returns polled row unchanged if no existing row', () => {
-    const polled = baseRow({ uploadStatus: 'in_progress', uploadProgress: 42 })
-    expect(mergePolledJobRow(undefined, polled)).toEqual(polled)
+  it('takes a row it has not seen as polled, its fraction as a percentage', () => {
+    const polled = baseRow({ uploadStatus: 'in_progress', uploadProgress: 0.5 })
+    expect(mergePolledJobRow(undefined, polled)).toEqual({ ...polled, uploadProgress: 50 })
   })
 
   it('does not block pending-over-pending (no spurious guard)', () => {

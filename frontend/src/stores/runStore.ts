@@ -129,7 +129,9 @@ function rowIndex(row: { index: number }): number {
  * would hide the percentage badge rendered by JobsTable.
  */
 export function mergePolledJobRow(existing: JobRow | undefined, polled: JobRow): JobRow {
-  if (!existing) return polled
+  // The backend sends a fraction, a row holds a percentage.
+  const uploadProgress = polled.uploadProgress * 100
+  if (!existing) return { ...polled, uploadProgress }
   const uploadDowngradeBlocked =
     existing.uploadStatus === 'in_progress' &&
     existing.uploadProgress > 0 &&
@@ -144,9 +146,7 @@ export function mergePolledJobRow(existing: JobRow | undefined, polled: JobRow):
     jobId: polled.jobId || existing.jobId,
     error: polled.error || existing.error,
     createStatus: existing.createStatus || polled.createStatus,
-    uploadProgress: polled.uploadProgress > 0
-      ? polled.uploadProgress * 100
-      : existing.uploadProgress,
+    uploadProgress: uploadProgress > 0 ? uploadProgress : existing.uploadProgress,
     status: existing.status === 'failed' ? 'failed'
       : (polled.submitStatus === 'success' ? 'completed' : existing.status),
   }
