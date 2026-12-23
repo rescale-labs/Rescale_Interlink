@@ -11,7 +11,6 @@ export type {
   WorkflowPath,
   JobSpec,
   JobRow,
-  RunStatus,
   CoreType,
   AnalysisCode,
   AnalysisVersion,

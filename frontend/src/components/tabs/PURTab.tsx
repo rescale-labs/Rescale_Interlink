@@ -220,7 +220,6 @@ export function PURTab() {
     template,
     scannedJobs,
     jobRows,
-    runStatus,
     scanOptions,
     isScanning,
     scanError,
@@ -1619,7 +1618,7 @@ export function PURTab() {
       // If runStore has an active PUR run, use its data; otherwise fall back
       const runData = activeRun && activeRun.runType === 'pur' ? activeRun : null
       const displayRows = runData ? runData.jobRows : jobRows
-      const totalJobs = runData ? runData.totalJobs : (jobRows.length || runStatus.totalJobs || 1)
+      const totalJobs = runData ? runData.totalJobs : (jobRows.length || 1)
       const completedJobs = runData ? runData.completedJobs : displayRows.filter(isCompletedRow).length
       const failedJobs = runData ? runData.failedJobs : displayRows.filter(isFailedRow).length
       // Both action buttons key off the PUR run specifically, so a Single Job run
@@ -1644,7 +1643,7 @@ export function PURTab() {
       const completedCount = runData ? runData.completedJobs : displayRows.filter(isCompletedRow).length
       const unconfirmedCount = runData ? runData.unconfirmedJobs : displayRows.filter(isUnconfirmedRow).length
       const failedCount = runData ? runData.failedJobs : displayRows.filter(isFailedRow).length
-      const wasCancelled = runData?.status === 'cancelled' || runStatus.state === 'cancelled'
+      const wasCancelled = runData?.status === 'cancelled'
 
       return renderPipelineResultsView({
         rows: displayRows,

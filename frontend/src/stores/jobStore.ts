@@ -5,20 +5,18 @@ import { wailsapp } from '../../wailsjs/go/models'
 // imports this store back, and one of the two is always the partial one.
 import { useConfigStore } from './configStore'
 
-// Re-exported here for backward compatibility with existing imports.
 import type {
   WorkflowState,
   WorkflowPath,
   JobSpec,
   JobRow,
-  RunStatus,
   PipelineLogEntry,
   PipelineStageStats,
 } from '../types/jobs'
 
 import { makePendingJobRow, normalizeJobSpec } from '../utils/jobs'
 
-export type { WorkflowState, WorkflowPath, JobSpec, JobRow, RunStatus, PipelineLogEntry, PipelineStageStats }
+export type { WorkflowState, WorkflowPath, JobSpec, JobRow, PipelineLogEntry, PipelineStageStats }
 
 // Core type from API
 export interface CoreType {
@@ -230,15 +228,6 @@ export interface WorkflowMemory {
   lastProjectId: string
 }
 
-// Job stats from backend
-export interface JobsStats {
-  total: number
-  completed: number
-  inProgress: number
-  pending: number
-  failed: number
-}
-
 interface JobStore {
   // Workflow state
   workflowState: WorkflowState
@@ -249,9 +238,6 @@ interface JobStore {
   template: JobSpec
   scannedJobs: JobSpec[]
   jobRows: JobRow[]
-  runStatus: RunStatus
-  runId: string | null
-  jobsStats: JobsStats
 
   // API cache
   coreTypes: CoreType[]
@@ -299,15 +285,11 @@ interface JobStore {
   isGeneratingDOE: boolean
   doeError: string | null
 
-  // Workflow memory
-  memory: WorkflowMemory
-
   // Actions - State Machine
   setWorkflowPath: (path: WorkflowPath) => void
   setTemplate: (template: JobSpec) => void
   goBack: () => void
   reset: () => void
-  setError: (message: string) => void
   clearError: () => void
   canGoBack: () => boolean
 
@@ -349,18 +331,6 @@ interface JobStore {
   saveMemory: () => void
   loadMemory: () => void
 }
-
-// State transition rules (kept for reference but not currently used for validation)
-// const STATE_TRANSITIONS: Record<WorkflowState, WorkflowState[]> = {
-//   initial: ['pathChosen', 'error'],
-//   pathChosen: ['initial', 'templateReady', 'jobsValidated', 'error'],
-//   templateReady: ['pathChosen', 'directoriesScanned', 'error'],
-//   directoriesScanned: ['templateReady', 'jobsValidated', 'error'],
-//   jobsValidated: ['directoriesScanned', 'pathChosen', 'executing', 'error'],
-//   executing: ['completed', 'error'],
-//   completed: ['initial', 'error'],
-//   error: ['initial'],
-// }
 
 // Back navigation targets
 const BACK_TARGETS: Partial<Record<WorkflowState, WorkflowState>> = {
@@ -484,22 +454,6 @@ export const useJobStore = create<JobStore>((set, get) => ({
   template: { ...DEFAULT_JOB_TEMPLATE },
   scannedJobs: [],
   jobRows: [],
-  // Pre-execution only; during execution, use runStore.activeRun
-  runStatus: {
-    state: 'idle',
-    totalJobs: 0,
-    successJobs: 0,
-    failedJobs: 0,
-    durationMs: 0,
-  },
-  runId: null,
-  jobsStats: {
-    total: 0,
-    completed: 0,
-    inProgress: 0,
-    pending: 0,
-    failed: 0,
-  },
 
   coreTypes: [],
   analysisCodes: [],
@@ -561,15 +515,6 @@ export const useJobStore = create<JobStore>((set, get) => ({
   doePreview: null,
   isGeneratingDOE: false,
   doeError: null,
-
-  memory: {
-    lastTemplate: { ...DEFAULT_JOB_TEMPLATE },
-    lastScanDir: '',
-    lastPattern: 'Run_*',
-    lastCoreType: '',
-    lastAnalysisCode: '',
-    lastProjectId: '',
-  },
 
   // State Machine Actions
   setWorkflowPath: (path) => {
@@ -636,24 +581,9 @@ export const useJobStore = create<JobStore>((set, get) => ({
       template: { ...DEFAULT_JOB_TEMPLATE },
       scannedJobs: [],
       jobRows: [],
-      runStatus: {
-        state: 'idle',
-        totalJobs: 0,
-        successJobs: 0,
-        failedJobs: 0,
-        durationMs: 0,
-      },
-      runId: null,
       scanError: null,
       scanSkippedFiles: [],
       scanWarnings: [],
-    })
-  },
-
-  setError: (message) => {
-    set({
-      workflowState: 'error',
-      errorMessage: message,
     })
   },
 
@@ -873,7 +803,6 @@ export const useJobStore = create<JobStore>((set, get) => ({
         scannedJobs,
         get().purRunOptions as wailsapp.PURRunOptionsDTO,
       )
-      set({ runId })
 
       // Build initial jobRows (all pending) and register with runStore
       const initialJobRows: JobRow[] = jobRows.length > 0
@@ -902,45 +831,21 @@ export const useJobStore = create<JobStore>((set, get) => ({
     set({ workflowState: 'completed' })
   },
 
-  // Pre-execution stat queries only; polling lives in runStore.
-
-  refreshJobsStats: async () => {
-    try {
-      const stats = await App.GetJobsStats()
-      set({
-        jobsStats: {
-          total: stats.total,
-          completed: stats.completed,
-          inProgress: stats.inProgress,
-          pending: stats.pending,
-          failed: stats.failed,
-        },
-      })
-    } catch (error) {
-      console.error('Failed to refresh jobs stats:', error)
-    }
-  },
-
   // File Operations Actions
   loadJobsFromCSV: async (path: string) => {
-    // eslint-disable-next-line no-useless-catch -- the catch below only rethrows; unwrapping it is behavior-preserving but out of scope for a release branch
-    try {
-      const jobs = await App.LoadJobsFromCSV(path)
-      if (!jobs || jobs.length === 0) {
-        throw new Error('No jobs found in CSV file')
-      }
-
-      const mappedJobs = jobs.map(normalizeJobSpec)
-
-      set({
-        scannedJobs: mappedJobs,
-        jobRows: toJobRows(mappedJobs),
-        workflowPath: 'loadCSV',
-        workflowState: 'jobsValidated',
-      })
-    } catch (error) {
-      throw error
+    const jobs = await App.LoadJobsFromCSV(path)
+    if (!jobs || jobs.length === 0) {
+      throw new Error('No jobs found in CSV file')
     }
+
+    const mappedJobs = jobs.map(normalizeJobSpec)
+
+    set({
+      scannedJobs: mappedJobs,
+      jobRows: toJobRows(mappedJobs),
+      workflowPath: 'loadCSV',
+      workflowState: 'jobsValidated',
+    })
   },
 
   saveJobsToCSV: async (path: string) => {
@@ -1155,7 +1060,6 @@ export const useJobStore = create<JobStore>((set, get) => ({
     } catch (error) {
       console.error('Failed to save workflow memory:', error)
     }
-    set({ memory })
   },
 
   loadMemory: () => {
@@ -1164,7 +1068,6 @@ export const useJobStore = create<JobStore>((set, get) => ({
       if (saved) {
         const memory = JSON.parse(saved) as WorkflowMemory
         set({
-          memory,
           // Layered over the defaults, not used raw: a template stored by an
           // older build is missing any field added since, and the builder reads
           // those fields directly (a missing string would break .trim()).

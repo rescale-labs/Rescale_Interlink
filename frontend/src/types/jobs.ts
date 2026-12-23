@@ -1,5 +1,5 @@
-// Shared domain types extracted from jobStore.ts to break import cycles.
-// Both runStore.ts and jobStore.ts import from here. jobStore.ts re-exports for backward compat.
+// Job domain types shared by the stores, the tabs and the widgets. They live
+// apart from the stores so that using them does not import a store.
 
 import type { wailsapp } from '../../wailsjs/go/models'
 
@@ -38,16 +38,6 @@ export interface JobRow {
   jobId: string
   progress: number
   error: string
-}
-
-// Run status
-export interface RunStatus {
-  state: 'idle' | 'running' | 'completed' | 'failed' | 'cancelled'
-  totalJobs: number
-  successJobs: number
-  failedJobs: number
-  durationMs: number
-  error?: string
 }
 
 // Pipeline log entry for in-tab display
