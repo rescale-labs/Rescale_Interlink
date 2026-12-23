@@ -62,8 +62,8 @@ describe('jobStore.resetAccountCatalogs', () => {
 })
 
 describe('configStore.loadConfigFromFile', () => {
-  it('drops the account catalogs only when the imported file carries a different key', async () => {
-    const fileHoldingKey = (apiKey: string) => {
+  it('drops the account catalogs only when the key read back after it is a different one', async () => {
+    const backendHoldsKey = (apiKey: string) => {
       app.LoadConfigFromPath.mockResolvedValue(undefined)
       app.GetConfig.mockResolvedValue(new wailsapp.ConfigDTO({ apiKey }))
       app.GetCredentialSource.mockResolvedValue(new wailsapp.CredentialSourceDTO({}))
@@ -78,17 +78,17 @@ describe('configStore.loadConfigFromFile', () => {
       catalogAPIKey: 'key-A',
     })
 
-    // Re-importing the same account's config is not a key change, so the
-    // catalog stands: dropping it would cost the picker a needless re-scan.
-    fileHoldingKey('key-A')
-    await useConfigStore.getState().loadConfigFromFile('/cfg/account-a.json')
+    // An import leaves the backend's key alone, so the catalog stands: dropping
+    // it would cost the picker a needless re-scan.
+    backendHoldsKey('key-A')
+    await useConfigStore.getState().loadConfigFromFile('/cfg/config.csv')
     expect(useJobStore.getState().projects).toHaveLength(1)
     expect(useJobStore.getState().projectsLoaded).toBe(true)
 
-    // A file for another account: the picker must stop offering account A's
-    // projects, which is the stale list this import used to leave on screen.
-    fileHoldingKey('key-B')
-    await useConfigStore.getState().loadConfigFromFile('/cfg/account-b.json')
+    // Whatever key is read back is the account in use, so with another one the
+    // picker must stop offering account A's projects.
+    backendHoldsKey('key-B')
+    await useConfigStore.getState().loadConfigFromFile('/cfg/config.csv')
     expect(useJobStore.getState().projects).toEqual([])
     expect(useJobStore.getState().projectsLoaded).toBe(false)
   })

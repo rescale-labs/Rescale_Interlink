@@ -39,11 +39,12 @@ interface ConfigState {
   _lastSave: Promise<string | null>;
 }
 
-// The one guard for every path that replaces the effective API key: a typed key,
-// the startup fetch, a config file imported over the current one (which routes
-// through fetchConfig) and a cleared saved token. A different key is a different
-// account — see syncCatalogsToAPIKey, which owns the comparison because the key
-// the catalogs answer for is the store's to remember, not this one's.
+// The one guard for every path that can change the API key on screen: a typed
+// key, a cleared saved token, and every read of the backend's settings, which
+// also ends an edit of the key that was never applied. A different key is a
+// different account — see syncCatalogsToAPIKey, which owns the comparison
+// because the key the catalogs answer for is the store's to remember, not this
+// one's.
 const syncCatalogsToAPIKey = (nextAPIKey: string) => {
   useJobStore.getState().syncCatalogsToAPIKey(nextAPIKey);
 };
@@ -185,8 +186,8 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
     set({ isLoading: true });
     try {
       await App.LoadConfigFromPath(path);
-      // The imported file can carry another account's key; fetchConfig is where
-      // that reaches the store, so the guard runs there rather than again here.
+      // The file holds no API key and the backend keeps the one in use. Reading
+      // the settings back shows that one again, over a typed key not yet applied.
       await get().fetchConfig();
     } catch (err) {
       set({ isLoading: false });
