@@ -540,7 +540,7 @@ Example:
 	}
 
 	cmd.Flags().StringVarP(&jobsCSV, "jobs-csv", "j", "", "Jobs CSV file (required)")
-	cmd.Flags().BoolVar(&validateCoretype, "validate-coretype", false, "Validate core type with Rescale API")
+	cmd.Flags().BoolVar(&validateCoretype, "validate-coretype", false, "Check that each row's core type is one of the platform's active core types")
 
 	cmd.MarkFlagRequired("jobs-csv")
 

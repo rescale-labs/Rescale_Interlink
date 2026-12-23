@@ -17,6 +17,7 @@ import (
 
 	"github.com/rescale/rescale-int/internal/api"
 	"github.com/rescale/rescale-int/internal/models"
+	"github.com/rescale/rescale-int/internal/reporting"
 )
 
 // ValidateJobSpec validates a job specification, returning a list of errors.
@@ -110,7 +111,8 @@ func ValidatePublicKey(key string) error {
 	return nil
 }
 
-// CoreTypeValidator validates core types against available options
+// CoreTypeValidator checks that a new job can use a core type: the platform
+// refuses a job on one that is inactive or that it does not have.
 type CoreTypeValidator struct {
 	client      *api.Client
 	coreTypes   []models.CoreType
@@ -122,17 +124,15 @@ func NewCoreTypeValidator(client *api.Client) *CoreTypeValidator {
 	return &CoreTypeValidator{client: client}
 }
 
-// FetchCoreTypes fetches available core types from API
+// FetchCoreTypes fetches the active core types from API
 func (v *CoreTypeValidator) FetchCoreTypes(ctx context.Context) error {
-	coreTypes, err := v.client.GetCoreTypes(ctx, true)
+	coreTypes, err := v.client.GetCoreTypes(ctx, false)
 	if err != nil {
 		return fmt.Errorf("failed to fetch core types: %w", err)
 	}
 
 	v.coreTypes = coreTypes
 	v.coreTypeMap = make(map[string]bool)
-
-	// The listing holds inactive core types too.
 	for _, ct := range coreTypes {
 		v.coreTypeMap[strings.ToLower(ct.Code)] = true
 	}
@@ -140,7 +140,7 @@ func (v *CoreTypeValidator) FetchCoreTypes(ctx context.Context) error {
 	return nil
 }
 
-// Validate checks if a core type is valid
+// Validate checks that a core type is one of the active ones
 func (v *CoreTypeValidator) Validate(coreType string) error {
 	if len(v.coreTypeMap) == 0 {
 		return fmt.Errorf("core types not loaded - call FetchCoreTypes first")
@@ -148,8 +148,9 @@ func (v *CoreTypeValidator) Validate(coreType string) error {
 
 	normalizedType := strings.ToLower(strings.TrimSpace(coreType))
 	if !v.coreTypeMap[normalizedType] {
-		return fmt.Errorf("invalid core type %q, did you mean: %s", coreType,
-			strings.Join(v.findSimilarCoreTypes(normalizedType), ", "))
+		return reporting.UsageError(fmt.Errorf("core type %q is not one of the platform's active core types, so a job on it "+
+			"would be refused; did you mean: %s ('rescale-int hardware list' shows them all)",
+			coreType, strings.Join(v.findSimilarCoreTypes(normalizedType), ", ")))
 	}
 
 	return nil
