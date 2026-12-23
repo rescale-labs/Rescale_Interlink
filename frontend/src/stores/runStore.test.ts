@@ -688,7 +688,7 @@ describe('runStore: a rejected creation counts as failed before the run ends', (
     app.GetRunStatus.mockResolvedValue(runningStatus)
     app.GetJobRows.mockResolvedValue([staleCreatingRow('job1')])
 
-    useRunStore.getState().registerRun('run_r2', 'pur', 1, [rejectedRow('job1')])
+    useRunStore.getState().registerRun('run_r2', 'pur', 1, [{ ...rejectedRow('job1'), index: 0 }])
     useRunStore.getState().startPolling(60_000)
 
     await vi.waitFor(() => expect(useRunStore.getState().activeRun!.failedJobs).toBe(1))
@@ -705,6 +705,25 @@ describe('runStore: a rejected creation counts as failed before the run ends', (
 
     expect(useRunStore.getState().completedRuns[0].failedJobs).toBe(1)
   })
+})
+
+// A scan names Run_1_coarse and Run_1_fine alike, and a jobs file can name any
+// two jobs alike. State changes say no more than the name.
+it('runStore keeps two jobs of one name apart', async () => {
+  const store = useRunStore.getState()
+  store.setupEventListeners()
+  store.registerRun('run_n', 'pur', 2, ['/Run_1_coarse', '/Run_1_fine'].map((directory, index) => baseRow({ index, directory })))
+  runtime.handlers.get('interlink:state_change')!({ jobName: 'job1', stage: 'create', newStatus: 'failed', errorMessage: 'FAKE: rejected' })
+  app.GetJobRows.mockResolvedValue([
+    { ...doneRow('job1'), directory: '/Run_1_coarse', jobId: 'AbCdEf' },
+    baseRow({ index: 2, directory: '/Run_1_fine', submitStatus: 'failed', error: 'FAKE: rejected' }),
+  ])
+  runtime.handlers.get('interlink:complete')!(completeEvent({ totalJobs: 2, successJobs: 1, failedJobs: 1 }))
+
+  await vi.waitFor(() => expect(useRunStore.getState().completedRuns[0].jobRows).toMatchObject([
+    { index: 0, directory: '/Run_1_coarse', jobId: 'AbCdEf', createStatus: 'completed', submitStatus: 'completed', error: '' },
+    { index: 1, directory: '/Run_1_fine', jobId: '', createStatus: 'pending', submitStatus: 'failed', error: 'FAKE: rejected' },
+  ]))
 })
 
 // GetJobRows numbers the jobs from 1; the window that started the run numbers

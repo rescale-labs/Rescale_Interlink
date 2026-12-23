@@ -145,17 +145,23 @@ export function mergePolledJobRow(existing: JobRow | undefined, polled: JobRow):
     submitStatus: polled.submitStatus || existing.submitStatus,
     jobId: polled.jobId || existing.jobId,
     error: polled.error || existing.error,
-    createStatus: existing.createStatus || polled.createStatus,
+    // The backend sends none. A job that has an ID was created, though two jobs
+    // of one name get no event that says so.
+    createStatus: polled.jobId && !RESOLVED_CREATE_STATUSES.has(existing.createStatus) ? 'completed'
+      : existing.createStatus || polled.createStatus,
     uploadProgress: uploadProgress > 0 ? uploadProgress : existing.uploadProgress,
     status: existing.status === 'failed' ? 'failed'
       : (polled.submitStatus === 'success' ? 'completed' : existing.status),
   }
 }
 
-// Merges the rows of a poll into a run's own.
+// Merges the rows of a poll into a run's own. By number, since two jobs can have
+// one name: a scan of Run_1_a and Run_1_b names both after the 1.
 function mergePolledRows(existing: JobRow[], polled: JobRow[]): JobRow[] {
-  return polled.map((r) =>
-    mergePolledJobRow(existing.find((e) => e.jobName === r.jobName), { ...r, index: rowIndex(r) }))
+  return polled.map((r) => {
+    const index = rowIndex(r)
+    return mergePolledJobRow(existing.find((e) => e.index === index), { ...r, index })
+  })
 }
 
 /**
@@ -318,8 +324,9 @@ export const useRunStore = create<RunStore>((set, get) => ({
       set((prev) => {
         if (!prev.activeRun) return prev
         const jobRows = [...prev.activeRun.jobRows]
-        const idx = jobRows.findIndex((r) => r.jobName === data.jobName)
-        if (idx === -1) return prev
+        const named = jobRows.filter((r) => r.jobName === data.jobName)
+        if (named.length !== 1) return prev // of two jobs with one name, the next poll says which
+        const idx = jobRows.indexOf(named[0])
 
         const row = { ...jobRows[idx] }
         if (data.stage === 'tar') row.tarStatus = data.newStatus
