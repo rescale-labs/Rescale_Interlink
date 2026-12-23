@@ -522,7 +522,8 @@ failure:
   shutdown request, and when a daemon found by its PID file does not answer over IPC
   and `--force` is not given.
 - A word that is not a subcommand of its group, such as `jobs downlaod`, exits `1`. A
-  group run alone, such as `rescale-int jobs`, prints its help and exits `0`.
+  group run alone, such as `rescale-int jobs`, prints its help and exits `0`, and so does
+  one run with an empty word, such as an unset script variable leaves.
 - Choosing **Abort** at a conflict or error prompt stops the batch and exits non-zero.
   Remaining files are not uploaded.
 - A prompt that cannot run — no terminal, so the read fails immediately — is
@@ -575,9 +576,11 @@ Where they appear is not uniform. Ordinary transfer commands render them beside
 the progress bars as above. `pur run`, `pur resume` and `pur submit-existing`
 route the same notices through the pipeline's own logger, which is discarded at
 default verbosity — add `--verbose` to see storage retries during a PUR batch.
-Auto-download writes them to its log. For one kind of request on one file it logs the
-first retry in each minute, and the next such line ends with how many were left out:
-`(59 more left out since the last such line)`.
+Auto-download writes them to its log, each on one line. For one kind of request on one
+file it logs the first retry in each minute, and the next such line ends with how many
+were left out: `(59 more left out since the last such line)`. If no such line follows, the
+count gets a line of its own, `retries left out since the last one logged: 29`, when the
+daemon ends or when it logs another retry ten minutes or more later.
 
 **API calls** report every retry, including the first, in a different shape —
 `Retrying POST /api/v3/jobs/ in 2s (8 attempt(s) left)` — counting down the
@@ -712,7 +715,7 @@ Did you mean this?
 	download
 ```
 
-Run alone, or with an empty word, a group prints its help and exits `0`.
+Run alone, or with an empty word, such a group prints its help and exits `0`.
 
 ### Config Commands
 
@@ -1459,7 +1462,9 @@ summary (`Symlinks skipped: N`).
 failed files with the reason, `cannot read this folder, so files in it are not uploaded:
 … (make it readable, then upload again)`. The rest is uploaded, and the command exits `1`
 without an error report. A file in a folder that can be listed but not entered fails by its
-own name.
+own name. Uploading a whole drive or your home folder therefore exits `1` when the system
+does not let you read one of its folders; a hidden folder counts only with
+`--include-hidden`.
 
 **Resume and lock files:** the files Interlink keeps beside a file whose upload was
 interrupted (`<file>.upload.resume`, `<file>.upload.resume.tmp` and
