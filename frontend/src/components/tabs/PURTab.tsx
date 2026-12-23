@@ -28,14 +28,14 @@ import { formatDuration } from '../../utils/formatDuration'
 import { normalizeJobSpec } from '../../utils/jobs'
 import * as App from '../../../wailsjs/go/wailsapp/App'
 
-const WORKFLOW_STEPS: { state: WorkflowState; label: string; shortLabel: string }[] = [
-  { state: 'initial', label: 'Choose Source', shortLabel: 'Source' },
-  { state: 'pathChosen', label: 'Configure', shortLabel: 'Config' },
-  { state: 'templateReady', label: 'Scan to Create Jobs', shortLabel: 'Scan' },
-  { state: 'directoriesScanned', label: 'Validate Jobs', shortLabel: 'Validate' },
-  { state: 'jobsValidated', label: 'Ready to Run', shortLabel: 'Ready' },
-  { state: 'executing', label: 'Running', shortLabel: 'Running' },
-  { state: 'completed', label: 'Complete', shortLabel: 'Done' },
+const WORKFLOW_STEPS: { state: WorkflowState; label: string }[] = [
+  { state: 'initial', label: 'Source' },
+  { state: 'pathChosen', label: 'Config' },
+  { state: 'templateReady', label: 'Scan' },
+  { state: 'directoriesScanned', label: 'Validate' },
+  { state: 'jobsValidated', label: 'Ready' },
+  { state: 'executing', label: 'Running' },
+  { state: 'completed', label: 'Done' },
 ]
 
 function WorkflowProgressBar({ currentState }: { currentState: WorkflowState }) {
@@ -76,7 +76,7 @@ function WorkflowProgressBar({ currentState }: { currentState: WorkflowState }) 
                   isFuture && 'text-gray-400'
                 )}
               >
-                {step.shortLabel}
+                {step.label}
               </span>
             </div>
             {/* Connector line */}

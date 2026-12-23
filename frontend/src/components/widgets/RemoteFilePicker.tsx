@@ -31,7 +31,8 @@ interface RemoteFilePickerProps {
  * RemoteFilePicker is a self-contained dialog for browsing and selecting
  * remote files from Rescale. Unlike RemoteBrowser which uses the global
  * fileBrowserStore, this component maintains its own internal state to
- * avoid interfering with the main FileBrowserTab.
+ * avoid interfering with the main FileBrowserTab. It has no paging
+ * controls, so it lists only the first page of a folder.
  */
 export function RemoteFilePicker({
   isOpen,
@@ -45,7 +46,6 @@ export function RemoteFilePicker({
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [breadcrumb, setBreadcrumb] = useState<BreadcrumbEntry[]>([])
-  // hasMore state removed - pagination not currently implemented in UI
   const [myLibraryId, setMyLibraryId] = useState<string | null>(null)
   const [myJobsId, setMyJobsId] = useState<string | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
@@ -159,19 +159,19 @@ export function RemoteFilePicker({
   }, [])
 
   // Load legacy files
-  const loadLegacy = useCallback(async (cursor?: string) => {
+  const loadLegacy = useCallback(async () => {
     const myGen = ++navGeneration.current
     setIsLoading(true)
     setError(null)
 
     try {
-      const contents = await App.ListRemoteLegacy(cursor ?? '', 0)
+      const contents = await App.ListRemoteLegacy('', 0)
       if (navGeneration.current !== myGen) return
 
-      const existingItems = cursor ? items : []
-
       setCurrentFolderId('')
-      setItems([...existingItems, ...contents.items])
+      // Spread, so that a listing with no items array ends in the catch below
+      // rather than in the list's render.
+      setItems([...contents.items])
       setBreadcrumb([{ id: '', name: 'Legacy Files' }])
       setIsLoading(false)
     } catch (err) {
@@ -179,7 +179,7 @@ export function RemoteFilePicker({
       setError(err instanceof Error ? err.message : String(err))
       setIsLoading(false)
     }
-  }, [items])
+  }, [])
 
   // Handle mode change
   const handleModeChange = useCallback((newMode: BrowseMode) => {

@@ -195,12 +195,12 @@ export function FileBrowserTab() {
   // user has picked anything.
   const uploadState = useMemo(() => {
     if (!uploadDest.ready) {
-      return { allowed: false, reason: uploadDest.reason, hasSelection: localSelectedCount > 0 }
+      return { allowed: false, reason: uploadDest.reason }
     }
     if (localSelectedCount === 0) {
-      return { allowed: false, reason: 'Select files', hasSelection: false }
+      return { allowed: false, reason: 'Select files' }
     }
-    return { allowed: true, reason: '', hasSelection: true }
+    return { allowed: true, reason: '' }
   }, [uploadDest, localSelectedCount])
 
   // Handle resize
@@ -236,12 +236,6 @@ export function FileBrowserTab() {
     // Count folders for confirmation dialog
     const folderCount = selectedItems.filter(item => item.isFolder).length
 
-    // Belt and braces: uploadState already gates the button on the same check.
-    if (!uploadDest.ready) {
-      setStatus('Please wait for folder to load before uploading.')
-      return
-    }
-
     // Snapshot the destination at click time so later navigation cannot move
     // it, and take the label from the same snapshot so the dialog names the
     // folder that will actually receive the files.
@@ -257,7 +251,7 @@ export function FileBrowserTab() {
     files: wailsapp.FileItemDTO[],
     folders: wailsapp.FileItemDTO[],
     destFolderId: string,
-    tags: string[] = []
+    tags: string[]
   ) => {
     setIsUploading(true)
     const totalItems = files.length + folders.length

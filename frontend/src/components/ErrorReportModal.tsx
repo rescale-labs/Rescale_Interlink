@@ -13,20 +13,15 @@ import { useConfigStore } from '../stores/configStore'
 const CATEGORY_LABELS: Record<string, string> = {
   transfer: 'File Transfer Error',
   job_create: 'Job Creation Error',
-  job_submit: 'Job Submission Error',
   pur_pipeline: 'Pipeline Error',
   auth: 'Authentication Error',
 }
 
-// Friendly class labels
+// Friendly labels for the classes that reach the modal; errorReportStore
+// suppresses the others.
 const CLASS_LABELS: Record<string, string> = {
-  network: 'Network connectivity issue',
-  auth: 'Authentication / authorization problem',
-  disk_space: 'Insufficient disk space',
-  client_error: 'Client-side error (bad request)',
   server_error: 'Server-side error',
   internal: 'Internal error',
-  timeout: 'Operation timed out',
 }
 
 export default function ErrorReportModal() {

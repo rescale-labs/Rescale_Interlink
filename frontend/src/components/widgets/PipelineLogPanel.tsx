@@ -8,8 +8,6 @@ export function PipelineLogPanel({ logs, maxHeight = 200 }: { logs: PipelineLogE
 
   if (logs.length === 0) return null
 
-  const displayLogs = expanded ? logs : logs.slice(-10)
-
   return (
     <div className="mt-4">
       <button
@@ -23,7 +21,7 @@ export function PipelineLogPanel({ logs, maxHeight = 200 }: { logs: PipelineLogE
           className="bg-gray-900 text-gray-200 rounded p-2 font-mono text-xs overflow-auto"
           style={{ maxHeight }}
         >
-          {displayLogs.map((log, i) => (
+          {logs.map((log, i) => (
             <div key={i} className={clsx(
               'py-0.5',
               log.level === 'error' && 'text-red-400',

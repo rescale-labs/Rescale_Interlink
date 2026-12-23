@@ -147,7 +147,7 @@ export function RemoteBrowser() {
   // Check if we can go back
   const canGoBack = breadcrumb.length > 1
 
-  // Check if new folder is allowed (only in My Library mode, not at root)
+  // New folders are created in My Library only, once the path is known
   const canCreateFolder = mode === 'library' && breadcrumb.length > 0
 
   return (
@@ -189,7 +189,7 @@ export function RemoteBrowser() {
         <div className="flex-1 min-w-0" />
 
         {/* New folder button (only in My Library) */}
-        {canCreateFolder && !isTrash && (
+        {canCreateFolder && (
           <button
             onClick={() => { setNewFolderError(''); setShowNewFolderDialog(true) }}
             className="p-1.5 rounded hover:bg-gray-200 dark:hover:bg-gray-700 flex-shrink-0"

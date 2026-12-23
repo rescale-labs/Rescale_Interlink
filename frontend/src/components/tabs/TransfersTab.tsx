@@ -50,7 +50,7 @@ function getStatusInfo(state: string): { icon: typeof CheckCircleIcon; color: st
   }
 }
 
-function FolderCheckRow({ folderName, message }: { folderName: string; message?: string }) {
+function FolderCheckRow({ folderName, message }: { folderName: string; message: string }) {
   return (
     <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-200 dark:border-gray-700 bg-blue-50 dark:bg-blue-900/20">
       <div className="flex-shrink-0 w-6">
@@ -68,7 +68,7 @@ function FolderCheckRow({ folderName, message }: { folderName: string; message?:
       <div className="flex-1 min-w-0 flex items-center gap-3">
         <div className="flex items-center gap-2">
           <div className="w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
-          <span className="text-sm text-blue-600">{message ?? 'Checking destination for conflicts...'}</span>
+          <span className="text-sm text-blue-600">{message}</span>
         </div>
       </div>
       <div className="flex-shrink-0 w-40" />
@@ -740,7 +740,6 @@ export function TransfersTab() {
     count: number
     available: string
     needed: string
-    fingerprint: string
   } | null>(null)
   const [diskSpaceBannerDismissed, setDiskSpaceBannerDismissed] = useState(false)
   const [lastFingerprint, setLastFingerprint] = useState('')
@@ -781,7 +780,6 @@ export function TransfersTab() {
       count: failedDiskSpace.length,
       available: info?.available || 'unknown',
       needed: info?.needed || 'unknown',
-      fingerprint,
     })
 
     // Re-show banner when fingerprint changes (new failure, even after clear)

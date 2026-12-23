@@ -212,7 +212,7 @@ export function SingleJobTab() {
       const dir = await App.SelectDirectory('Select Job Directory')
       if (dir) {
         setDirectory(dir)
-        if (inputMode === 'directory' && dir) {
+        if (inputMode === 'directory') {
           setState('inputsReady')
         }
       }
