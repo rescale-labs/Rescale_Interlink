@@ -123,12 +123,15 @@ func profileTree(t *testing.T, root string) map[string]string {
 
 // keepDaemonRunGlobals restores what 'daemon run' changes for the whole
 // process: the standard logger's output and the rate limit notice hook. It
-// also replaces the rate limit store, which the root command's pre-run hook
-// gives the coordinator: a later test's first API call would start that
-// coordinator by running this test binary again, in the background.
+// also undoes the root command's pre-run hook, which binds the CLI logger to
+// the stdout of the moment, here a pipe closed when the command returns, and
+// gives the rate limit store the coordinator: a later test's first API call
+// would start that coordinator by running this test binary again, in the
+// background.
 func keepDaemonRunGlobals(t *testing.T) {
-	flags, out, notify := log.Flags(), log.Writer(), ratelimit.NotifyFunc()
+	flags, out, notify, cliLogger := log.Flags(), log.Writer(), ratelimit.NotifyFunc(), GetLogger()
 	t.Cleanup(func() {
+		logger = cliLogger
 		log.SetFlags(flags)
 		log.SetOutput(out)
 		ratelimit.SetGlobalNotifyFunc(notify)
