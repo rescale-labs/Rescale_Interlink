@@ -206,7 +206,7 @@ func (r transferRun) run(t *testing.T, operation string, fn func() error) ended 
 		for _, env := range []string{"HOME", "USERPROFILE", "XDG_CONFIG_HOME", "LOCALAPPDATA"} {
 			t.Setenv(env, home)
 		}
-		e.reported = captureStderr(t, func() { e.report = reporting.HandleCLIError(e.err, "cli", operation, "") != "" })
+		e.reported = captureStderr(t, func() { e.report = reporting.HandleCLIError(e.err, "cli", operation) != "" })
 	}
 	return e
 }

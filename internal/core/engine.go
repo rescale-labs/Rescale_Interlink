@@ -792,7 +792,7 @@ func (e *Engine) publishLog(level events.LogLevel, message, stage, jobName strin
 	// when TeeWriter is active on stdlib log.
 	fmt.Printf("[%s] %s\n", level.String(), reporting.RedactSecrets(message))
 
-	e.eventBus.PublishLog(level, message, stage, jobName, nil)
+	e.eventBus.PublishLog(level, message, stage, jobName)
 }
 
 type jobStats struct {

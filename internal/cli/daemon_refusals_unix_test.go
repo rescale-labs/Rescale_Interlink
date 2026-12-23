@@ -29,7 +29,7 @@ func TestDaemonRetryAndEditRefusalsSaveNoReport(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Fatalf("daemon %s: %v, want an error containing %q", tc.name, err, tc.want)
 		}
-		if saved := reporting.HandleCLIError(err, "cli", "rescale-int daemon "+tc.name, ""); saved != "" {
+		if saved := reporting.HandleCLIError(err, "cli", "rescale-int daemon "+tc.name); saved != "" {
 			t.Errorf("daemon %s: the refusal saved an error report to %s", tc.name, saved)
 		}
 	}

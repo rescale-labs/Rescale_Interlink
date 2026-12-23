@@ -37,7 +37,7 @@ func TestServiceRefusesTheRemovedCommands(t *testing.T) {
 				t.Errorf("service %s: %q, want it to say %q", word, err, want)
 			}
 		}
-		if saved := reporting.HandleCLIError(err, "cli", "rescale-int service", ""); saved != "" {
+		if saved := reporting.HandleCLIError(err, "cli", "rescale-int service"); saved != "" {
 			t.Errorf("service %s saved an error report to %s", word, saved)
 		}
 	}
@@ -66,7 +66,7 @@ func TestServiceUninstallIsHiddenAndWindowsOnly(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "only supported on Windows") {
 		t.Fatalf("service uninstall: %v, want it refused as Windows-only", err)
 	}
-	if saved := reporting.HandleCLIError(err, "cli", "rescale-int service uninstall", ""); saved != "" {
+	if saved := reporting.HandleCLIError(err, "cli", "rescale-int service uninstall"); saved != "" {
 		t.Errorf("the refusal saved an error report to %s", saved)
 	}
 }

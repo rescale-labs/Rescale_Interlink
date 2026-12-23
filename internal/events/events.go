@@ -337,7 +337,7 @@ func (eb *EventBus) Close() {
 }
 
 // PublishLog is a convenience method for publishing log events
-func (eb *EventBus) PublishLog(level LogLevel, message, stage, jobName string, err error) {
+func (eb *EventBus) PublishLog(level LogLevel, message, stage, jobName string) {
 	eb.Publish(&LogEvent{
 		BaseEvent: BaseEvent{
 			EventType: EventLog,
@@ -347,7 +347,6 @@ func (eb *EventBus) PublishLog(level LogLevel, message, stage, jobName string, e
 		Message: message,
 		Stage:   stage,
 		JobName: jobName,
-		Error:   err,
 	})
 }
 

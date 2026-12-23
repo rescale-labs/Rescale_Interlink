@@ -133,7 +133,7 @@ func TestDaemonRunRefusesBeforeItChangesAnything(t *testing.T) {
 			if got := daemon.IsDaemonRunning(); tc.folder == "" && strconv.Itoa(got) != running {
 				t.Errorf("after the refused start the PID file names %d, want the running daemon %s", got, running)
 			}
-			if saved := reporting.HandleCLIError(err, "cli", "rescale-int daemon run", ""); tc.folder == "" && saved != "" {
+			if saved := reporting.HandleCLIError(err, "cli", "rescale-int daemon run"); tc.folder == "" && saved != "" {
 				t.Errorf("the refused start saved an error report to %s", saved)
 			}
 		})
@@ -300,7 +300,7 @@ func TestDaemonStopSaysSoWhenTheDaemonDoesNotExit(t *testing.T) {
 	if strings.Contains(out, "stopped successfully") {
 		t.Errorf("daemon stop claimed success for a daemon that is still running:\n%s", out)
 	}
-	if saved := reporting.HandleCLIError(err, "cli", "rescale-int daemon stop", ""); saved != "" {
+	if saved := reporting.HandleCLIError(err, "cli", "rescale-int daemon stop"); saved != "" {
 		t.Errorf("the timed-out stop saved an error report to %s", saved)
 	}
 
@@ -409,7 +409,7 @@ func TestDaemonStatusAndStopSayHowToEndAnEarlierVersionsDaemon(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), clear) {
 		t.Errorf("daemon stop: %v, want it to fail saying %q and %q", err, want, clear)
 	}
-	if saved := reporting.HandleCLIError(err, "cli", "rescale-int daemon stop", ""); saved != "" {
+	if saved := reporting.HandleCLIError(err, "cli", "rescale-int daemon stop"); saved != "" {
 		t.Errorf("the stop that ended nothing saved an error report to %s", saved)
 	}
 }

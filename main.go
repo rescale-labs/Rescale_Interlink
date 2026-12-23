@@ -100,7 +100,7 @@ func main() {
 
 	// GUI mode - launch Wails GUI
 	wailsapp.Assets = assets
-	if err := wailsapp.Run(os.Args); err != nil {
+	if err := wailsapp.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}

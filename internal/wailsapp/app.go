@@ -38,7 +38,7 @@ var Assets embed.FS
 var (
 	// wailsLogger is the package-level logger for Wails mode. Errors it logs can
 	// quote a signed URL, so it writes through the redactor.
-	wailsLogger = reporting.RedactedLogger("wails", os.Stderr)
+	wailsLogger = reporting.RedactedLogger(os.Stderr)
 )
 
 // App is the main Wails application struct.
@@ -283,7 +283,7 @@ func startupOptions(bus *events.EventBus) startup.Options {
 				if level == "warn" {
 					lvl = events.WarnLevel
 				}
-				bus.PublishLog(lvl, message, "rate-limit", "", nil)
+				bus.PublishLog(lvl, message, "rate-limit", "")
 			}
 		},
 		ShareRateLimit: true,
@@ -323,7 +323,7 @@ func (a *App) shutdown(ctx context.Context) {
 }
 
 // Run launches the Wails GUI application.
-func Run(args []string) error {
+func Run() error {
 	// Single-instance enforcement (Windows only) — prevents multiple GUI instances
 	if !EnsureSingleInstance() {
 		// Another instance is running - exit silently

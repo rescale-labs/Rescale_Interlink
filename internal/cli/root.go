@@ -93,7 +93,7 @@ Security:
 			applyTimingFlag(timing)
 
 			// Initialize logger
-			logger = reporting.RedactedLogger("cli", os.Stdout)
+			logger = reporting.RedactedLogger(os.Stdout)
 			if VerboseOutput() {
 				logging.SetGlobalLevel(-1) // Debug level (zerolog.DebugLevel)
 			}
@@ -316,7 +316,7 @@ func Execute() error {
 		if executedCmd != nil {
 			operation = executedCmd.CommandPath()
 		}
-		reporting.HandleCLIError(err, "cli", operation, "")
+		reporting.HandleCLIError(err, "cli", operation)
 	}
 
 	// Clean up signal handler
@@ -442,7 +442,7 @@ func VerboseOutput() bool {
 // GetLogger returns the global CLI logger.
 func GetLogger() *logging.Logger {
 	if logger == nil {
-		logger = reporting.RedactedLogger("cli", os.Stdout)
+		logger = reporting.RedactedLogger(os.Stdout)
 	}
 	return logger
 }

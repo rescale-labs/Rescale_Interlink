@@ -13,7 +13,7 @@ func TestMistypedFlagValueSavesNoReport(t *testing.T) {
 		t.Setenv(env, home)
 	}
 	err := errors.New(`invalid --param "bad": expected name=domain, e.g. "alpha=10:20:5"`)
-	if saved := HandleCLIError(err, "cli", "rescale-int pur doe", ""); saved != "" {
+	if saved := HandleCLIError(err, "cli", "rescale-int pur doe"); saved != "" {
 		t.Errorf("a mistyped --param saved an error report to %s", saved)
 	}
 }

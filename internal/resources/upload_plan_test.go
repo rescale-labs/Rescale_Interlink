@@ -80,14 +80,6 @@ func planOne(t *testing.T, mgr *Manager, id string, fileSize int64, threads int,
 // the sizing the providers used before there was a plan: below the size where the
 // part-count floor starts binding, the plan must not move part size at all.
 func TestPlanUploadPartSizeMatchesDynamicChunkSize(t *testing.T) {
-	// The exported entry point and the memory-parameterised one are the same
-	// function, so a plan pinned to this machine's own reading is comparable to
-	// CalculateDynamicChunkSize on any host.
-	hostMemory := getAvailableMemory()
-	if got, want := CalculateDynamicChunkSize(gib, 16), calculateDynamicChunkSize(gib, 16, hostMemory); got != want {
-		t.Fatalf("CalculateDynamicChunkSize diverged from its parameterised form: got %d, want %d", got, want)
-	}
-
 	// Capped at 100 GB: on a 512 MB machine the dynamic size clamps to 16 MB, which
 	// puts floor activation at 160 GB. Past that the two are meant to diverge, and
 	// TestPlanUploadFloorActivation covers the crossover.
@@ -103,7 +95,7 @@ func TestPlanUploadPartSizeMatchesDynamicChunkSize(t *testing.T) {
 		100 * gib,
 	}
 
-	for _, budget := range []int64{int64(hostMemory), 2 * gib, 8 * gib, 64 * gib} {
+	for _, budget := range []int64{int64(getAvailableMemory()), 2 * gib, 8 * gib, 64 * gib} {
 		for _, size := range sizes {
 			for _, threads := range []int{1, 4, 8, 16} {
 				name := fmt.Sprintf("budget=%dMB/size=%d/threads=%d", budget/mib, size, threads)
@@ -113,7 +105,7 @@ func TestPlanUploadPartSizeMatchesDynamicChunkSize(t *testing.T) {
 
 					want := calculateDynamicChunkSize(size, constants.MaxThreadsPerFile, uint64(budget))
 					if plan.PartSize != want {
-						t.Errorf("PartSize = %d, want CalculateDynamicChunkSize = %d", plan.PartSize, want)
+						t.Errorf("PartSize = %d, want calculateDynamicChunkSize = %d", plan.PartSize, want)
 					}
 					if floor := partCountFloor(size, s3Limits.MaxParts); floor > want {
 						t.Fatalf("test size %d is past floor activation (floor %d > dynamic %d)", size, floor, want)

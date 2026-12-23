@@ -67,7 +67,7 @@ func TestDaemonConfigSet(t *testing.T) {
 			if err == nil || !strings.Contains(reporting.RedactError(err.Error()), tc.want) {
 				t.Fatalf("daemon config set %s %q: %v, want an error containing %q", tc.key, tc.value, err, tc.want)
 			}
-			if saved := reporting.HandleCLIError(err, "cli", "rescale-int daemon config set", ""); saved != "" {
+			if saved := reporting.HandleCLIError(err, "cli", "rescale-int daemon config set"); saved != "" {
 				t.Errorf("the refusal saved an error report to %s", saved)
 			}
 		})

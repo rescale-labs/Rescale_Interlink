@@ -169,7 +169,7 @@ func TestUploadDirReadsOnlyThePlatformsAnswer(t *testing.T) {
 			if mode != nil && reporting.IsReportable(err, reporting.CategoryTransfer) {
 				t.Errorf("upload-dir %v of %q: %v would be filed as an error report", mode, name, err)
 			}
-			reporting.HandleCLIError(err, "cli", "rescale-int folders upload-dir", "")
+			reporting.HandleCLIError(err, "cli", "rescale-int folders upload-dir")
 			if saved, _ := os.ReadDir(reports); len(saved) > 0 {
 				t.Errorf("upload-dir %v of %q saved an error report in %s", mode, name, reports)
 				_ = os.RemoveAll(reports) // so that the next run's check is its own

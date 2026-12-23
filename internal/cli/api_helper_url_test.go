@@ -53,7 +53,7 @@ func TestRefusedPlatformURLSavesNoReport(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), `invalid platform URL "https://example.com"`) {
 				t.Fatalf("%s, URL from %s: %v, want the URL refused", run.op, tc.from, err)
 			}
-			if saved := reporting.HandleCLIError(err, "cli", "rescale-int "+run.op, ""); saved != "" {
+			if saved := reporting.HandleCLIError(err, "cli", "rescale-int "+run.op); saved != "" {
 				t.Errorf("%s, URL from %s: the refusal saved an error report to %s", run.op, tc.from, saved)
 			}
 		}
@@ -83,7 +83,7 @@ func TestFailuresQuotingAURLRefusalSaveTheirReports(t *testing.T) {
 		err   error
 		class string
 	}{{"jobs list", listErr, "server_error"}, {"hardware list", clientErr, "internal"}} {
-		saved := reporting.HandleCLIError(tc.err, "cli", "rescale-int "+tc.op, "")
+		saved := reporting.HandleCLIError(tc.err, "cli", "rescale-int "+tc.op)
 		if data, _ := os.ReadFile(saved); saved == "" || !strings.Contains(string(data), `"errorClass": "`+tc.class+`"`) {
 			t.Errorf("%s failing with %v: report %q, want one classed %s", tc.op, tc.err, saved, tc.class)
 		}

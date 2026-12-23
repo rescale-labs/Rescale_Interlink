@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -26,8 +25,7 @@ func daemonLog(t *testing.T) (*Daemon, func() []string) {
 	w := NewDaemonLogWriter(DaemonLogConfig{LogFile: path, BufferSize: 10})
 	t.Cleanup(func() { w.Close() })
 	appCfg := &config.Config{APIKey: "test-key", APIBaseURL: "http://127.0.0.1:0", ProxyMode: "no-proxy"}
-	cfg := DefaultConfig()
-	cfg.StateFile = filepath.Join(t.TempDir(), "state.json")
+	cfg := &Config{StateFile: filepath.Join(t.TempDir(), "state.json")}
 	d := newDaemon(appCfg, cfg, api.NewClientForTest(appCfg), NewState(cfg.StateFile), logging.NewLoggerWithWriter(w))
 	return d, func() []string {
 		d.finishNotices()
@@ -45,11 +43,11 @@ func daemonLog(t *testing.T) (*Daemon, func() []string) {
 func TestTransferNoticesReachTheDaemonLog(t *testing.T) {
 	const oneRequest = "results.dat: S3 refused the ranged request because the range header was changed on the way; downloading results.dat in one request instead"
 	d, log := daemonLog(t)
-	d.bus.PublishLog(events.WarnLevel, oneRequest, "transfer", "", nil)
-	d.bus.PublishLog(events.WarnLevel, "a.dat: retried", "transfer", "", errors.New(`Get "https://a.blob.core.windows.net/c/f?sig=SECRET": EOF`))
+	d.bus.PublishLog(events.WarnLevel, oneRequest, "transfer", "")
+	d.bus.PublishLog(events.WarnLevel, `a.dat: retried after Get "https://a.blob.core.windows.net/c/f?sig=SECRET": EOF`, "transfer", "")
 	lines := log()
 	if len(lines) != 2 || !strings.HasSuffix(lines[0], " [warn] transfer: "+oneRequest) ||
-		!strings.Contains(lines[1], " [warn] transfer: a.dat: retried error=") || !strings.Contains(lines[1], "sig=REDACTED") {
+		!strings.Contains(lines[1], " [warn] transfer: a.dat: retried after Get ") || !strings.Contains(lines[1], "sig=REDACTED") || strings.Contains(lines[1], "SECRET") {
 		t.Errorf("the log holds\n%s\nwant both notices, redacted, once each", strings.Join(lines, "\n"))
 	}
 }
@@ -66,7 +64,7 @@ func TestTransferNoticesAreLoggedBeforeTheDaemonEnds(t *testing.T) {
 	} {
 		d, log := daemonLog(t)
 		for i := range 500 {
-			d.bus.PublishLog(events.WarnLevel, fmt.Sprintf("notice %d", i), "transfer", "", nil)
+			d.bus.PublishLog(events.WarnLevel, fmt.Sprintf("notice %d", i), "transfer", "")
 		}
 		end(d)
 		select {

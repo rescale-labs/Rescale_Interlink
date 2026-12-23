@@ -89,7 +89,7 @@ func (o RetryObserver) Notify(ev RetryEvent) {
 	fmt.Fprintf(w, "%s\n", msg)
 
 	if eb := globalEventBus.Load(); eb != nil {
-		eb.PublishLog(events.WarnLevel, msg, "transfer", "", nil)
+		eb.PublishLog(events.WarnLevel, msg, "transfer", "")
 	}
 }
 

@@ -72,7 +72,7 @@ func TimingLog(w io.Writer, format string, args ...interface{}) {
 
 	// Also emit to EventBus for GUI Activity tab
 	if eb := globalEventBus.Load(); eb != nil {
-		eb.PublishLog(events.DebugLevel, formattedMsg, "timing", "", nil)
+		eb.PublishLog(events.DebugLevel, formattedMsg, "timing", "")
 	}
 }
 

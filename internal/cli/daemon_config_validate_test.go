@@ -70,7 +70,7 @@ func TestDaemonConfigValidateReportsOnlyFailures(t *testing.T) {
 			if strings.Contains(out, tc.want) {
 				t.Errorf("daemon config validate printed %q as well as returning it:\n%s", tc.want, out)
 			}
-			if saved := reporting.HandleCLIError(err, "cli", "rescale-int daemon config validate", ""); (saved != "") != tc.reported {
+			if saved := reporting.HandleCLIError(err, "cli", "rescale-int daemon config validate"); (saved != "") != tc.reported {
 				t.Errorf("%v: report saved to %q, want one: %v", err, saved, tc.reported)
 			}
 		})

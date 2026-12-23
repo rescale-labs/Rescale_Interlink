@@ -33,7 +33,7 @@ func TestJobsSubmitJobFileChecksItsPublicKeyFirst(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), want) || len(uploads.uploaded()) > 0 || len(fake.calls()) > 0 {
 		t.Errorf("error %v after uploading %v and requests %v, want %q before any", err, uploads.uploaded(), fake.calls(), want)
 	}
-	if saved := reporting.HandleCLIError(err, "cli", "rescale-int jobs submit", ""); saved != "" {
+	if saved := reporting.HandleCLIError(err, "cli", "rescale-int jobs submit"); saved != "" {
 		t.Errorf("the refusal saved an error report to %s", saved)
 	}
 

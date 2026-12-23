@@ -223,7 +223,7 @@ func TestPublishLog(t *testing.T) {
 	defer bus.Close()
 
 	logCh := bus.Subscribe(EventLog)
-	bus.PublishLog(InfoLevel, "test message", "test-stage", "test-job", nil)
+	bus.PublishLog(InfoLevel, "test message", "test-stage", "test-job")
 
 	select {
 	case event := <-logCh:

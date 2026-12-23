@@ -208,7 +208,7 @@ func TestEngine_Events(t *testing.T) {
 	// Test that we can subscribe and receive events
 	ch := eventBus.Subscribe(events.EventLog)
 
-	eventBus.PublishLog(events.InfoLevel, "test", "", "", nil)
+	eventBus.PublishLog(events.InfoLevel, "test", "", "")
 
 	select {
 	case event := <-ch:

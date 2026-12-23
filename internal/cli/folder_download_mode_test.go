@@ -73,7 +73,7 @@ func TestFoldersDownloadDirWithoutTerminal(t *testing.T) {
 				if err == nil || !strings.Contains(err.Error(), "use --skip, --overwrite, or --merge") {
 					t.Fatalf("got %v, want the refusal to name the flags", err)
 				}
-				if saved := reporting.HandleCLIError(err, "cli", "rescale-int folders download-dir", ""); saved != "" {
+				if saved := reporting.HandleCLIError(err, "cli", "rescale-int folders download-dir"); saved != "" {
 					t.Errorf("the refusal saved an error report to %s", saved)
 				}
 				return

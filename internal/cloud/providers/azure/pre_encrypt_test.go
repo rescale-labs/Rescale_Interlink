@@ -637,7 +637,7 @@ func TestPreEncryptPlanRespectsAzureBlockLimit(t *testing.T) {
 		if err != nil {
 			t.Fatalf("planning a 2 GB upload failed: %v", err)
 		}
-		want := resources.CalculateDynamicChunkSize(fileSize, constants.MaxThreadsPerFile)
+		want := resources.ChunkSizeFromFileSize(fileSize)
 		if plan.PartSize != want {
 			t.Errorf("block size = %d, want the unchanged %d", plan.PartSize, want)
 		}

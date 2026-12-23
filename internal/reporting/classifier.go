@@ -357,13 +357,11 @@ func classifyMessage(err error, status int, response string) ErrorClass {
 	// Local filesystem refusals, in Unix wording and then Windows'. These come
 	// from the user's own machine — a directory macOS privacy protection guards,
 	// a path that disappeared mid-transfer, a read-only volume — so they are
-	// never a Rescale failure worth a report; nor is the daemon's refusal of a
-	// path its job folder needs, which arrives as text. Deliberately absent: "too
-	// many open files" (fd exhaustion is usually our own descriptor leak) and I/O
-	// errors, which stay reportable and so are settled next, before a path's
-	// network or timeout words can claim them.
+	// never a Rescale failure worth a report. Deliberately absent: "too many open
+	// files" (fd exhaustion is usually our own descriptor leak) and I/O errors,
+	// which stay reportable and so are settled next, before a path's network or
+	// timeout words can claim them.
 	case strings.Contains(lower, "permission denied") ||
-		strings.Contains(lower, "refusing to download to") ||
 		strings.Contains(lower, "operation not permitted") ||
 		strings.Contains(lower, "no such file or directory") ||
 		strings.Contains(lower, "read-only file system") ||

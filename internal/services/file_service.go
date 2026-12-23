@@ -24,7 +24,7 @@ type FileService struct {
 func NewFileService(apiClient *api.Client) *FileService {
 	return &FileService{
 		apiClient: apiClient,
-		logger:    reporting.RedactedLogger("file-service", os.Stderr),
+		logger:    reporting.RedactedLogger(os.Stderr),
 	}
 }
 

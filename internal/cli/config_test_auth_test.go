@@ -44,7 +44,7 @@ func TestConfigTestRejectedKeySavesNoReport(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "status 401") {
 		t.Fatalf("config test returned %v, want the platform's 401", err)
 	}
-	if saved := reporting.HandleCLIError(err, "cli", "rescale-int config test", ""); saved != "" {
+	if saved := reporting.HandleCLIError(err, "cli", "rescale-int config test"); saved != "" {
 		t.Errorf("a rejected key saved an error report to %s", saved)
 	}
 }
@@ -66,7 +66,7 @@ func TestConfigTestRefusedConfigurationSavesNoReport(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), `invalid platform URL "https://example.com"`) {
 		t.Fatalf("config test returned %v, want the URL refused", err)
 	}
-	if saved := reporting.HandleCLIError(err, "cli", "rescale-int config test", ""); saved != "" {
+	if saved := reporting.HandleCLIError(err, "cli", "rescale-int config test"); saved != "" {
 		t.Errorf("a refused configuration saved an error report to %s", saved)
 	}
 }

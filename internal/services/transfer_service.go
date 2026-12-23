@@ -82,7 +82,7 @@ func NewTransferService(apiClient *api.Client, eventBus *events.EventBus, config
 		apiClient:   apiClient,
 		eventBus:    eventBus,
 		queue:       queue,
-		logger:      reporting.RedactedLogger("transfer-service", os.Stderr),
+		logger:      reporting.RedactedLogger(os.Stderr),
 		semaphore:   make(chan struct{}, config.MaxConcurrent),
 		resourceMgr: resourceMgr,
 		transferMgr: transferMgr,
@@ -104,7 +104,7 @@ func (ts *TransferService) retryNotice(label string) func(cloud.RetryEvent) {
 		if msg == "" || ts.eventBus == nil {
 			return
 		}
-		ts.eventBus.PublishLog(events.WarnLevel, fmt.Sprintf("%s: %s", label, msg), "transfer", "", nil)
+		ts.eventBus.PublishLog(events.WarnLevel, fmt.Sprintf("%s: %s", label, msg), "transfer", "")
 	}
 }
 
@@ -206,7 +206,7 @@ func (ts *TransferService) placeDownloads(requests []TransferRequest) ([]Transfe
 		return requests, nil
 	}
 	if ts.eventBus != nil {
-		ts.eventBus.PublishLog(events.WarnLevel, paths.CollisionNotice(renamed), "transfer", "", nil)
+		ts.eventBus.PublishLog(events.WarnLevel, paths.CollisionNotice(renamed), "transfer", "")
 	}
 	requests, refused := slices.Clone(requests), map[int]error{}
 	for i, file := range files {

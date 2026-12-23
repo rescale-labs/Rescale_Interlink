@@ -64,7 +64,7 @@ func TestRefusalsSaveNoReport(t *testing.T) {
 		if err == nil {
 			t.Fatalf("pur %v succeeded, want it refused", args)
 		}
-		if saved := reporting.HandleCLIError(err, "cli", "rescale-int pur "+args[0], ""); saved != "" {
+		if saved := reporting.HandleCLIError(err, "cli", "rescale-int pur "+args[0]); saved != "" {
 			t.Errorf("saved a report for %q at %s", err, saved)
 		}
 	}
@@ -90,7 +90,7 @@ func TestRefusalsSaveNoReport(t *testing.T) {
 		if err == nil {
 			t.Fatalf("jobs submit %v succeeded, want it refused", args)
 		}
-		if saved := reporting.HandleCLIError(err, "cli", "rescale-int jobs submit", ""); saved != "" {
+		if saved := reporting.HandleCLIError(err, "cli", "rescale-int jobs submit"); saved != "" {
 			t.Errorf("saved a report for %q at %s", err, saved)
 		}
 	}
@@ -107,7 +107,7 @@ func TestCoordinatorStatusWithoutOneSavesNoReport(t *testing.T) {
 	if err == nil {
 		t.Skip("this user's coordinator is running") // on Windows its pipe is not in the home folder
 	}
-	if saved := reporting.HandleCLIError(err, "cli", "rescale-int ratelimit-coordinator status", ""); saved != "" {
+	if saved := reporting.HandleCLIError(err, "cli", "rescale-int ratelimit-coordinator status"); saved != "" {
 		t.Errorf("saved a report for %q at %s", err, saved)
 	}
 }

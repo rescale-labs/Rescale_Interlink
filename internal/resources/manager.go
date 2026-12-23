@@ -330,7 +330,7 @@ func (m *Manager) ComputeBatchConcurrency(fileSizes []int64, maxAllowed int) int
 // uploader's memory constraints, we use the file-size-based defaults which work
 // for the vast majority of cases (machines with 1GB+ available memory).
 //
-// The returned values match the CalculateDynamicChunkSize defaults:
+// The returned values match the calculateDynamicChunkSize defaults:
 //   - <100 MB files: 16 MB chunks
 //   - 100 MB - 1 GB files: 32 MB chunks
 //   - 1 GB - 5 GB files: 48 MB chunks
@@ -348,25 +348,12 @@ func ChunkSizeFromFileSize(plaintextSize int64) int64 {
 	}
 }
 
-// CalculateDynamicChunkSize returns the optimal chunk size for a transfer.
-// Takes into account:
+// calculateDynamicChunkSize returns the chunk size for a transfer, between
+// MinChunkSize (16 MB) and MaxChunkSize (64 MB). Takes into account:
 //   - File size (larger files benefit from larger chunks)
-//   - Available memory (chunk * threads * 2 must fit in available RAM)
+//   - Available memory (chunk * threads * 2 must fit in it), read by the caller,
+//     so a Manager sizes chunks against the budget it plans everything against
 //   - Number of threads (more threads = need smaller chunks per thread)
-//
-// Returns a value between MinChunkSize (16 MB) and MaxChunkSize (64 MB).
-//
-// Usage:
-//
-//	chunkSize := resources.CalculateDynamicChunkSize(fileSize, threads)
-//	// Use chunkSize for upload/download parts
-func CalculateDynamicChunkSize(fileSize int64, numThreads int) int64 {
-	return calculateDynamicChunkSize(fileSize, numThreads, getAvailableMemory())
-}
-
-// calculateDynamicChunkSize is CalculateDynamicChunkSize with the memory reading
-// supplied by the caller, so a Manager can size chunks against the same budget it
-// plans everything else against.
 func calculateDynamicChunkSize(fileSize int64, numThreads int, availableMemory uint64) int64 {
 	if numThreads < 1 {
 		numThreads = 1

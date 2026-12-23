@@ -68,7 +68,7 @@ func TestDaemonRunTakesWhatDaemonConfTakes(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("daemon run: %v, want an error containing %q", err, tc.want)
 			}
-			if saved := reporting.HandleCLIError(err, "cli", "rescale-int daemon run", ""); saved != "" {
+			if saved := reporting.HandleCLIError(err, "cli", "rescale-int daemon run"); saved != "" {
 				t.Errorf("the refusal saved an error report to %s", saved)
 			}
 		})

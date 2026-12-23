@@ -130,7 +130,7 @@ func (r redactWriter) Write(p []byte) (int, error) {
 }
 
 // RedactedLogger is a logger that writes its lines to w through RedactWriter.
-func RedactedLogger(_ string, w io.Writer) *logging.Logger {
+func RedactedLogger(w io.Writer) *logging.Logger {
 	return logging.NewLogger(RedactWriter(w))
 }
 

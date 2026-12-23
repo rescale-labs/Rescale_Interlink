@@ -109,8 +109,6 @@ func TestClassifyErrorClass(t *testing.T) {
 
 		// Local filesystem refusals — the user's own machine, not a Rescale failure.
 		{"open /Users/x/Downloads/out/f.dat: permission denied", ClassLocalFS},
-		// The daemon's refusal of a name its job folder keeps for itself.
-		{`refusing to download to "/tmp/out/run_1/.jobid": a folder named after its job keeps the job's ID there`, ClassLocalFS},
 		{"open /Volumes/gone/f.dat: no such file or directory", ClassLocalFS},
 		{"write /mnt/ro/f.dat: read-only file system", ClassLocalFS},
 		// Words that only a file's name holds.
@@ -951,14 +949,14 @@ func TestFormatTextSummary(t *testing.T) {
 // --- CLI helper tests ---
 
 func TestHandleCLIError_Nil(t *testing.T) {
-	path := HandleCLIError(nil, "cli", "upload", "")
+	path := HandleCLIError(nil, "cli", "upload")
 	if path != "" {
 		t.Errorf("expected empty path for nil error, got %q", path)
 	}
 }
 
 func TestHandleCLIError_NotReportable(t *testing.T) {
-	path := HandleCLIError(context.Canceled, "cli", "upload", "")
+	path := HandleCLIError(context.Canceled, "cli", "upload")
 	if path != "" {
 		t.Errorf("expected empty path for non-reportable error, got %q", path)
 	}

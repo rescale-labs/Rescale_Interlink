@@ -20,7 +20,6 @@ import (
 	"github.com/rescale/rescale-int/internal/cloud"
 	"github.com/rescale/rescale-int/internal/cloud/credentials"
 	"github.com/rescale/rescale-int/internal/config"
-	"github.com/rescale/rescale-int/internal/constants"
 	"github.com/rescale/rescale-int/internal/crypto" // package name is 'encryption'
 	"github.com/rescale/rescale-int/internal/events"
 	inthttp "github.com/rescale/rescale-int/internal/http"
@@ -105,17 +104,6 @@ const daemonBatchHistoryLimit = 20
 // requests downloadJob hands over. A variable so a test can cancel a batch
 // between handing a request over and its registration.
 var startDownloadBatch = (*services.TransferService).StartStreamingDownloadBatch
-
-// DefaultConfig returns a daemon configuration with sensible defaults.
-func DefaultConfig() *Config {
-	return &Config{
-		PollInterval:  5 * time.Minute,
-		DownloadDir:   ".",
-		UseJobNameDir: true,
-		MaxConcurrent: constants.DefaultMaxConcurrent,
-		StateFile:     DefaultStateFilePath(),
-	}
-}
 
 // Daemon is the background service for auto-downloading completed jobs.
 type Daemon struct {
@@ -999,7 +987,7 @@ func (d *Daemon) downloadJob(ctx context.Context, job *CompletedJob, baseDir str
 	if err := os.MkdirAll(outputDir, 0755); err != nil {
 		d.logger.Error().Err(err).Str("dir", outputDir).Msg("Failed to create output directory")
 		d.markFailed(ctx, job, "", err)
-		reporting.HandleCLIError(err, "daemon", "job_download", "")
+		reporting.HandleCLIError(err, "daemon", "job_download")
 		return OutcomeOutputDirCreateFailed
 	}
 
@@ -1022,7 +1010,7 @@ func (d *Daemon) downloadJob(ctx context.Context, job *CompletedJob, baseDir str
 	if err != nil {
 		d.logger.Error().Err(err).Str("job_id", job.ID).Msg("Failed to list job files")
 		d.markFailed(ctx, job, "", err)
-		reporting.HandleCLIError(err, "daemon", "job_download", "")
+		reporting.HandleCLIError(err, "daemon", "job_download")
 		return OutcomeListFilesFailed
 	}
 
@@ -1079,7 +1067,7 @@ func (d *Daemon) downloadJob(ctx context.Context, job *CompletedJob, baseDir str
 	}
 
 	// Dispatch files onto the queue. This goroutine closes reqCh when done,
-	// which flips TotalKnown=true so WaitForBatch knows registration is
+	// which flips TotalKnown=true so WaitForRegisteredBatch knows registration is
 	// complete. Files already present on disk with correct size are counted
 	// but not pushed to the queue (shared download path does not short-circuit
 	// correct-size local files).
@@ -1178,7 +1166,7 @@ func (d *Daemon) downloadJob(ctx context.Context, job *CompletedJob, baseDir str
 		if waitErr != nil && !errors.Is(waitErr, services.ErrBatchVanished) {
 			d.logger.Error().Err(waitErr).Str("job_id", job.ID).Msg("Job download interrupted")
 			fail(batchID, waitErr)
-			reporting.HandleCLIError(waitErr, "daemon", "job_download", "")
+			reporting.HandleCLIError(waitErr, "daemon", "job_download")
 			return OutcomeInterrupted
 		}
 	} else if alreadyPresent == 0 || cutShort != nil {
@@ -1262,7 +1250,7 @@ func placeJobFiles(files []models.JobFile, outputDir, marker string) []paths.Fil
 		if err != nil {
 			placed[i].Refused = fmt.Errorf("invalid path from API for file %s: %w", validation.QuoteUnsafe(f.ID), err)
 		} else if marker != "" && strings.EqualFold(localPath, marker) {
-			placed[i].Refused = fmt.Errorf("refusing to download to %s: a folder named after its job keeps the job's ID there", validation.Quote(localPath))
+			placed[i].Refused = fmt.Errorf("%w %s: a folder named after its job keeps the job's ID there", validation.ErrRefusedTarget, validation.Quote(localPath))
 		}
 		placed[i].LocalPath = localPath
 	}

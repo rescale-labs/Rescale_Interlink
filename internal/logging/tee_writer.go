@@ -80,7 +80,7 @@ func (tw *TeeWriter) publishLines(text string) {
 			continue
 		}
 
-		tw.eventBus.PublishLog(level, line, stage, "", nil)
+		tw.eventBus.PublishLog(level, line, stage, "")
 	}
 }
 

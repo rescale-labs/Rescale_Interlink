@@ -161,7 +161,7 @@ func isAggregateFailure(msg string) bool {
 // and prints a summary to stderr. Safe to call with any error.
 // mode is "cli" or "daemon". operation is the Cobra CommandPath() or a short name.
 // Returns the saved path, or "" if not reportable.
-func HandleCLIError(err error, mode, operation, backend string) string {
+func HandleCLIError(err error, mode, operation string) string {
 	if err == nil {
 		return ""
 	}
@@ -182,7 +182,6 @@ func HandleCLIError(err error, mode, operation, backend string) string {
 	}
 
 	classified := Classify(err, category, operation)
-	classified.Backend = backend
 	report := NewBuilder(mode).Build(classified, nil, "") // No timeline in CLI/daemon
 
 	// The diagnostic summary is the part the user asked for by hitting an error,

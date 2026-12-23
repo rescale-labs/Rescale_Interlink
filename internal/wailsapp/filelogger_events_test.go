@@ -66,7 +66,7 @@ func TestLogFileGetsEveryLogEventOnce(t *testing.T) {
 		Err: errors.New("connection refused"), NextDelay: time.Second,
 	})
 	a.engine.Events().PublishLog(events.ErrorLevel,
-		`Upload failed: Put "https://acct.blob.core.windows.net/c/f?sig=FAKESIG": EOF`, "transfer", "", nil)
+		`Upload failed: Put "https://acct.blob.core.windows.net/c/f?sig=FAKESIG": EOF`, "transfer", "")
 	a.logInfo("upload", "Starting upload of data.bin")
 	for range 3 {
 		select {
@@ -111,7 +111,7 @@ func TestLogFileKeepsABurstAtShutdown(t *testing.T) {
 	// drains them slowly here, so it drops the last of App.log's.
 	const fromBus, fromApp = 400, constants.EventBusMaxBuffer
 	for i := range fromBus {
-		a.engine.Events().PublishLog(events.InfoLevel, fmt.Sprintf("bus-%04d", i), "transfer", "", nil)
+		a.engine.Events().PublishLog(events.InfoLevel, fmt.Sprintf("bus-%04d", i), "transfer", "")
 	}
 	for i := range fromApp {
 		a.logInfo("upload", fmt.Sprintf("app-%04d", i))
