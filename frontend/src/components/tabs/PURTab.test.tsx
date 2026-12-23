@@ -360,12 +360,26 @@ it.each(['auto', 'monitor', 'configure'] as const)('PURTab does not call a run w
 })
 
 it('PURTab goes from the results to the first step on Start New Pipeline', async () => {
+  app.GetRunStatus.mockResolvedValue({ state: 'completed' })
   useRunStore.getState().registerRun('run_1', 'pur', 1, [doneRow('Run_1')])
   useRunStore.setState((s) => ({ activeRun: { ...s.activeRun!, status: 'completed' } }))
   render(<PURTab />)
   fireEvent.click(screen.getByRole('button', { name: 'Start New Pipeline' }))
 
   expect(await screen.findByText('How would you like to configure jobs?')).toBeInTheDocument()
+  await vi.waitFor(() => expect(app.ResetRun).toHaveBeenCalledTimes(1))
+})
+
+it('PURTab leaves the backend alone on Start New Pipeline while a cancelled run is stopping', async () => {
+  app.GetRunStatus.mockResolvedValue({ state: 'running' })
+  useRunStore.getState().registerRun('run_1', 'pur', 1, [doneRow('Run_1')])
+  void useRunStore.getState().cancelRun()
+  render(<PURTab />)
+  fireEvent.click(screen.getByRole('button', { name: 'Start New Pipeline' }))
+
+  expect(await screen.findByText('How would you like to configure jobs?')).toBeInTheDocument()
+  expect(app.ResetRun).not.toHaveBeenCalled()
+  expect(useRunStore.getState().activeRun).toMatchObject({ runId: 'run_1', status: 'cancelled' })
 })
 
 // The queue starts it half a second after a PUR run has ended, results on screen or not.

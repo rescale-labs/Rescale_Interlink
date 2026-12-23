@@ -79,8 +79,8 @@ describe('SingleJobTab with an unconfirmed creation', () => {
     render(<SingleJobTab />)
     fireEvent.click(screen.getByRole('button', { name: /submit another job/i }))
 
-    await vi.waitFor(() => expect(useRunStore.getState().activeRun).toBeNull())
-    expect(useSingleJobStore.getState().state).toBe('initial')
+    await vi.waitFor(() => expect(useSingleJobStore.getState().state).toBe('initial'))
+    expect(useRunStore.getState().activeRun).toBeNull()
   })
 
   it('takes the workflow to its final step and offers no cancellation', () => {

@@ -156,7 +156,7 @@ export const useSingleJobStore = create<SingleJobStore>((set, get) => ({
       try {
         runId = await App.StartSingleJob(input)
       } catch (err) {
-        refusal = `The job was not started: ${err instanceof Error ? err.message : String(err)}`
+        refusal = (await import('./runStore')).startRefusal('job', err)
       }
     }
     if (refusal) {

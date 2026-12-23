@@ -761,7 +761,7 @@ export const useJobStore = create<JobStore>((set, get) => ({
           get().purRunOptions as wailsapp.PURRunOptionsDTO,
         )
       } catch (error) {
-        refusal = `The run was not started: ${error instanceof Error ? error.message : String(error)}`
+        refusal = (await import('./runStore')).startRefusal('run', error)
       }
     }
     if (refusal) {

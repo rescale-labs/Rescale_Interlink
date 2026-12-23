@@ -112,6 +112,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   app.UpdateConfig.mockResolvedValue(undefined)
   app.SaveConfig.mockResolvedValue(undefined)
+  app.GetRunStatus.mockResolvedValue({ state: 'idle' })
   useConfigStore.setState({ config: new wailsapp.ConfigDTO({ tarWorkers: 4 }), _lastSave: Promise.resolve(null) })
 })
 
@@ -259,6 +260,23 @@ it.each(starts)('$name rejected by the backend keeps its jobs and can be made ag
   expect(useRunStore.getState().queuedJob).toBeNull()
 })
 
+it.each(starts.slice(0, 2))('$name refused by a cancelled run that is still stopping says so', async (s) => {
+  const refused = async () => {
+    s.call.mockRejectedValueOnce('a run is already in progress')
+    s.start()
+    await vi.advanceTimersByTimeAsync(0)
+    return s.refusal()
+  }
+  expect(await refused()).toMatch(/was not started: a run is already in progress$/)
+
+  app.GetRunStatus.mockResolvedValue({ state: 'running' })
+  useRunStore.getState().registerRun('run_0', 'pur', 1, [])
+  void useRunStore.getState().cancelRun()
+  expect(await refused()).toMatch(
+    /was not started: a run is already in progress\. The run you cancelled is still stopping: start again once it has stopped/)
+  expect(s.step()).toBe(s.stepAfterRefusal)
+})
+
 describe('a queued run starts when the run before it ends', () => {
   const run0 = () => {
     useRunStore.getState().setupEventListeners()
@@ -300,6 +318,22 @@ describe('a queued run starts when the run before it ends', () => {
     await vi.advanceTimersByTimeAsync(10_000)
     app.GetRunStatus.mockResolvedValue({ state: 'idle' })
 
+    expect(useRunStore.getState().activeRun).toMatchObject({ runId: 'run_1', status: 'active' })
+  })
+
+  // Accepted by the backend a moment before the results of the run before are left.
+  it('and is not reset with it', async () => {
+    run0()
+    runtime.handlers.get('interlink:complete')!({ totalJobs: 1, successJobs: 1, failedJobs: 0, unconfirmedJobs: 0 })
+    let started!: (runId: string) => void
+    app.StartBulkRunWithOptions.mockReturnValueOnce(new Promise((r) => { started = r }))
+    await vi.advanceTimersByTimeAsync(500)
+    app.GetRunStatus.mockResolvedValue({ state: 'running' })
+    const cleared = useRunStore.getState().clearActiveRun()
+    started('run_1')
+    await cleared
+
+    expect(app.ResetRun).not.toHaveBeenCalled()
     expect(useRunStore.getState().activeRun).toMatchObject({ runId: 'run_1', status: 'active' })
   })
 

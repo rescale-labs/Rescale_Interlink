@@ -535,12 +535,12 @@ export function PURTab() {
     }
   }, [saveJobsToCSV])
 
-  const handleStartOver = useCallback(async () => {
+  const handleStartOver = useCallback(() => {
     // A queued single job may be running by now, which this must not cancel.
-    if (activeRun?.runType === 'pur' && isTerminalRunState(activeRun.status)) await clearActiveRun()
+    if (activeRun?.runType === 'pur' && isTerminalRunState(activeRun.status)) void clearActiveRun()
     reset()
     setValidationErrors([])
-    setPurViewMode('auto')
+    setPurViewMode('configure')
   }, [activeRun, clearActiveRun, reset, setPurViewMode])
 
   // Deep-copy current config so the queued run is isolated from further edits

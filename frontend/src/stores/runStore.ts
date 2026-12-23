@@ -158,6 +158,23 @@ function mergePolledRows(existing: JobRow[], polled: JobRow[]): JobRow[] {
     mergePolledJobRow(existing.find((e) => e.jobName === r.jobName), { ...r, index: rowIndex(r) }))
 }
 
+/**
+ * Whether a cancelled run is still stopping: a run is listed among the
+ * completed ones once it has ended.
+ */
+export function isStopping({ activeRun, completedRuns }: Pick<RunStore, 'activeRun' | 'completedRuns'>): boolean {
+  return activeRun?.status === 'cancelled' && !completedRuns.some((r) => r.runId === activeRun.runId)
+}
+
+/** Why a start was refused, for the step it was made from. */
+export function startRefusal(what: 'run' | 'job', err: unknown): string {
+  const reason = err instanceof Error ? err.message : String(err)
+  const hint = reason.includes('already in progress') && isStopping(useRunStore.getState())
+    ? '. The run you cancelled is still stopping: start again once it has stopped, or restart Interlink if it never does.'
+    : ''
+  return `The ${what} was not started: ${reason}${hint}`
+}
+
 interface RunStore {
   activeRun: ActiveRun | null
   completedRuns: CompletedRun[]
@@ -230,19 +247,21 @@ export const useRunStore = create<RunStore>((set, get) => ({
   },
 
   clearActiveRun: async () => {
-    const { stopPolling } = get()
-    stopPolling()
-    finishRun(null) // a cancelled run that is still stopping is listed as it stands
-
-    // Call backend ResetRun to free engine state
-    try {
-      await App.ResetRun()
-    } catch { /* ignore — may already be idle */ }
-
+    // A run that is still stopping stays the active one until it has ended. Reset
+    // now, the backend would start another beside it and take the end of this one
+    // for the end of that.
+    if (isStopping(get())) return
+    get().stopPolling()
     set((prev) => ({ activeRun: null, purViewMode: 'auto', queueStatus: prev.queuedJob ? prev.queueStatus : null }))
     try {
       localStorage.removeItem(ACTIVE_RUN_KEY)
     } catch { /* ignore */ }
+
+    // Call backend ResetRun to free engine state, unless it runs the queued run
+    // by now, which a reset would cancel.
+    try {
+      if ((await App.GetRunStatus()).state !== 'running') await App.ResetRun()
+    } catch { /* ignore — may already be idle */ }
   },
 
   setQueuedJob: (job) => set({ queuedJob: job }),
@@ -560,8 +579,7 @@ export const useRunStore = create<RunStore>((set, get) => ({
   },
 }))
 
-// Ends the active run with the counts of the backend's report, or of the rows
-// where there is none.
+// Ends the active run with the counts of the backend's report.
 function finishRun(report: Parameters<typeof terminalCounts>[0]) {
   const { activeRun, completedRuns, stopPolling } = useRunStore.getState()
   // Once per run: its completion event can come after a poll has ended it.
@@ -596,7 +614,7 @@ function finishRun(report: Parameters<typeof terminalCounts>[0]) {
       .slice(0, MAX_COMPLETED_RUNS),
   })
   try { localStorage.removeItem(ACTIVE_RUN_KEY) } catch { /* ignore */ }
-  if (report) void readFinalRows()
+  void readFinalRows()
 }
 
 // Reads the rows of the run that has just ended: jobs that failed before the

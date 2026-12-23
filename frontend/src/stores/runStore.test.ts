@@ -403,11 +403,15 @@ describe('runStore finalization: a cancel', () => {
     }
   })
 
-  it('is in the history also when its page is left before the pipeline has stopped', async () => {
+  // Reset under it, the backend takes its end for that of a run started since.
+  it('leaves the backend alone when its page is left before, and has its counts all the same', async () => {
     await cancelWhileCreating()
     await useRunStore.getState().clearActiveRun()
+    runtime.handlers.get('interlink:complete')!(completeEvent({ totalJobs: 3, successJobs: 1, unconfirmedJobs: 1 }))
 
-    expect(useRunStore.getState().completedRuns.map((r) => r.finalStatus)).toEqual(['cancelled'])
+    expect(app.ResetRun).not.toHaveBeenCalled()
+    expect(useRunStore.getState().completedRuns).toHaveLength(1)
+    expect(useRunStore.getState().completedRuns[0]).toMatchObject({ completedJobs: 1, unconfirmedJobs: 1, finalStatus: 'cancelled' })
   })
 })
 
