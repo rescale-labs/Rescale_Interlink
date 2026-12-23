@@ -357,7 +357,6 @@ export const useRunStore = create<RunStore>((set, get) => ({
 
     const unsubComplete = EventsOn(EVENT_NAMES.COMPLETE, (data: CompleteEventDTO) => {
       finishRun(data)
-      if (data.failedJobs > 0) void readFinalRows()
       startQueued()
     })
 
@@ -594,6 +593,7 @@ function finishRun(report: Parameters<typeof terminalCounts>[0]) {
       .slice(0, MAX_COMPLETED_RUNS),
   })
   try { localStorage.removeItem(ACTIVE_RUN_KEY) } catch { /* ignore */ }
+  if (report) void readFinalRows()
 }
 
 // Reads the rows of the run that has just ended: jobs that failed before the

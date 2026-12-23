@@ -313,6 +313,20 @@ describe('runStore finalization: completion event', () => {
     expect(useRunStore.getState().completedRuns[0].jobRows).toEqual(failed)
   })
 
+  // The event of a run that fails at once can overtake the answer to its start.
+  it('leaves the rows of a run that was over before alone', async () => {
+    const store = useRunStore.getState()
+    store.setupEventListeners()
+    store.registerRun('run_12', 'pur', 1, [baseRow()])
+    for (const error of ['FAKE: run_12', 'FAKE: the next run']) {
+      app.GetJobRows.mockResolvedValue([baseRow({ submitStatus: 'failed', error })])
+      runtime.handlers.get('interlink:complete')!(completeEvent({ totalJobs: 1, failedJobs: 1 }))
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    }
+
+    expect(useRunStore.getState().completedRuns.map((r) => r.jobRows[0].error)).toEqual(['FAKE: run_12'])
+  })
+
   it('keeps reporting a failed run as failed', () => {
     const store = useRunStore.getState()
     store.setupEventListeners()
