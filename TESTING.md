@@ -106,7 +106,7 @@ Go tests sit beside the packages they test, under `internal/`, `installer/` and
 | Package | Key Coverage |
 |---------|--------------|
 | `internal/api` | Client, retry policy and budget, pagination |
-| `internal/core` | Engine pipeline orchestration, upload-progress reporting, settings that change whole, the API client they ask for until they have it, a run refused without it |
+| `internal/core` | Engine pipeline orchestration, upload-progress reporting, settings that change whole, the API client they ask for until they have it, a run refused without it, no error for a client whose settings were replaced meanwhile |
 | `internal/events` | EventBus pub/sub, ring buffer |
 | `internal/config` | CSV config and jobs CSV, how each is saved and what a refused save says, a proxy address from the environment, API config, daemon config, platforms (incl. internal- and production-tagged variants), proxy features (FIPS / non-FIPS), token ACL on Windows |
 | `internal/models` | Job serialization, including the SSH access fields |
@@ -206,14 +206,14 @@ Go tests sit beside the packages they test, under `internal/`, `installer/` and
 
 | File | Key Coverage |
 |------|--------------|
-| `stores/transferStore.test.ts` | Poll scheduling (no overlapping ticks, expanded-batch refresh cadence), a refresh of every row on screen, local-vs-daemon fetch namespaces, daemon rows mapped field by field, the rows of an expanded daemon batch, error classification, enumeration reconciliation |
+| `stores/transferStore.test.ts` | Poll scheduling (no overlapping ticks, expanded-batch refresh cadence), a refresh of every row on screen, local-vs-daemon fetch namespaces, daemon rows mapped field by field, the rows of an expanded daemon batch, what Cancel, Cancel All and Retry say when they could not do it, error classification, enumeration reconciliation |
 | `stores/fileBrowserStore.test.ts` | Local directory load (errors, slow path, stale responses), Trash browser, My Library search pagination, Legacy Files owner filter and sorting, per-mode setter scoping |
-| `stores/runStart.test.ts` | Every way to start a run, a queued run included, waits for the last settings save, and is refused when the settings were not accepted |
+| `stores/runStart.test.ts` | Every way to start a run, a queued run included, waits until the last settings are applied, but not until they are on disk, and is refused when they were not accepted; a start the backend refuses keeps its jobs; a queued run that was refused starts only when asked to |
 | `stores/runStore.test.ts` | `mergePolledJobRow` — a polled row must not downgrade an in-progress upload, but must accept terminal updates; the job numbers in a window that reconnects to a run |
 | `stores/errorReportStore.test.ts` | Report modal open/dismiss, duplicate suppression cooldown |
 | `components/tabs/JobStatusTab.test.tsx` | Fetch on tab activation, "Load next" paging, Refresh disabled during a page load, recovery when a tab-switch refresh supersedes an in-flight page |
-| `components/tabs/FileBrowserTab.test.tsx` | Upload gating (job output folders, in-flight and failed folder loads) and destination resolution — the confirmation dialog names the folder the current view resolved, not the previous one; uploads into an existing folder; folder uploads and downloads that are refused; folders of one selection with the same name |
-| `components/tabs/TransfersTab.test.tsx` | Auto-download batches: their files, file counts, the header's count, the disk space banner, Retry; why a Retry did nothing; long batch names |
+| `components/tabs/FileBrowserTab.test.tsx` | Upload gating (job output folders, in-flight and failed folder loads) and destination resolution — the confirmation dialog names the folder the current view resolved, not the previous one; uploads into an existing folder; folder uploads and downloads that are refused, and the rest of the selection, which goes on; folders of one selection with the same name |
+| `components/tabs/TransfersTab.test.tsx` | Auto-download batches: their files, file counts, the header's count, the disk space banner, Retry; why a Retry did nothing; long names, cut before their end |
 | `components/tabs/ActivityTab.test.tsx` | A run from disk that cannot be read: the reason, and trying again |
 | `components/widgets/TemplateBuilder.test.tsx` | License UX — CUSTOM/RLM preset auto-switch and its hint lifecycle |
 | `components/widgets/RemoteFilePicker.test.tsx` | Workspace invalidation on API key change, discarding stale listings, failed listings, the notice for a listing cut short in each view |
@@ -386,10 +386,11 @@ RESCALE_ALLOW_NON_FIPS=true wails generate module
 
 2. **PUR Tab**
    - Load/Save job settings (CSV, JSON, SGE formats)
-   - Pipeline Settings (workers, tar options); a run started right after an edit uses the new value, and settings the app does not accept stop the start with the reason
+   - Pipeline Settings (workers, tar options); a run started right after an edit uses the new value, and settings the app does not accept, or a start the backend refuses, leave the tab on its step with the jobs and the reason
    - Scan to Create Jobs workflow
    - Monitor active run / Prepare new run choice screen
    - Queue run when another run is active
+   - A queued run that is refused is kept, with the reason and the buttons Start Again and Discard above the steps
 
 3. **Single Job Tab**
    - Three input modes: directory, local files, remote files
@@ -412,6 +413,7 @@ RESCALE_ALLOW_NON_FIPS=true wails generate module
    - Upload and download operations
    - Two folders with the same name downloaded together land in two local folders, each with its folder ID in the name
    - A folder upload with a local folder that cannot be read shows a failed row for it and uploads the rest
+   - A folder of an upload that is refused does not hold back the other folders and files; a dialog names it with the reason
    - Delete operations with confirmation; restore/purge from Trash
 
 6. **Transfers Tab**
@@ -421,7 +423,8 @@ RESCALE_ALLOW_NON_FIPS=true wails generate module
    - Storage retry notices appear in the batch rows and the Activity log
    - Disk space error banner
    - Daemon auto-download batches that expand to their files, with per-row Cancel/Retry via IPC; Retry on one file retries all the job's failed files
-   - A Retry that cannot be carried out says why above the list
+   - Cancel All goes on after a refusal
+   - A Cancel or Retry that cannot be carried out says why above the list
 
 7. **Activity Logs Tab**
    - Log display with level filtering
