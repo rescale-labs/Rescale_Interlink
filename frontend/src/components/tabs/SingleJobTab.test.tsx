@@ -105,6 +105,21 @@ describe('SingleJobTab with an unconfirmed creation', () => {
     expect(screen.queryByText(/could not be confirmed as created/)).toBeNull()
   })
 
+  // Try Again is one step from creating it a second time.
+  it.each([
+    ['may exist', { jobId: '' }, 1, /^Sim_A could not be confirmed as created$/],
+    ['exists', { jobId: 'job-123' }, 0, /^Job cancelled by user after it was created, with the job ID job-123\. Check it/],
+  ])('says so when a cancelled job %s', (_, overrides, unconfirmedJobs, text) => {
+    singleRun('cancelled', [row({ createStatus: 'creating', submitStatus: 'creating', ...overrides })])
+    useRunStore.setState((s) => ({ activeRun: { ...s.activeRun!, unconfirmedJobs } }))
+
+    render(<SingleJobTab />)
+
+    expect(screen.getByText(text)).toBeInTheDocument()
+    expect(screen.getByText(/^Job cancelled by user/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try Again' })).toBeInTheDocument()
+  })
+
   it('sends a failed run to the failure view', () => {
     singleRun('failed', [row({ submitStatus: 'failed', status: 'failed', jobId: '', error: 'create rejected' })])
 
