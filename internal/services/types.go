@@ -74,8 +74,8 @@ type TransferRequest struct {
 	FileInfo *models.CloudFile
 }
 
-// TransferTask represents an active or completed transfer.
-// This is published via events for UI updates.
+// TransferTask represents an active or completed transfer: the queue's task
+// without its lock, so it can be copied.
 type TransferTask struct {
 	// ID is the unique task identifier
 	ID string
@@ -150,12 +150,9 @@ func (s TransferStats) Total() int {
 	return s.Queued + s.Initializing + s.Active + s.Paused + s.Completed + s.Failed + s.Cancelled
 }
 
-// FileItem represents a file or folder in a file listing.
-// Used by both local and remote file browsers.
+// FileItem represents a file or folder in a listing of Rescale files.
 type FileItem struct {
-	// ID is the unique identifier:
-	// - For local files: absolute path
-	// - For remote files: Rescale file/folder ID
+	// ID is the Rescale file or folder ID
 	ID string
 
 	// Name is the display name
@@ -188,10 +185,10 @@ type FileItem struct {
 
 // FolderContents represents the contents of a folder.
 type FolderContents struct {
-	// FolderID is the ID of the folder being listed (empty for root)
+	// FolderID is the ID of the folder being listed (empty for the legacy list)
 	FolderID string
 
-	// FolderPath is the display path of the folder
+	// FolderPath names a listing that is not a folder ("Legacy Files", "Trash")
 	FolderPath string
 
 	// Items is the list of files and folders

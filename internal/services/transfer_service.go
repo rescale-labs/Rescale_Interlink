@@ -32,7 +32,7 @@ import (
 )
 
 // TransferService handles upload and download orchestration.
-// It is frontend-agnostic: no Fyne imports, no framework-specific threading.
+// It is frontend-agnostic: no GUI framework imports or threading.
 // Progress and state changes are published via the EventBus.
 type TransferService struct {
 	apiClient *api.Client
@@ -57,7 +57,7 @@ type TransferService struct {
 // TransferServiceConfig configures the TransferService.
 type TransferServiceConfig struct {
 	// MaxConcurrent is the maximum number of concurrent transfers.
-	// Defaults to constants.DefaultMaxConcurrent (5).
+	// 0 means constants.MaxMaxConcurrent (20).
 	MaxConcurrent int
 }
 
@@ -88,7 +88,6 @@ func NewTransferService(apiClient *api.Client, eventBus *events.EventBus, config
 	return ts
 }
 
-// SetAPIClient updates the API client (e.g., after credential change).
 // retryNotice surfaces a storage retry on the Activity log. This path has no
 // progress bar to label, so the event bus is the only place a GUI user can see
 // that a transfer is struggling rather than stuck. label names the file, since
@@ -103,6 +102,7 @@ func (ts *TransferService) retryNotice(label string) func(cloud.RetryEvent) {
 	}
 }
 
+// SetAPIClient updates the API client (e.g., after credential change).
 func (ts *TransferService) SetAPIClient(client *api.Client) {
 	ts.mu.Lock()
 	defer ts.mu.Unlock()
@@ -116,11 +116,8 @@ func (ts *TransferService) GetQueue() *transfer.Queue {
 	return ts.queue
 }
 
-// StartTransfers initiates one or more transfers.
-// Returns immediately; progress is published via events.
-// The function handles both uploads and downloads based on request type.
 // preRegItem holds a request and its pre-registered task ID.
-// Implements transfer.WorkItem for BatchExecutor compatibility.
+// Implements transfer.WorkItem for transfer.RunBatch.
 type preRegItem struct {
 	req    TransferRequest
 	taskID string
@@ -129,6 +126,8 @@ type preRegItem struct {
 // FileSize implements transfer.WorkItem.
 func (p preRegItem) FileSize() int64 { return p.req.Size }
 
+// StartTransfers initiates one or more transfers, uploads and downloads alike.
+// Returns immediately; progress is published via events.
 func (ts *TransferService) StartTransfers(ctx context.Context, requests []TransferRequest) error {
 	if len(requests) == 0 {
 		return nil
@@ -477,7 +476,7 @@ func (ts *TransferService) registerPlaceholderTask(batchID, displayName, taskNam
 }
 
 // registerUploadTask registers an upload task in the queue (starts as Queued).
-// Returns the task ID. No context or cancel fn is set — that happens in executeUploadTask.
+// Returns the task ID. No context or cancel fn is set — that happens in executeTask.
 func (ts *TransferService) registerUploadTask(req TransferRequest) string {
 	fileName := req.Name
 	if fileName == "" {
@@ -599,7 +598,7 @@ func (ts *TransferService) executeTask(ctx context.Context, req TransferRequest,
 	}
 
 	// Proactive credential freshness check before the transfer.
-	// Lazy-init credManager synchronously if warmCredentialCache hasn't run yet.
+	// Lazy-init credManager synchronously if WarmCredentialCache hasn't run yet.
 	ts.mu.Lock()
 	if ts.credManager == nil && ts.apiClient != nil {
 		ts.credManager = credentials.GetManager(ts.apiClient)
@@ -676,10 +675,6 @@ func (ts *TransferService) runUpload(x taskExecution) {
 
 // UploadFileSync uploads a file synchronously with transfer queue visibility.
 // Blocks until the upload completes and returns the result.
-//
-// Transfer handle ownership:
-//   - If params.TransferHandle is provided: used for upload, NOT completed (caller owns)
-//   - If params.TransferHandle is nil: allocated internally and completed after upload
 func (ts *TransferService) UploadFileSync(ctx context.Context, req TransferRequest, params UploadFileSyncParams) (*models.CloudFile, error) {
 	ts.mu.RLock()
 	apiClient := ts.apiClient
@@ -761,8 +756,6 @@ func (ts *TransferService) UploadFileSync(ctx context.Context, req TransferReque
 		ts.queue.UpdateSize(taskID, fileInfo.Size())
 	}
 
-	// Transfer handle: allocate internally (UploadFile requires *transfer.Transfer).
-	// If the caller also has a handle, it manages its own lifecycle independently.
 	transferHandle := ts.transferMgr.AllocateTransfer(fileInfo.Size(), 1)
 	defer transferHandle.Complete()
 
@@ -821,7 +814,7 @@ func (ts *TransferService) applyTags(ctx context.Context, apiClient *api.Client,
 }
 
 // registerDownloadTask registers a download task in the queue (starts as Queued).
-// Returns the task ID. No context or cancel fn is set — that happens in executeDownloadTask.
+// Returns the task ID. No context or cancel fn is set — that happens in executeTask.
 func (ts *TransferService) registerDownloadTask(req TransferRequest) string {
 	fileName := req.Name
 	if fileName == "" {
@@ -976,9 +969,8 @@ func (ts *TransferService) CancelAll() {
 	ts.queue.CancelAll()
 }
 
-// CancelBatch cancels all non-terminal tasks in a specific batch. Mirrors
-// the GUI's per-batch cancel action. Used by the daemon's IPC cancel
-// handler and by daemon shutdown.
+// CancelBatch cancels all non-terminal tasks in a specific batch. The GUI's
+// per-batch cancel calls it, directly or through the daemon's IPC handler.
 func (ts *TransferService) CancelBatch(batchID string) error {
 	// Capture the batch's identity first: cancelling a batch whose scan hasn't
 	// registered any task yet drops its pre-registered metadata, and with no
@@ -1041,10 +1033,6 @@ var ErrBatchVanished = errors.New("transfer batch is no longer registered and ha
 // TotalKnown=true returns immediately after registration closes) and
 // registration gaps (WaitForBatch never returns while the registration
 // goroutine is still running).
-//
-// Used by the daemon to know when a download batch is finished so it can
-// decide OutcomeDownloaded vs. OutcomePartialFailure and apply the
-// downloaded tag.
 func (ts *TransferService) WaitForBatch(ctx context.Context, batchID string) (transfer.BatchStats, error) {
 	return ts.waitForBatch(ctx, batchID, false)
 }
@@ -1060,6 +1048,10 @@ func (ts *TransferService) WaitForBatch(ctx context.Context, batchID string) (tr
 //
 // Waiting without that guarantee must use WaitForBatch: a batch whose first
 // task has not registered yet is legitimately unfindable for a moment.
+//
+// The daemon uses it to know when a download batch is finished, so it can
+// decide OutcomeDownloaded vs. OutcomePartialFailure and apply the
+// downloaded tag.
 func (ts *TransferService) WaitForRegisteredBatch(ctx context.Context, batchID string) (transfer.BatchStats, error) {
 	return ts.waitForBatch(ctx, batchID, true)
 }
