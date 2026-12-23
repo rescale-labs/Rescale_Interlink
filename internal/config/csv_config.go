@@ -506,22 +506,24 @@ func (c *Config) MergeWithFlagsAndTokenFile(apiKey, tokenFilePath, apiBaseURL, p
 	}
 }
 
-// parseProxyURL parses a proxy URL from environment variable
+// parseProxyURL takes the host and port from HTTPS_PROXY, a URL or host:port.
+// System mode, which the address switches on, reads the variable itself.
 func (c *Config) parseProxyURL(proxyURL string) {
-	// Simple parsing for http://host:port or https://host:port
-	proxyURL = strings.TrimPrefix(proxyURL, "http://")
-	proxyURL = strings.TrimPrefix(proxyURL, "https://")
-
-	parts := strings.Split(proxyURL, ":")
-	if len(parts) >= 1 {
-		c.ProxyHost = parts[0]
+	if !strings.Contains(proxyURL, "://") {
+		proxyURL = "http://" + proxyURL
 	}
-	if len(parts) >= 2 {
-		if port, err := strconv.Atoi(parts[1]); err == nil {
+	// An "@" that was not read as part of a login, as for a "/" or "#" before it
+	// that is not percent-encoded, means the address was not read as intended.
+	u, err := url.Parse(proxyURL)
+	misread := err != nil || (u.User == nil && strings.Contains(proxyURL, "@"))
+	if !misread {
+		// An IPv6 address keeps its brackets: proxy_host is joined to the port as it is.
+		c.ProxyHost = strings.TrimSuffix(u.Host, ":"+u.Port())
+		if port, err := strconv.Atoi(u.Port()); err == nil {
 			c.ProxyPort = port
 		}
 	}
-	if c.ProxyHost != "" && c.ProxyMode == "no-proxy" {
+	if (misread || c.ProxyHost != "") && c.ProxyMode == "no-proxy" {
 		c.ProxyMode = "system"
 	}
 }

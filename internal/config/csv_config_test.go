@@ -526,6 +526,42 @@ func TestMergeWithFlagsAndTokenFile(t *testing.T) {
 	})
 }
 
+// HTTPS_PROXY gives the proxy's own host and port.
+func TestProxyAddressFromEnvironment(t *testing.T) {
+	for _, tt := range []struct {
+		address, host string
+		port          int
+	}{
+		{"proxy.example.com:3128", "proxy.example.com", 3128},
+		{"http://proxy.example.com:3128", "proxy.example.com", 3128},
+		{"https://proxy.example.com:3128", "proxy.example.com", 3128},
+		{"http://proxy.example.com:3128/", "proxy.example.com", 3128},
+		{"http://proxy.example.com", "proxy.example.com", 0},
+		{"proxy.example.com", "proxy.example.com", 0},
+		{"http://user@proxy.example.com:3128", "proxy.example.com", 3128},
+		{"http://user:SECRET@proxy.example.com:3128", "proxy.example.com", 3128},
+		{"user:SECRET@proxy.example.com:3128", "proxy.example.com", 3128},
+		{"http://user:SECRET@proxy.example.com", "proxy.example.com", 0},
+		{"http://[2001:db8::1]:3128", "[2001:db8::1]", 3128},
+		{"http://user:SECRET@[2001:db8::1]:3128", "[2001:db8::1]", 3128},
+		{"http://[2001:db8::1]", "[2001:db8::1]", 0},
+		// A login that is not percent-encoded: no host can be told from it.
+		{"http://user:SEC%RET@proxy.example.com:3128", "", 0},
+		{"http://user:12#SECRET@proxy.example.com:3128", "", 0},
+		{"http://user:12/SECRET@proxy.example.com:3128", "", 0},
+	} {
+		t.Setenv("HTTPS_PROXY", tt.address)
+		cfg := &Config{ProxyMode: "no-proxy"}
+		said := captureStderr(t, func() { cfg.MergeWithFlagsAndTokenFile("", "", "", "", "", 0) })
+		if cfg.ProxyHost != tt.host || cfg.ProxyPort != tt.port || cfg.ProxyMode != "system" {
+			t.Errorf("%s: host %q, port %d, mode %q; want %q, %d, system", tt.address, cfg.ProxyHost, cfg.ProxyPort, cfg.ProxyMode, tt.host, tt.port)
+		}
+		if cfg.ProxyUser != "" || cfg.ProxyPassword != "" || strings.Contains(said, "SEC") {
+			t.Errorf("%s: user %q, password %q, printed %q; want none", tt.address, cfg.ProxyUser, cfg.ProxyPassword, said)
+		}
+	}
+}
+
 // TestWriteTokenFile_RepairsLoosePermissions verifies that overwriting an
 // existing token file that has loose (0644) permissions tightens it back to
 // 0600. os.WriteFile alone only sets the mode on create, so a pre-existing
