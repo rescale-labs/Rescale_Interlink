@@ -173,4 +173,40 @@ describe('RemoteFilePicker failed listing', () => {
     expect(App.ListRemoteFolder).toHaveBeenLastCalledWith('lib-a')
     expect(screen.queryByText(warning)).toBeNull()
   })
+
+  it('shows the warning in the Legacy view too', async () => {
+    const warning = 'Rate limit exceeded - please wait a moment and try again'
+    vi.mocked(App.ListRemoteLegacy).mockResolvedValue(contents([], warning))
+    renderPicker()
+    await screen.findByText('Your library is empty')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Legacy' }))
+    await screen.findByText(warning)
+    expect(screen.queryByText('No files found')).toBeNull()
+  })
+})
+
+describe('RemoteFilePicker first page', () => {
+  const firstPage = () => ({ ...contents(['a.dat', 'b.dat']), hasMore: true, nextCursor: 'page-2' }) as wailsapp.FolderContentsDTO
+  const notice = /Only the first 2 items are listed/
+
+  it('says when a folder holds more than it lists, and only then', async () => {
+    vi.mocked(App.ListRemoteFolder).mockResolvedValueOnce(firstPage())
+    renderPicker()
+    await screen.findByText(notice)
+
+    vi.mocked(App.ListRemoteFolder).mockResolvedValueOnce(contents(['a.dat', 'b.dat']))
+    fireEvent.click(screen.getByTitle('Refresh'))
+    await waitFor(() => expect(screen.queryByText(notice)).toBeNull())
+  })
+
+  it('says it in the Legacy view too', async () => {
+    vi.mocked(App.ListRemoteLegacy).mockResolvedValue(firstPage())
+    renderPicker()
+    await screen.findByText('Your library is empty')
+    expect(screen.queryByText(notice)).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Legacy' }))
+    await screen.findByText(notice)
+  })
 })

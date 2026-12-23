@@ -32,7 +32,8 @@ interface RemoteFilePickerProps {
  * remote files from Rescale. Unlike RemoteBrowser which uses the global
  * fileBrowserStore, this component maintains its own internal state to
  * avoid interfering with the main FileBrowserTab. It has no paging
- * controls, so it lists only the first page of a folder.
+ * controls: it lists only the first page of a folder, and says so when the
+ * folder holds more.
  */
 export function RemoteFilePicker({
   isOpen,
@@ -43,6 +44,7 @@ export function RemoteFilePicker({
   // Internal state - completely independent from fileBrowserStore
   const [mode, setMode] = useState<BrowseMode>('library')
   const [items, setItems] = useState<wailsapp.FileItemDTO[]>([])
+  const [hasMore, setHasMore] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [breadcrumb, setBreadcrumb] = useState<BreadcrumbEntry[]>([])
@@ -148,6 +150,7 @@ export function RemoteFilePicker({
 
       setCurrentFolderId(folderId)
       setItems(contents.items)
+      setHasMore(contents.hasMore)
       // A failed listing resolves with a warning and no items instead of throwing.
       setError(contents.warning || null)
       setIsLoading(false)
@@ -172,6 +175,8 @@ export function RemoteFilePicker({
       // Spread, so that a listing with no items array ends in the catch below
       // rather than in the list's render.
       setItems([...contents.items])
+      setHasMore(contents.hasMore)
+      setError(contents.warning || null)
       setBreadcrumb([{ id: '', name: 'Legacy Files' }])
       setIsLoading(false)
     } catch (err) {
@@ -347,6 +352,13 @@ export function RemoteFilePicker({
               </div>
             ))}
           </div>
+        )}
+
+        {hasMore && items.length > 0 && !error && (
+          <p className="px-4 py-2 text-sm text-yellow-700 dark:text-yellow-400 bg-yellow-50 dark:bg-yellow-900/20 border-b border-yellow-200 dark:border-yellow-800">
+            Only the first {items.length} items are listed. To use a file that is not listed, put it in a
+            folder with fewer items and open that folder here.
+          </p>
         )}
 
         {/* File list */}
