@@ -641,23 +641,27 @@ func performDryRunAnalysis(
 
 	// Check files
 	for _, file := range files {
-		if file.Refused != nil {
-			fmt.Printf("✗ Would fail: %v\n", file.Refused)
+		// As the download decides: a link is refused, and --skip and --merge
+		// too replace a local file of another size.
+		place, err := paths.CLI.Decide(file)
+		if err != nil {
+			fmt.Printf("✗ Would fail: %v\n", err)
 			filesFailing++
 			continue
 		}
-		if _, err := os.Stat(file.LocalPath); err == nil {
-			if skipAll || mergeAll {
-				filesSkipped++
-			} else if overwriteAll {
+		if place.There != nil {
+			switch {
+			case overwriteAll, (skipAll || mergeAll) && !paths.SameSize(place.There, file.Size):
 				filesToOverwrite++
-				filesToDownload++
-				totalBytes += file.Size
+			case skipAll || mergeAll:
+				filesSkipped++
+				continue
+			default:
+				continue // for the user to say
 			}
-		} else {
-			filesToDownload++
-			totalBytes += file.Size
 		}
+		filesToDownload++
+		totalBytes += file.Size
 	}
 
 	// Print summary
@@ -684,7 +688,11 @@ func performDryRunAnalysis(
 		fmt.Printf("  Would skip:       %d (already exist)\n", filesSkipped)
 	}
 	if filesToOverwrite > 0 {
-		fmt.Printf("  Would overwrite:  %d (already exist)\n", filesToOverwrite)
+		why := "already exist"
+		if !overwriteAll {
+			why += " with another size"
+		}
+		fmt.Printf("  Would overwrite:  %d (%s)\n", filesToOverwrite, why)
 	}
 	if filesFailing > 0 {
 		fmt.Printf("  Would fail:       %d (the download would exit 1; a dry run exits 0)\n", filesFailing)
