@@ -2793,6 +2793,16 @@ one row per job, with a header row naming the columns. Column names are matched
 case-insensitively. (`pur submit-existing --ids` reads no CSV, and
 `pur scan-files` without both `--template` and `--output` only prints a summary.)
 
+The CSV is saved whole or not at all, by these commands and by the app: the rows are
+written to `<output>.tmp` beside it, which takes its place once it is complete, so a save
+that fails, on a full disk for example, reports its error and leaves an earlier CSV as it
+was. You must therefore be able to create files in the folder. A file already named
+`<output>.tmp`, such as one left by a save that was killed, is removed first. On macOS and
+Linux an existing CSV keeps its permissions, and one that is a link stays a link. A
+read-only CSV is not replaced, even with `--overwrite`: the save fails with `failed to save
+jobs CSV: failed to write jobs CSV: <path> is read-only; make it writable, then save
+again`.
+
 **Required columns** — these headers must be present, though a cell may be empty:
 
 | Column | Meaning |
@@ -2966,7 +2976,7 @@ rescale-int pur scan-files --primary <pattern> [flags]
 - `-t, --template string` - Template CSV used as the row prototype when generating jobs CSV
 - `-o, --output string` - Output jobs CSV path. A CSV is written only when both `--template` and `--output` are given; `--output` on its own prints the summary and writes nothing
 - `--overwrite` - Overwrite an existing output file
-- `--json` - Emit the scan result as JSON instead of a printed summary. Standard output carries only the JSON; if the scan fails, it is empty and the command exits `1`. This returns before any CSV is generated, so `--json` together with `--template` and `--output` writes no CSV
+- `--json` - Emit the scan result as JSON instead of a printed summary. Standard output carries only the JSON; if the scan fails, it is empty and the command exits `1`. This returns before any CSV is generated, so `--json` together with `--template` and `--output` writes no CSV. The object holds `Jobs`, `TotalCount` (primary files found), `MatchCount` (jobs), `SkippedFiles` (with their reasons), `Warnings` and `Error` (empty); each entry of `Jobs` holds `PrimaryFile`, `PrimaryRel` (its path below the root), `PrimaryDir`, `PrimaryBase`, `InputFiles` and `Warnings`. A list with nothing in it is `null`
 
 **How `--primary` matches.** The pattern is a path relative to `--root`, matched
 with ordinary shell globbing: `*` does not cross a `/`.
@@ -3226,17 +3236,22 @@ rescale-int pur plan --jobs-csv FILE [--validate-coretype]
 
 **Flags:**
 - `-j, --jobs-csv string` - Jobs CSV file (required)
-- `--validate-coretype` - Validate core type with Rescale API
+- `--validate-coretype` - Check that each row's core type is one of the platform's active core types
 
 `pur plan` checks each row against the jobs-CSV rules — required fields, value
 ranges, the `Submit` values, the license-feature pairing, the SSH public key's
-type — and, with
-`--validate-coretype`, each row's core type against the platform. A `Directory`
+type. A `Directory`
 that does not exist is a warning, not a failure, and so is an empty one, as every case
 of a sweep has. It does not build the job
 requests, resolve `--common-input-files`, resolve a `--folder` target or look at
 the contents of any run directory, so a plan that passes is not a promise that
 every job will create.
+
+With `--validate-coretype` it first checks each row's core type against the platform's
+active ones. The first row whose core type is not among them ends the command, with no
+error report: `job run_1 (index 1): core type "<code>" is not one of the platform's active
+core types, so a job on it would be refused; did you mean: … ('rescale-int hardware list'
+shows them all)`.
 
 `pur plan`, `pur run --dry-run` and `pur resume --dry-run` all load the
 configuration before they read the jobs CSV, so an API key must be resolvable even when
