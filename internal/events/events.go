@@ -2,7 +2,6 @@ package events
 
 import (
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/rescale/rescale-int/internal/constants"
@@ -249,13 +248,12 @@ type BatchProgressEvent struct {
 
 // EventBus is a typed pub-sub hub; subscribers receive events matching their registered type.
 type EventBus struct {
-	subscribers   map[EventType][]chan Event
-	all           []chan Event // Subscribers to all events
-	mu            sync.RWMutex
-	bufferSize    int
-	closed        bool
-	droppedEvents atomic.Int64 // Count of dropped events due to full buffers
-	recentEvents  *RingBuffer  // Ring buffer for timeline capture in error reports
+	subscribers  map[EventType][]chan Event
+	all          []chan Event // Subscribers to all events
+	mu           sync.RWMutex
+	bufferSize   int
+	closed       bool
+	recentEvents *RingBuffer // Ring buffer for timeline capture in error reports
 }
 
 // NewEventBus creates a new event bus with specified buffer size
@@ -306,7 +304,8 @@ func (eb *EventBus) SubscribeAll() <-chan Event {
 	return ch
 }
 
-// Publish sends an event to all subscribers (non-blocking with optimized buffer)
+// Publish sends an event to all subscribers. It never blocks: a subscriber
+// whose buffer is full misses the event.
 func (eb *EventBus) Publish(event Event) {
 	eb.mu.RLock()
 	defer eb.mu.RUnlock()
@@ -319,10 +318,7 @@ func (eb *EventBus) Publish(event Event) {
 	for _, ch := range eb.subscribers[event.Type()] {
 		select {
 		case ch <- event:
-			// Successfully sent
 		default:
-			// Channel full - event dropped
-			eb.droppedEvents.Add(1)
 		}
 	}
 
@@ -330,10 +326,7 @@ func (eb *EventBus) Publish(event Event) {
 	for _, ch := range eb.all {
 		select {
 		case ch <- event:
-			// Successfully sent
 		default:
-			// Channel full - event dropped
-			eb.droppedEvents.Add(1)
 		}
 	}
 
@@ -381,44 +374,6 @@ func (eb *EventBus) PublishLog(level LogLevel, message, stage, jobName string, e
 	})
 }
 
-// PublishStateChange is a convenience method for publishing state change events
-func (eb *EventBus) PublishStateChange(jobName, oldStatus, newStatus, stage, jobID, errorMsg string) {
-	eb.Publish(&StateChangeEvent{
-		BaseEvent: BaseEvent{
-			EventType: EventStateChange,
-			Time:      time.Now(),
-		},
-		JobName:      jobName,
-		OldStatus:    oldStatus,
-		NewStatus:    newStatus,
-		Stage:        stage,
-		JobID:        jobID,
-		ErrorMessage: errorMsg,
-	})
-}
-
-// Unsubscribe removes a subscription channel from a specific event type
-// This prevents memory leaks from abandoned subscriptions
-func (eb *EventBus) Unsubscribe(eventType EventType, ch <-chan Event) {
-	eb.mu.Lock()
-	defer eb.mu.Unlock()
-
-	if eb.closed {
-		return
-	}
-
-	// Find and remove the channel from the event type's subscribers
-	subscribers := eb.subscribers[eventType]
-	for i, subCh := range subscribers {
-		if subCh == ch {
-			// Remove channel by replacing with last element and truncating
-			subscribers[i] = subscribers[len(subscribers)-1]
-			eb.subscribers[eventType] = subscribers[:len(subscribers)-1]
-			break
-		}
-	}
-}
-
 // UnsubscribeAll removes a subscription channel from all event types
 // Use this when cleaning up a subscriber that subscribed to multiple event types
 func (eb *EventBus) UnsubscribeAll(ch <-chan Event) {
@@ -448,18 +403,6 @@ func (eb *EventBus) UnsubscribeAll(ch <-chan Event) {
 			break
 		}
 	}
-}
-
-// GetDroppedEventCount returns the total number of events dropped due to full buffers
-// Useful for monitoring and detecting if buffer sizes need adjustment
-func (eb *EventBus) GetDroppedEventCount() int64 {
-	return eb.droppedEvents.Load()
-}
-
-// ResetDroppedEventCount resets the dropped event counter to zero
-// Useful for periodic monitoring windows
-func (eb *EventBus) ResetDroppedEventCount() int64 {
-	return eb.droppedEvents.Swap(0)
 }
 
 // RecentEvents returns a chronological snapshot of recent events from the ring buffer.

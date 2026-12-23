@@ -220,14 +220,11 @@ func TestLogLevel_String(t *testing.T) {
 	}
 }
 
-func TestConvenienceMethods(t *testing.T) {
+func TestPublishLog(t *testing.T) {
 	bus := NewEventBus(10)
 	defer bus.Close()
 
 	logCh := bus.Subscribe(EventLog)
-	stateCh := bus.Subscribe(EventStateChange)
-
-	// Test PublishLog
 	bus.PublishLog(InfoLevel, "test message", "test-stage", "test-job", nil)
 
 	select {
@@ -241,21 +238,5 @@ func TestConvenienceMethods(t *testing.T) {
 		}
 	case <-time.After(100 * time.Millisecond):
 		t.Error("Timeout waiting for log event")
-	}
-
-	// Test PublishStateChange
-	bus.PublishStateChange("job1", "pending", "running", "tar", "job-123", "")
-
-	select {
-	case event := <-stateCh:
-		state, ok := event.(*StateChangeEvent)
-		if !ok {
-			t.Fatal("Expected StateChangeEvent")
-		}
-		if state.NewStatus != "running" {
-			t.Errorf("Expected new status 'running', got '%s'", state.NewStatus)
-		}
-	case <-time.After(100 * time.Millisecond):
-		t.Error("Timeout waiting for state change event")
 	}
 }
