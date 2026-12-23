@@ -1,7 +1,8 @@
 // Package startup sets up, before the first request to the platform, what the
 // native CLI, compat mode, the app and the auto-download daemon have in common:
-// where the standard logger writes, who shows the rate limit notices, and
-// whether the process shares its rate limit with the other Interlink processes.
+// where the standard logger writes, who shows the rate limit notices, whether
+// the process shares its rate limit with the other Interlink processes, and how
+// much memory it aims to stay within.
 package startup
 
 import (
@@ -11,6 +12,7 @@ import (
 	"github.com/rescale/rescale-int/internal/ratelimit"
 	"github.com/rescale/rescale-int/internal/ratelimit/coordinator"
 	"github.com/rescale/rescale-int/internal/reporting"
+	"github.com/rescale/rescale-int/internal/resources"
 )
 
 // ensureCoordinator is a variable so a test need not start a coordinator.
@@ -63,4 +65,6 @@ func Init(o Options) {
 	if o.ShareRateLimit {
 		ratelimit.GlobalStore().SetCoordinatorEnsurer(ensureCoordinator)
 	}
+
+	resources.LimitMemory()
 }
