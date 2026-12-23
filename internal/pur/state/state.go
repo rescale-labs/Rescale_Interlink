@@ -85,14 +85,13 @@ func (m *Manager) Load() error {
 		return nil // No state file yet, that's OK
 	}
 
-	file, err := os.Open(m.filePath)
+	// Read whole and closed before it is parsed: a run saves its state by a
+	// rename over this file, which Windows refuses while anyone has it open.
+	data, err := os.ReadFile(m.filePath)
 	if err != nil {
 		return fmt.Errorf("failed to open state file: %w", err)
 	}
-	defer file.Close()
-
-	reader := csv.NewReader(file)
-	records, err := reader.ReadAll()
+	records, err := csv.NewReader(bytes.NewReader(data)).ReadAll()
 	if err != nil {
 		return fmt.Errorf("failed to read state CSV: %w", err)
 	}
