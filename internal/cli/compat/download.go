@@ -217,7 +217,7 @@ func compatDownloadByJobID(ctx context.Context, jobID string, opts compatDownloa
 		return fmt.Errorf("failed to list job files: %w", err)
 	}
 
-	if len(allFiles) == 0 {
+	if len(allFiles) == 0 && opts.FileName == "" {
 		cc.Printf("No output files found for job %s\n", jobID)
 		return nil
 	}
@@ -286,7 +286,7 @@ func compatDownloadByRunFiles(ctx context.Context, jobID, runID string, opts com
 		return fmt.Errorf("failed to list run files: %w", err)
 	}
 
-	if len(runFiles) == 0 {
+	if len(runFiles) == 0 && opts.FileName == "" {
 		cc.Printf("No files found for job %s run %s\n", jobID, runID)
 		return nil
 	}

@@ -132,3 +132,24 @@ func TestCompatJobDownloadPrintsEveryRefusal(t *testing.T) {
 		}
 	}
 }
+
+// A file asked for by name that the job or run does not have is an error, also
+// where it has no file at all; asked for all of its files, that is no error.
+func TestCompatDownloadOfAFileThatIsNotThereFails(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"results": []}`))
+	}))
+	defer server.Close()
+
+	for name, wantErr := range map[string]bool{"result.dat": true, "": false} {
+		for _, run := range []string{"", "1"} {
+			cmd, cc := NewCompatRootCmd()
+			cc.apiClient = api.NewClientForTest(&config.Config{APIBaseURL: server.URL, APIKey: "test"})
+			cmd.SetArgs([]string{"-q", "download-file", "-j", "JOB1", "-f", name, "-r", run, "-o", t.TempDir()})
+			if err := cmd.Execute(); (err != nil) != wantErr {
+				t.Errorf("file %q, run %q: %v, want an error: %v", name, run, err, wantErr)
+			}
+		}
+	}
+}
