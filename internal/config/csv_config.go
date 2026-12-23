@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net/url"
 	"os"
@@ -374,6 +375,11 @@ func replaceCSV(path string, records [][]string) error {
 		}
 	}
 	if err := paths.WriteFileAtomic(path, perm, false, write); err != nil {
+		// Only making the new file fails with a path error of this kind.
+		var staging *fs.PathError
+		if errors.As(err, &staging) && errors.Is(err, fs.ErrPermission) {
+			return fmt.Errorf("a save first writes a new file beside %s, so its folder must allow new files: %w", path, err)
+		}
 		return err
 	}
 	if statErr == nil {
