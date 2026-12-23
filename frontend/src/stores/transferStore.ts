@@ -166,10 +166,14 @@ function enhanceTask(dto: wailsapp.TransferTaskDTO): TransferTask {
 // batch per tick.
 const EXPANDED_BATCH_REFRESH_TICKS = 4
 
-// Page size for a batch's task rows. The offset-0 refresh and the "Show more"
-// append have to agree on it, otherwise fetchBatchTasks' prefix-alignment merge
-// sees a composition change on every poll and throws away the loaded tail.
+// Page size for a batch's task rows: what expanding it and "Show more" ask for.
 export const BATCH_PAGE_SIZE = 50
+
+// How many rows a refresh of an expanded batch asks for: all those on screen, so
+// that the ones "Show more" added are kept and are as current as the first page.
+function refreshLimit(batchTasks: Map<string, TransferTask[]>, batchID: string): number {
+  return Math.max(batchTasks.get(batchID)?.length ?? 0, BATCH_PAGE_SIZE)
+}
 
 function isDaemonBatch(batches: TransferBatch[], batchID: string): boolean {
   return batches.find(b => b.batchID === batchID)?.sourceLabel === 'Daemon'
@@ -239,11 +243,11 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
       // Refresh expanded batch tasks. Awaited so the caller's tick covers the
       // whole cost of the poll instead of leaving N requests in flight.
       if (refreshExpanded) {
-        const { expandedBatches, batches: listed } = get()
+        const { expandedBatches, batches: listed, batchTasks } = get()
         await Promise.all(
           [...expandedBatches]
             .filter(batchID => !isDaemonBatch(listed, batchID)) // refreshed with their snapshot
-            .map(batchID => get().fetchBatchTasks(batchID, 0, BATCH_PAGE_SIZE))
+            .map(batchID => get().fetchBatchTasks(batchID, 0, refreshLimit(batchTasks, batchID)))
         )
       }
 
@@ -361,15 +365,14 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
       const { expandedBatches, batchTasks } = get()
       for (const { batchID } of daemonBatches) {
         if (!expandedBatches.has(batchID)) continue
-        const shown = batchTasks.get(batchID)?.length ?? 0
-        void get().fetchBatchTasks(batchID, 0, Math.max(shown, BATCH_PAGE_SIZE))
+        void get().fetchBatchTasks(batchID, 0, refreshLimit(batchTasks, batchID))
       }
     } catch {
       // Silent fail — daemon may not be running.
     }
   },
 
-  // Merge + dedupe + epoch guard to preserve "Show more" pagination across polling
+  // Offset 0 replaces the rows of a batch, a later offset adds a page to them.
   fetchBatchTasks: async (batchID: string, offset: number, limit: number) => {
     try {
       const stateFilter = get().batchStatusFilter.get(batchID) || ''
@@ -394,31 +397,10 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
         const existing = newMap.get(batchID) || []
 
         if (offset === 0) {
-          // When a status filter is active, always replace on offset-0 refresh.
-          // Tasks may have left the filter between polls (e.g., a retried task moves
-          // from "failed" to "active") so stale entries must not survive.
-          // A daemon refresh covers every row on screen, so it replaces them too.
-          if (stateFilter || fromDaemon) {
-            newMap.set(batchID, enhanced)
-          } else if (enhanced.length < existing.length) {
-            // Poll returned fewer items than user has loaded via "Show more".
-            // Check prefix alignment to detect composition changes.
-            const prefixAligned = enhanced.length > 0 && enhanced.every(
-              (t, i) => i < existing.length && existing[i].id === t.id
-            )
-            if (prefixAligned) {
-              // IDs match — merge fresh first page + keep tail, dedupe.
-              const freshIds = new Set(enhanced.map(t => t.id))
-              const tail = existing.slice(enhanced.length).filter(t => !freshIds.has(t.id))
-              newMap.set(batchID, [...enhanced, ...tail])
-            } else {
-              // Composition changed — replace entirely.
-              newMap.set(batchID, enhanced)
-            }
-          } else {
-            // Normal case: fresh data is same size or larger — replace.
-            newMap.set(batchID, enhanced)
-          }
+          // "Show more" added rows while this refresh was in flight, so it covers
+          // only some of those on screen. The next one covers them all.
+          if (limit < existing.length) return state
+          newMap.set(batchID, enhanced)
         } else {
           // Append path ("Show more") — dedupe to handle rapid clicks.
           const existingIds = new Set(existing.map(t => t.id))

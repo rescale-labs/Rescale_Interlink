@@ -307,6 +307,56 @@ describe('transferStore fetch namespaces', () => {
   })
 })
 
+describe('transferStore refresh of an expanded batch', () => {
+  // The backend's queue: 60 failed files of batch-1, read a page at a time.
+  let queue: wailsapp.TransferTaskDTO[]
+  const page = (offset: number, limit: number) => queue.slice(offset, offset + limit)
+  const rows = () => useTransferStore.getState().batchTasks.get('batch-1')
+
+  beforeEach(async () => {
+    queue = Array.from({ length: 60 }, (_, i) => taskDTO({ id: `t${i}`, state: 'failed', batchID: 'batch-1' }))
+    vi.mocked(App.GetTransferBatches).mockResolvedValue([batchDTO({ total: 60 })])
+    vi.mocked(App.GetBatchTasks).mockImplementation(async (_, offset, limit) => page(offset, limit))
+    useTransferStore.getState().toggleBatchExpanded('batch-1')
+    await settle()
+  })
+
+  it.each(['', 'failed'])('covers the rows Show more added, with the status filter %j', async (filter) => {
+    const { setBatchStatusFilter, fetchBatchTasks, fetchBatches } = useTransferStore.getState()
+    setBatchStatusFilter('batch-1', filter)
+    await settle()
+    await fetchBatchTasks('batch-1', BATCH_PAGE_SIZE, BATCH_PAGE_SIZE)
+
+    queue = queue.map(t => ({ ...t, progress: 0.5 }))
+    await fetchBatches()
+
+    expect(rows()).toHaveLength(60)
+    expect(rows()?.[59].progress).toBe(0.5)
+
+    // Files that left the batch, or its filter, leave the list.
+    queue = queue.slice(0, 55)
+    await fetchBatches()
+    expect(rows()).toHaveLength(55)
+  })
+
+  it('does not drop the rows Show more adds while it is in flight', async () => {
+    const { setBatchStatusFilter, fetchBatchTasks, fetchBatches } = useTransferStore.getState()
+    setBatchStatusFilter('batch-1', 'failed')
+    await settle()
+    let answer!: () => void
+    vi.mocked(App.GetBatchTasks).mockImplementationOnce((_, offset, limit) =>
+      new Promise(resolve => { answer = () => resolve(page(offset, limit)) }))
+
+    const refresh = fetchBatches()
+    await settle()
+    await fetchBatchTasks('batch-1', BATCH_PAGE_SIZE, BATCH_PAGE_SIZE)
+    answer()
+    await refresh
+
+    expect(rows()).toHaveLength(60)
+  })
+})
+
 // The daemon's files are in its snapshot, not in the app's own queue.
 describe('transferStore rows of an expanded daemon batch', () => {
   // A snapshot of one batch holding these files, by state.
