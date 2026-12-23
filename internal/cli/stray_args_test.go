@@ -113,6 +113,9 @@ func TestEveryGroupRefusesAWordThatIsNoSubcommand(t *testing.T) {
 		}
 	}
 	for _, line := range groups {
+		if line == "service" {
+			continue // answers for itself: TestServiceRefusesTheRemovedCommands
+		}
 		want := `unknown command "stray" for "rescale-int ` + line + `"`
 		for _, typed := range []string{" stray", " stray list", " --max-threads 4 stray", " stray --no-such-flag X"} {
 			ran, printed, err := runCommandLine(strings.Fields(line + typed)...)

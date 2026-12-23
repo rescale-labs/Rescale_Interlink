@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/cobra"
-
 	"github.com/rescale/rescale-int/internal/ipc"
 	"github.com/rescale/rescale-int/internal/reporting"
 )
@@ -22,8 +20,9 @@ func TestServiceRefusesTheRemovedCommands(t *testing.T) {
 		t.Setenv(env, home)
 	}
 	run := func(args ...string) (string, error) {
-		root := &cobra.Command{Use: "rescale-int"} // a group's arguments are read as they are under the real root
-		root.AddCommand(newServiceCmd())
+		root := NewRootCmd()
+		AddCommands(root)           // which makes the other groups refuse a word themselves
+		root.PersistentPreRun = nil // replaces process-wide state; not under test
 		return runDaemonCommand(t, root, append([]string{"service"}, args...)...)
 	}
 	for _, word := range []string{"install", "status", "start", "stop", "install-and-start", "remove"} {

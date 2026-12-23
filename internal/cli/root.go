@@ -364,11 +364,14 @@ func AddCommands(rootCmd *cobra.Command) {
 // refuseStrayArguments gives every command below cmd that sets no Args the
 // refusal noArguments makes, since cobra lets such a command pass over what it
 // does not read. A command that reads arguments has to say so with Args. An
-// argument to a group is a subcommand's name; see refuseUnknownSubcommand.
+// argument to a group is a subcommand's name; see refuseUnknownSubcommand. A
+// group that runs by itself ('service') answers for its arguments itself.
 func refuseStrayArguments(cmd *cobra.Command) {
 	for _, sub := range cmd.Commands() {
 		if sub.HasSubCommands() {
-			refuseUnknownSubcommand(sub)
+			if !sub.Runnable() {
+				refuseUnknownSubcommand(sub)
+			}
 			refuseStrayArguments(sub)
 		} else if sub.Args == nil {
 			sub.Args = noArguments(fmt.Sprintf("see '%s --help' for them, and quote a value that contains spaces", sub.CommandPath()))
