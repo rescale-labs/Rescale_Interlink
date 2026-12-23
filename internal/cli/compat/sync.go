@@ -27,8 +27,14 @@ func newSyncCmd() *cobra.Command {
 		Use:   "sync",
 		Short: "Download and optionally poll for job output files",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			opts := compatDownloadOpts{
+				OutputDir:    outputDir,
+				FileMatchers: fileMatchers,
+				ExcludeTerm:  excludeTerm,
+				SearchTerm:   searchTerm,
+			}
 			if newerThanJobID != "" {
-				return runCompatNewerThan(cmd, newerThanJobID, outputDir, syncInterval)
+				return runCompatNewerThan(cmd, newerThanJobID, opts, syncInterval)
 			}
 			if jobID == "" {
 				return fmt.Errorf("--job-id is required")
@@ -41,13 +47,6 @@ func newSyncCmd() *cobra.Command {
 			}
 
 			ctx := cmd.Context()
-
-			opts := compatDownloadOpts{
-				OutputDir:    outputDir,
-				FileMatchers: fileMatchers,
-				ExcludeTerm:  excludeTerm,
-				SearchTerm:   searchTerm,
-			}
 
 			// Single-run mode: no polling
 			if syncInterval <= 0 {
@@ -131,8 +130,9 @@ func runCompatWatchPoll(ctx context.Context, jobID string, opts compatDownloadOp
 		compatSyncCallbacks(cc, "sync status check error"))
 }
 
-// runCompatNewerThan delegates newer-than-job-id sync to the shared watch engine.
-func runCompatNewerThan(cmd *cobra.Command, refJobID, outputDir string, syncInterval int) error {
+// runCompatNewerThan delegates newer-than-job-id sync to the shared watch
+// engine, each job's files going into a folder of its own in opts.OutputDir.
+func runCompatNewerThan(cmd *cobra.Command, refJobID string, opts compatDownloadOpts, syncInterval int) error {
 	cc := GetCompatContext(cmd)
 	client, err := cc.GetAPIClient()
 	if err != nil {
@@ -140,10 +140,6 @@ func runCompatNewerThan(cmd *cobra.Command, refJobID, outputDir string, syncInte
 	}
 
 	ctx := cmd.Context()
-
-	if outputDir == "" {
-		outputDir = "."
-	}
 
 	cfg := watch.Config{
 		Interval: time.Duration(syncInterval) * time.Second,
@@ -189,8 +185,9 @@ func runCompatNewerThan(cmd *cobra.Command, refJobID, outputDir string, syncInte
 	}
 
 	downloadFn := func(ctx context.Context, jID string) error {
-		opts := compatDownloadOpts{OutputDir: filepath.Join(outputDir, fmt.Sprintf("rescale_job_%s", jID))}
-		return compatDownloadByJobID(ctx, jID, opts, client, cc)
+		jobOpts := opts
+		jobOpts.OutputDir = filepath.Join(opts.OutputDir, fmt.Sprintf("rescale_job_%s", jID))
+		return compatDownloadByJobID(ctx, jID, jobOpts, client, cc)
 	}
 
 	return watch.WatchNewerThan(ctx, refJobID, cfg, lister, compatSyncStatusFn(client), downloadFn,

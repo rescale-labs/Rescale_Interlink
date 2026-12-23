@@ -48,3 +48,34 @@ func TestSyncFailsWhenTheLastDownloadPassDoes(t *testing.T) {
 		}
 	}
 }
+
+// Both forms of sync download only what the file filters let through.
+func TestSyncFiltersFiles(t *testing.T) {
+	mux := http.NewServeMux()
+	for path, body := range map[string]string{
+		"/api/v3/jobs/JOB1/":          `{"id": "JOB1", "dateInserted": "2026-01-01T00:00:00Z"}`,
+		"/api/v3/jobs/JOB2/statuses/": `{"results": [{"status": "Completed"}]}`,
+		"/api/v3/jobs/":               `{"results": [{"id": "JOB2", "dateInserted": "2026-01-02T00:00:00Z"}]}`,
+		"/api/v2/jobs/JOB2/files/":    `{"results": [{"id": "F1", "name": "a\tb"}]}`, // a name no download may use
+		"/":                           `{}`,
+	} {
+		mux.HandleFunc(path, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(body))
+		})
+	}
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	for _, job := range [][]string{{"-j", "JOB2"}, {"-n", "JOB1"}} {
+		for _, filter := range [][]string{{"-f", "*.dat"}, {"--exclude", "a"}, {"-s", "results"}} {
+			cmd, cc := NewCompatRootCmd()
+			cc.apiClient = api.NewClientForTest(&config.Config{APIBaseURL: server.URL, APIKey: "test"})
+			args := append(append([]string{"-q", "sync", "-o", t.TempDir()}, job...), filter...)
+			cmd.SetArgs(args)
+			if err := cmd.Execute(); err != nil {
+				t.Errorf("%v: %v, want the file left out", args, err)
+			}
+		}
+	}
+}
