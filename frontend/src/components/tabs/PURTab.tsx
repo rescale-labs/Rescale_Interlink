@@ -295,9 +295,8 @@ export function PURTab() {
     loadMemory()
   }, [loadMemory])
 
-  // Sync jobStore.workflowState when run transitions to terminal state.
-  // workflowState is set to 'executing' by startBulkRun but never transitions
-  // to 'completed' on normal pipeline completion — only on cancel. This bridges the gap.
+  // startBulkRun sets the workflow to 'executing', and nothing in the stores
+  // moves it on when the run ends, a cancel included. This does.
   useEffect(() => {
     if (activeRun && activeRun.runType === 'pur' && isTerminalRunState(activeRun.status) &&
         workflowState === 'executing') {
