@@ -8,25 +8,22 @@ import (
 	"sync"
 
 	"github.com/rescale/rescale-int/internal/api"
-	"github.com/rescale/rescale-int/internal/events"
 	"github.com/rescale/rescale-int/internal/logging"
 	"github.com/rescale/rescale-int/internal/reporting"
 )
 
 // FileService handles file and folder operations.
-// It is frontend-agnostic: no Fyne imports, no framework-specific threading.
+// It is frontend-agnostic: no GUI framework imports or threading.
 type FileService struct {
 	apiClient *api.Client
-	eventBus  *events.EventBus
 	logger    *logging.Logger
 
 	mu sync.RWMutex
 }
 
-func NewFileService(apiClient *api.Client, eventBus *events.EventBus) *FileService {
+func NewFileService(apiClient *api.Client) *FileService {
 	return &FileService{
 		apiClient: apiClient,
-		eventBus:  eventBus,
 		logger:    reporting.RedactedLogger("file-service", os.Stderr),
 	}
 }
@@ -36,12 +33,6 @@ func (fs *FileService) SetAPIClient(client *api.Client) {
 	fs.mu.Lock()
 	defer fs.mu.Unlock()
 	fs.apiClient = client
-}
-
-// ListLegacyFiles returns a flat list of all files (legacy mode).
-// Pass pageSize=0 for API default.
-func (fs *FileService) ListLegacyFiles(ctx context.Context, cursor string, pageSize int) (*FolderContents, error) {
-	return fs.ListLegacyFilesWithOptions(ctx, cursor, pageSize, nil)
 }
 
 // ListLegacyFilesWithOptions returns a flat list of files with optional filtering.
@@ -101,45 +92,13 @@ func (fs *FileService) CreateFolder(ctx context.Context, name string, parentID s
 	return folderID, nil
 }
 
-func (fs *FileService) DeleteFile(ctx context.Context, fileID string) error {
-	fs.mu.RLock()
-	apiClient := fs.apiClient
-	fs.mu.RUnlock()
-
-	if apiClient == nil {
-		return fmt.Errorf("API client not configured")
-	}
-
-	if err := apiClient.DeleteFile(ctx, fileID); err != nil {
-		return fmt.Errorf("failed to delete file: %w", err)
-	}
-
-	return nil
-}
-
-func (fs *FileService) DeleteFolder(ctx context.Context, folderID string) error {
-	fs.mu.RLock()
-	apiClient := fs.apiClient
-	fs.mu.RUnlock()
-
-	if apiClient == nil {
-		return fmt.Errorf("API client not configured")
-	}
-
-	if err := apiClient.DeleteFolder(ctx, folderID); err != nil {
-		return fmt.Errorf("failed to delete folder: %w", err)
-	}
-
-	return nil
-}
-
 // ArchiveItems moves files and/or folders to the user's Trash (soft delete),
 // matching the web UI's delete behavior. parentFolderID is the folder the items
 // currently live in (the archive endpoint is folder-scoped and rejects a
 // mismatched parent). Items can be recovered from the Trash view afterward.
 //
-// This is the default delete path for user-initiated deletes. Permanent
-// deletion uses DeleteFile/DeleteFolder.
+// This is the delete path for user-initiated deletes; PurgeTrashItems deletes
+// permanently.
 func (fs *FileService) ArchiveItems(ctx context.Context, parentFolderID string, items []FileItem) (archived int, failed int, err error) {
 	fs.mu.RLock()
 	apiClient := fs.apiClient

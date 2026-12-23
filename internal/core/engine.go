@@ -123,7 +123,7 @@ func NewEngine(cfg *config.Config) (*Engine, error) {
 	eventBus := events.NewEventBus(10000) // Increased buffer for rapid events
 
 	transferService := services.NewTransferService(apiClient, eventBus, services.TransferServiceConfig{})
-	fileService := services.NewFileService(apiClient, eventBus)
+	fileService := services.NewFileService(apiClient)
 
 	return &Engine{
 		config:          cfg,

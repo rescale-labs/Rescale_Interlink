@@ -197,7 +197,7 @@ func TestServicesLogNoCredentials(t *testing.T) {
 	defer stderr.Close()
 	orig := os.Stderr
 	os.Stderr = stderr
-	loggers := []*logging.Logger{NewTransferService(nil, nil, TransferServiceConfig{}).logger, NewFileService(nil, nil).logger}
+	loggers := []*logging.Logger{NewTransferService(nil, nil, TransferServiceConfig{}).logger, NewFileService(nil).logger}
 	os.Stderr = orig
 	for _, logger := range loggers {
 		logger.Error().Err(errors.New(`Put "https://a.blob.core.windows.net/c/f?comp=block&sig=SECRET": EOF`)).Msg("Upload failed")
