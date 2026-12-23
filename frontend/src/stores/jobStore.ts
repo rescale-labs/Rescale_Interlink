@@ -91,7 +91,6 @@ export interface PURRunOptions {
   decompressCommon: boolean
   rmTarOnSuccess: boolean
   uploadFolder: string       // Remote folder path for this batch's uploads, created if missing
-  uploadFolderParent: string // Folder ID uploadFolder resolves beneath (empty = My Library)
   fileTags: string[]         // Tags applied to every file this batch uploads
 }
 
@@ -477,7 +476,6 @@ export const useJobStore = create<JobStore>((set, get) => ({
     decompressCommon: false,
     rmTarOnSuccess: false,
     uploadFolder: '',
-    uploadFolderParent: '',
     fileTags: [],
   },
 

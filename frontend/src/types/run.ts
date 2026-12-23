@@ -22,33 +22,29 @@ export interface ActiveRun {
   failedJobs: number
   unconfirmedJobs: number    // Creations the platform never confirmed
   durationMs: number
-  error?: string
   jobRows: JobRow[]
   pipelineStageStats: PipelineStageStats
   pipelineLogs: PipelineLogEntry[]
-  singleJobId?: string       // For SingleJob: Rescale job ID once created
 }
 
 export interface CompletedRun {
   runId: string
   runType: RunType
   startTime: number
-  endTime: number
   totalJobs: number
   completedJobs: number
   failedJobs: number
   unconfirmedJobs: number
   durationMs: number
-  error?: string
   jobRows: JobRow[]          // Snapshot at completion
   finalStatus: 'completed' | 'failed' | 'cancelled' | 'interrupted' | 'unconfirmed'
 }
 
-// Discriminated union for type-safe queue (C6). Inputs are deep-copied at queue time
+// Discriminated union for type-safe queue. Inputs are deep-copied at queue time
 // to prevent mutation from subsequent UI edits.
 export type QueuedJob =
-  | { runType: 'single'; input: wailsapp.SingleJobInputDTO; queuedAt: number }
-  | { runType: 'pur'; input: { jobs: wailsapp.JobSpecDTO[]; opts: wailsapp.PURRunOptionsDTO }; queuedAt: number }
+  | { runType: 'single'; input: wailsapp.SingleJobInputDTO }
+  | { runType: 'pur'; input: { jobs: wailsapp.JobSpecDTO[]; opts: wailsapp.PURRunOptionsDTO } }
 
 // Minimal info persisted to localStorage for restart recovery
 export interface PersistedActiveRun {

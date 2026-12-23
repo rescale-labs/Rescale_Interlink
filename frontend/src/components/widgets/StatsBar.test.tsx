@@ -10,7 +10,7 @@ it('StatsBar counts a job whose creation was rejected as failed', () => {
   const rejected: JobRow = {
     index: 1, directory: '/scratch/job1', jobName: 'job1', tarStatus: 'completed', uploadStatus: 'completed',
     uploadProgress: 100, createStatus: 'failed', submitStatus: 'creating', status: 'creating', jobId: '',
-    progress: 0, error: 'FAKE create rejected',
+    error: 'FAKE create rejected',
   }
   const { container } = render(<StatsBar jobs={[rejected]} />)
   expect(container.textContent).toContain('Pending: 0')

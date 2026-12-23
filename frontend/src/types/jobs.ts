@@ -36,7 +36,6 @@ export interface JobRow {
   submitStatus: string
   status: string
   jobId: string
-  progress: number
   error: string
 }
 
@@ -46,13 +45,12 @@ export interface PipelineLogEntry {
   level: string
   message: string
   jobName?: string
-  stage?: string
 }
 
 // Per-stage stats for pipeline summary
 export interface PipelineStageStats {
-  tar: { completed: number; total: number; failed: number }
-  upload: { completed: number; total: number; failed: number }
-  create: { completed: number; total: number; failed: number }
-  submit: { completed: number; total: number; failed: number }
+  tar: { completed: number; failed: number }
+  upload: { completed: number; failed: number }
+  create: { completed: number; failed: number }
+  submit: { completed: number; failed: number }
 }

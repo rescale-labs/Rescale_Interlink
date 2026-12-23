@@ -37,7 +37,6 @@ interface SingleJobStore {
   localFiles: string[]
   remoteFileIds: string[]
   error: string | null
-  submittedJobId: string | null
   fileInfoMap: Record<string, FileInfo>
 
   // UI state
@@ -56,7 +55,6 @@ interface SingleJobStore {
   clearLocalFiles: () => void
   setRemoteFileIds: (ids: string[]) => void
   setError: (e: string | null) => void
-  setSubmittedJobId: (id: string | null) => void
   setFileInfoMap: (updater: (prev: Record<string, FileInfo>) => Record<string, FileInfo>) => void
   setShowTemplateBuilder: (v: boolean) => void
   setShowLoadMenu: (v: boolean) => void
@@ -78,7 +76,6 @@ export const useSingleJobStore = create<SingleJobStore>((set, get) => ({
   localFiles: [],
   remoteFileIds: [],
   error: null,
-  submittedJobId: null,
   fileInfoMap: {},
 
   showTemplateBuilder: false,
@@ -113,7 +110,6 @@ export const useSingleJobStore = create<SingleJobStore>((set, get) => ({
   clearLocalFiles: () => set({ localFiles: [], fileInfoMap: {} }),
   setRemoteFileIds: (ids) => set({ remoteFileIds: ids }),
   setError: (e) => set({ error: e }),
-  setSubmittedJobId: (id) => set({ submittedJobId: id }),
   setFileInfoMap: (updater) => set((prev) => ({
     fileInfoMap: updater(prev.fileInfoMap),
   })),
@@ -197,7 +193,6 @@ export const useSingleJobStore = create<SingleJobStore>((set, get) => ({
       runStore.setQueuedJob({
         runType: 'single',
         input: inputSnapshot,
-        queuedAt: Date.now(),
       })
       runStore.setQueueStatus('queued')
     })
@@ -212,7 +207,6 @@ export const useSingleJobStore = create<SingleJobStore>((set, get) => ({
       localFiles: [],
       remoteFileIds: [],
       error: null,
-      submittedJobId: null,
       fileInfoMap: {},
       showTemplateBuilder: false,
       showLoadMenu: false,

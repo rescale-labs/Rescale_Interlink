@@ -231,7 +231,6 @@ export function ActivityTab() {
         submitStatus: r.submitStatus || '',
         status: r.submitStatus || '',
         jobId: r.jobId || '',
-        progress: 0,
         error: r.error || '',
       }));
       setHistoricalRows((prev) => ({ ...prev, [runId]: mapped }));

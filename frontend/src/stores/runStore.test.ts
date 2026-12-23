@@ -39,7 +39,6 @@ function baseRow(overrides: Partial<JobRow> = {}): JobRow {
     submitStatus: 'pending',
     status: 'running',
     jobId: '',
-    progress: 0,
     error: '',
     ...overrides,
   }

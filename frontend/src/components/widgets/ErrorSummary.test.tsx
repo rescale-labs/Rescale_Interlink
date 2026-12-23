@@ -16,7 +16,6 @@ const row = (jobName: string, index: number, overrides: Partial<JobRow> = {}): J
   submitStatus: 'completed',
   status: 'completed',
   jobId: 'job-123',
-  progress: 0,
   error: '',
   ...overrides,
 })

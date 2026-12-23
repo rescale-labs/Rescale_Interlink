@@ -213,7 +213,6 @@ const unconfirmedRow = (jobName: string, index = 1): JobRow => ({
   submitStatus: 'indeterminate',
   status: 'indeterminate',
   jobId: '',
-  progress: 0,
   error: 'job may exist: the platform accepted the request but the answer was lost',
 })
 

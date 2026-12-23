@@ -576,7 +576,6 @@ export function PURTab() {
     setQueuedJob({
       runType: 'pur',
       input: { jobs: jobsSnapshot, opts: optsSnapshot },
-      queuedAt: Date.now(),
     })
     useRunStore.setState({ queueStatus: 'queued' })
   }, [scannedJobs, purRunOptions, setQueuedJob])

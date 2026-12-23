@@ -27,7 +27,6 @@ const row = (overrides: Partial<JobRow> = {}): JobRow => ({
   submitStatus: 'completed',
   status: 'completed',
   jobId: 'job-123',
-  progress: 0,
   error: '',
   ...overrides,
 })

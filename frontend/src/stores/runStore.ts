@@ -267,7 +267,6 @@ export const useRunStore = create<RunStore>((set, get) => ({
         runId: current.runId,
         runType: current.runType,
         startTime: current.startTime,
-        endTime: Date.now(),
         totalJobs: current.totalJobs,
         completedJobs: completedCount,
         failedJobs: failedCount,
@@ -350,7 +349,6 @@ export const useRunStore = create<RunStore>((set, get) => ({
           level: data.level,
           message: data.message,
           jobName: data.jobName || undefined,
-          stage: data.stage || undefined,
         }
         const logs = [...prev.activeRun.pipelineLogs, entry].slice(-MAX_PIPELINE_LOGS)
         return {
@@ -389,7 +387,6 @@ export const useRunStore = create<RunStore>((set, get) => ({
         runId: activeRun.runId,
         runType: activeRun.runType,
         startTime: activeRun.startTime,
-        endTime: Date.now(),
         totalJobs: activeRun.totalJobs,
         completedJobs: completedCount,
         failedJobs: failedCount,
@@ -457,7 +454,6 @@ export const useRunStore = create<RunStore>((set, get) => ({
           submitStatus: r.submitStatus || 'pending',
           status: r.submitStatus || 'pending',
           jobId: r.jobId || '',
-          progress: 0,
           error: r.error || '',
         }))
 
@@ -495,7 +491,6 @@ export const useRunStore = create<RunStore>((set, get) => ({
             submitStatus: r.submitStatus || '',
             status: r.submitStatus || '',
             jobId: r.jobId || '',
-            progress: 0,
             error: r.error || '',
           }))
 
@@ -518,7 +513,6 @@ export const useRunStore = create<RunStore>((set, get) => ({
             runId: persisted.runId,
             runType: persisted.runType,
             startTime: persisted.startTime,
-            endTime: Date.now(),
             totalJobs: persisted.totalJobs,
             completedJobs: completed,
             failedJobs: failed,
@@ -626,7 +620,6 @@ export const useRunStore = create<RunStore>((set, get) => ({
               runId: currentRun.runId,
               runType: currentRun.runType,
               startTime: currentRun.startTime,
-              endTime: Date.now(),
               totalJobs: currentRun.totalJobs,
               completedJobs: completedCount,
               failedJobs: failedCount,

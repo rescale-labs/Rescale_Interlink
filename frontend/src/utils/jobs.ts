@@ -45,7 +45,6 @@ export function makePendingJobRow(
     submitStatus: 'pending',
     status: 'pending',
     jobId: '',
-    progress: 0,
     error: '',
   }
 }

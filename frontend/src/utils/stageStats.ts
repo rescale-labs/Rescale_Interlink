@@ -4,10 +4,10 @@ import type { JobRow, PipelineStageStats } from '../types/jobs'
 
 export function computeStageStats(jobRows: JobRow[]): PipelineStageStats {
   const stats: PipelineStageStats = {
-    tar: { completed: 0, total: jobRows.length, failed: 0 },
-    upload: { completed: 0, total: jobRows.length, failed: 0 },
-    create: { completed: 0, total: jobRows.length, failed: 0 },
-    submit: { completed: 0, total: jobRows.length, failed: 0 },
+    tar: { completed: 0, failed: 0 },
+    upload: { completed: 0, failed: 0 },
+    create: { completed: 0, failed: 0 },
+    submit: { completed: 0, failed: 0 },
   }
   for (const r of jobRows) {
     if (r.tarStatus === 'completed' || r.tarStatus === 'success' || r.tarStatus === 'skipped') stats.tar.completed++
