@@ -482,11 +482,11 @@ failure:
   cancelled after an earlier failure:` (or `download cancelled …`) followed by that
   failure.
 - `folders upload-dir` fails when a file could not be uploaded, the remote file it
-  replaces could not be deleted, a remote folder could not be created, or a local folder
-  could not be read or is gone when the scan starts, and when you cancel it before
-  every file was uploaded. A cancel ends as `files upload`'s does, without the count
-  while the command is still looking for files or creating folders; after an earlier
-  failure the error is `upload cancelled after an earlier failure: N file(s) failed to
+  replaces could not be deleted, a remote folder could not be created, a local folder
+  could not be read, or the folder you upload is gone when the scan starts or ends, and
+  when you cancel it before every file was uploaded. A cancel ends as `files upload`'s
+  does, without the count while the command is still looking for files or creating folders;
+  after an earlier failure the error is `upload cancelled after an earlier failure: N file(s) failed to
   upload`, where N leaves out the files the cancel cut off. A cancel while the upload's
   own folder is looked up or created, or with `--sequential` its subfolders, ends with
   that step's error.
@@ -1252,8 +1252,8 @@ stays where it is.
 than testing for existence. A file of the wrong length is removed and downloaded
 again, with `⚠️  Existing file ... is N bytes, expected M — re-downloading`; a
 file of the right length is skipped without reading it, so a same-size but
-corrupted file is not detected. Where the expected size is unknown, existence is
-all there is to go on. The auto-download daemon is the exception: where the API
+corrupted file is not detected. Where the expected size is unknown or zero, existence
+is all there is to go on. The auto-download daemon is the exception: where the API
 reports a SHA-512 it hashes the existing file before adopting it, and re-fetches
 one that is the right length but fails its checksum. Each such verification is
 remembered for the rest of that daemon's run, keyed by path, size, modification
@@ -1445,7 +1445,7 @@ rescale-int folders upload-dir <directory> [flags]
 - **Skip** (`-S`): Skip subfolders that already exist on Rescale. The root folder cannot be skipped — if it already exists, the upload is cancelled with an error
 - **Merge** (`-m`): Use existing folders and skip files that already exist
 - **Interactive mode (no flags)**: Prompts for conflict handling mode when a folder exists and, where files are checked, for each file that exists, one question at a time. **Merge (for all)** as the answer for the root folder skips existing files without a question, as `-m` does. An answer "for all" is the last question of its kind, and **Abort** is the last of all; the summary then lists every file that failed, with its reason
-- **Overwriting a file** uploads yours first and then deletes the one on Rescale. When yours cannot be read or its upload fails, the one on Rescale is kept and the file is listed as failed. When yours is uploaded and the other cannot be deleted, both are there: the file's line says `uploaded, but the remote file it replaces could not be deleted, so both are there:` with the reason, and the command exits `1`. Where the remote folder holds two files of that name, one of them is replaced and the other stays. Only with `--sequential` and without `--check-conflicts`, when the platform refuses the upload because of its name, is the one on Rescale deleted first; when the upload then fails, the file's line ends with `(the existing remote file is already deleted, so upload this one again)`
+- **Overwriting a file** uploads yours first and then deletes the one on Rescale. When yours cannot be read or its upload fails, the one on Rescale is kept and the file is listed as failed. When yours is uploaded and the platform does not confirm that the other is deleted, both may be there: the file's line says `uploaded, but the platform did not confirm that the remote file it replaces (ID …) is deleted, so both may be there:` with the reason, and the command exits `1`. The other is deleted only when the platform's answer to the upload names a new file. Where the remote folder holds two files of that name, one of them is replaced and the other stays. Only with `--sequential` and without `--check-conflicts`, when the platform refuses the upload because of its name (a refusal for another reason does not count, whatever the file is called), is the one on Rescale deleted first; when the upload then fails, the file's line ends with `(the existing remote file is already deleted, so upload this one again)`
 - **Non-interactive**: With no terminal to prompt on, an upload into a folder that already exists fails and names `--skip-folder-conflicts` / `--merge-folder-conflicts`; one that creates its folder needs neither
 
 Only one of `--skip-folder-conflicts`, `--merge-folder-conflicts` and
@@ -1561,10 +1561,11 @@ names that differ only in letter case, each get their file ID in the name, as in
 [jobs download](#jobs-download). A notice on standard error says so, `--dry-run` counts
 by the same names, and a later `--merge` finds the files under them.
 
-`--dry-run` decides about each file as the download would. With `--merge`, a local file of
-another size counts under `Would overwrite: … (already exist with another size)`, and a file
-the download would refuse, for its name or for a link in its place, under `Would fail`. The
-preview itself exits `0`.
+`--dry-run` decides about each file as the download would, from what is on this computer
+when it runs. With `--merge`, a local file of another size counts under
+`Would overwrite: … (already exist with another size)`, and a file the download would
+refuse, for its name or for a link in its place, under `Would fail`. The preview itself
+exits `0`.
 
 `--overwrite` replaces an existing file even when its size already matches. A
 file conflict that cannot be resolved counts as a failed file and prints its

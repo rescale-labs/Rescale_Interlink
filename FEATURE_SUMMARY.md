@@ -109,13 +109,13 @@ All production builds are compiled with `GOFIPS140=certified` (the CMVP-validate
 - Optional hidden-file inclusion (`--include-hidden`)
 - Concurrent file uploads with adaptive concurrency, plus concurrent folder creation (`--folder-concurrency`)
 - Folder conflict handling: skip existing subfolders, or merge into them. The root folder cannot be skipped
-- Overwriting uploads the local file first and then deletes the one on Rescale. When the local file cannot be read or its upload fails, the one on Rescale stays and the file is listed as failed; when the one on Rescale cannot be deleted, both stay and the command says so
+- Overwriting uploads the local file first and then deletes the one on Rescale. When the local file cannot be read or its upload fails, the one on Rescale stays and the file is listed as failed, with one exception under `--sequential` (see [folders upload-dir](CLI_GUIDE.md#folders-upload-dir)); when the platform does not confirm that the one on Rescale is deleted, both may be there and the command says so
 - One question at a time: an answer for all is the last question of its kind, and Abort is the last of all
 - Each unfinished file resumes on a re-run, as a single-file upload does
 - Streaming folder creation (creates remote folders as parent becomes ready)
 - Symbolic links are followed wherever they point; a link that leads back into the folder being uploaded (or a folder containing it), a broken link, and on Windows a link to a folder are skipped, named with the reason, and counted
 - A local folder that cannot be read, or a file in a folder that cannot be entered, is named among the failed files with the reason, and the rest is uploaded; a folder the system keeps for itself on a volume, such as `lost+found`, is named as skipped instead when it cannot be read, and is no failure
-- Exits non-zero when a file could not be uploaded, the remote file it replaces could not be deleted, a remote folder could not be created, or a local folder could not be read or is gone when the scan starts, and when a cancel stopped it before every file was uploaded, with an error that says so and, once all files are found, how many never started
+- Exits non-zero when a file could not be uploaded, the remote file it replaces could not be deleted, a remote folder could not be created, a local folder could not be read, or the folder to upload is gone when the scan starts or ends, and when a cancel stopped it before every file was uploaded, with an error that says so and, once all files are found, how many never started
 
 ### Download Directory
 - Recursive folder download recreating local structure

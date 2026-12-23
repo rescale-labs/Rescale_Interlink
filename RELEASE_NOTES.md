@@ -41,8 +41,9 @@ Most of this release is fixes, but some of them change what a script or a routin
     counts as failed, where it was left out without a word, except a folder the system
     keeps for itself on a volume, such as `lost+found` or `System Volume Information`,
     which is named as skipped;
-  - `folders upload-dir` when the folder it uploads is gone as its scan starts, and when the
-    file on Rescale that **Overwrite** replaces cannot be deleted, so that both are there;
+  - `folders upload-dir` when the folder it uploads is gone as its scan starts or ends, and
+    when the platform does not confirm that the file on Rescale that **Overwrite** replaces is
+    deleted, so that both may be there;
   - a cancelled `files download`, `jobs download`, `files upload`, `folders upload-dir`
     or `folders download-dir`, and a cancelled `pur run`, `pur resume` or
     `pur submit-existing --jobs-csv` (see [PUR pipeline fixes](#pur-pipeline-fixes));
@@ -1075,17 +1076,22 @@ disk or a used-up quota in any display language, are classified as disk-full.
   row, and names the first ten such folders in the Activity tab. A folder the system keeps
   for itself on a volume, such as `lost+found` or `System Volume Information`, is no
   failure when it cannot be read: it is named as skipped, with the reason.
-- A folder upload whose local folder is gone when the scan starts, for example because its
-  drive was unplugged, fails with the reason. It used to end as the upload of an empty folder.
+- A folder upload whose local folder is gone when the scan starts or ends, for example because
+  its drive was unplugged, fails with the reason. It used to end as the upload of an empty
+  folder, or of the files found until then.
 - In the app, a folder upload for which a folder could not be created on Rescale, for example
   because one of that name is in Trash, has a failed row with the reason and how many files
   were queued and left out. It used to read as complete.
 - Answering **Overwrite** in `folders upload-dir` uploads the local file first and then deletes
   the one on Rescale. When the local file cannot be read or its upload fails, the one on
   Rescale stays and the file is listed as failed with the reason; it used to be deleted first.
-  When it cannot be deleted, both are there: the command lists the file, says so and exits 1.
   The one exception, with `--sequential`, is under
-  [folders upload-dir](CLI_GUIDE.md#folders-upload-dir) in the CLI guide.
+  [folders upload-dir](CLI_GUIDE.md#folders-upload-dir) in the CLI guide. The one on Rescale
+  is deleted only when the platform's answer names the new file. When the platform does not
+  confirm the delete, both may be there: the command lists the file with the old one's ID,
+  says so and exits 1. With `--sequential` and without `--check-conflicts`, the question about
+  a name that is taken is asked only when the platform refused the upload for that; a file
+  such as `conflict.dat` whose upload failed for another reason used to get it too.
 - `folders upload-dir` asks one question at a time. When several of its folders or files were
   already on Rescale, their questions were open together, and an answer could go to another
   one than the one shown. An answer "for all" is the last question of its kind, and Abort is
