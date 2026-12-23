@@ -3,11 +3,14 @@ package core
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/rescale/rescale-int/internal/api"
@@ -119,5 +122,42 @@ func TestARunThatCannotBeSetUpEndsAsFailed(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A run belongs to one account. When the key changes while the upload folder is
+// looked up, the jobs still go to the account the folder is in.
+func TestARunKeepsTheClientItWasCheckedWith(t *testing.T) {
+	var engine *Engine
+	var mu sync.Mutex
+	var keys []string
+	created := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if key := r.Header.Get("Authorization"); !slices.Contains(keys, key) {
+			keys = append(keys, key)
+		}
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/folders/parent/contents/"):
+			changeKey(engine)
+			_, _ = io.WriteString(w, `{"results":[{"type":"folder","item":{"id":"RUNS","name":"runs"}}]}`)
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/jobs/"):
+			created = true
+			w.WriteHeader(http.StatusCreated)
+			_, _ = io.WriteString(w, `{"id":"JOB1","name":"job1"}`)
+		default:
+			_, _ = io.WriteString(w, `{"results":[]}`)
+		}
+	}))
+	defer server.Close()
+	engine = newLocalEngine(t, server.URL)
+	job := models.JobSpec{JobName: "job1", Command: "run", CoreType: "emerald", CoresPerSlot: 1, Slots: 1, ExtraInputFileIDs: "file1"}
+	if err := engine.RunFromSpecsWithOptions(context.Background(), []models.JobSpec{job}, "",
+		RunOptions{UploadFolderParent: "parent", UploadFolder: "runs"}); err != nil {
+		t.Fatal(err)
+	}
+	if !created || !slices.Equal(keys, []string{"Token first-account"}) {
+		t.Errorf("job created: %v, requests with %q; want it created, all with the first account's key", created, keys)
 	}
 }

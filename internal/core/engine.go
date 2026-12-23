@@ -558,8 +558,10 @@ func (e *Engine) failWaitingJobs(st *state.Manager, jobs []models.JobSpec, err e
 
 // runPipeline sets the run up and runs it to its end.
 func (e *Engine) runPipeline(ctx context.Context, st *state.Manager, jobs []models.JobSpec, opts RunOptions) error {
+	// One client from the check to the last job: the settings can change while
+	// the run is set up, and a client read again would be the new account's.
 	e.mu.RLock()
-	cfg := opts.Config
+	cfg, apiClient := opts.Config, e.apiClient
 	if cfg == nil {
 		cfg = e.config
 	}
@@ -568,8 +570,8 @@ func (e *Engine) runPipeline(ctx context.Context, st *state.Manager, jobs []mode
 	if cfg.APIKey == "" {
 		return reporting.UsageError(errors.New("API key not configured - please enter your API key in the Setup tab and click 'Apply Changes' before running jobs"))
 	}
-	if err := e.ClientServes(cfg); err != nil {
-		return err
+	if !sameAPIClient(apiClient.GetConfig(), cfg) {
+		return ErrClientNotCurrent
 	}
 
 	if len(jobs) == 0 {
@@ -585,7 +587,7 @@ func (e *Engine) runPipeline(ctx context.Context, st *state.Manager, jobs []mode
 	var uploadFolderID string
 	if opts.UploadFolder != "" || opts.UploadFolderParent != "" {
 		var err error
-		uploadFolderID, err = folder.ResolveOrCreatePath(ctx, e.API(), opts.UploadFolderParent, opts.UploadFolder)
+		uploadFolderID, err = folder.ResolveOrCreatePath(ctx, apiClient, opts.UploadFolderParent, opts.UploadFolder)
 		if err != nil {
 			return fmt.Errorf("failed to resolve upload folder: %w", err)
 		}
@@ -593,7 +595,7 @@ func (e *Engine) runPipeline(ctx context.Context, st *state.Manager, jobs []mode
 	}
 
 	// Create pipeline directly from JobSpecs with shared state manager and extra input files
-	pip, err := pipeline.NewPipeline(cfg, e.API(), jobs, pipeline.PipelineOptions{
+	pip, err := pipeline.NewPipeline(cfg, apiClient, jobs, pipeline.PipelineOptions{
 		ExistingState:    st,
 		CommonInputFiles: opts.CommonInputFiles,
 		DecompressCommon: opts.DecompressCommon,
