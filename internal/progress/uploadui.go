@@ -11,16 +11,13 @@ type UploadUI struct {
 	*barGroup
 	pathCache sync.Map // folderID -> human path
 	started   int32    // Atomic counter for file index (1, 2, 3, ...)
-	completed int32
 }
 
 // FileBar represents a single file upload progress bar
 type FileBar struct {
 	barBase
-	ui         *UploadUI
 	filepath   string
 	folderPath string
-	folderID   string
 }
 
 // NewUploadUI creates a new upload UI with the given number of total files
@@ -62,32 +59,15 @@ func (u *UploadUI) AddFileBar(localPath, folderID string, size int64) *FileBar {
 			startTime:  time.Now(),
 			lastUpdate: time.Now(),
 		},
-		ui:         u,
 		filepath:   localPath,
 		folderPath: folderPath,
-		folderID:   folderID,
 	}
 
 	fb.start("Uploading", "→", localPath, folderPath)
-
-	u.bars.Store(localPath, fb)
 	return fb
-}
-
-// UpdateProgress updates the progress bar based on a fraction (0.0 to 1.0)
-func (f *FileBar) UpdateProgress(fraction float64) {
-	// Special value -1.0 means "reset start time" (used to exclude encryption time)
-	if fraction < 0 {
-		f.ResetStartTime()
-		return
-	}
-
-	f.advance(fraction)
 }
 
 // Complete marks the upload as finished and prints a summary
 func (f *FileBar) Complete(fileID string, err error) {
 	f.finish("→", f.filepath, f.folderPath, fileID, err)
-
-	atomic.AddInt32(&f.ui.completed, 1)
 }

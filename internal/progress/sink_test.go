@@ -104,7 +104,7 @@ func TestTransferOutputRedactsCredentials(t *testing.T) {
 	fmt.Fprintln(SinkWriter(&logged), cause)
 	for sink, out := range map[string]string{
 		"log line": logged.String(),
-		"notice":   capture(t, &os.Stderr, func() { fmt.Fprintln((&barGroup{}).LogWriter(), cause) }),
+		"notice":   capture(t, &os.Stderr, func() { fmt.Fprintln((&barGroup{}).Writer(), cause) }),
 		"failure line": capture(t, &os.Stdout, func() {
 			(&barBase{group: &barGroup{}}).finish("→", "/in/data.bin", "folder", "", cause)
 		}),

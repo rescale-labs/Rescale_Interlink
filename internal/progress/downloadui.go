@@ -38,14 +38,7 @@ func (u *DownloadUI) AddFileBar(index int, fileID, remoteName, localPath string,
 	}
 
 	fb.start("Downloading", "←", localPath, remoteName)
-
-	u.bars.Store(fileID, fb)
 	return fb
-}
-
-// UpdateProgress updates the progress bar based on a fraction (0.0 to 1.0)
-func (f *DownloadFileBar) UpdateProgress(fraction float64) {
-	f.advance(fraction)
 }
 
 // Complete marks the download as finished and prints a summary

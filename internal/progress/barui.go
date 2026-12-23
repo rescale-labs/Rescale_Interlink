@@ -5,9 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -22,11 +20,10 @@ import (
 // barGroup is the mpb plumbing behind UploadUI and DownloadUI: one progress
 // display, the terminal check that decides whether bars are drawn at all, and
 // the log sink the rest of the CLI writes through while they are live. Both UIs
-// embed it, so Wait, Writer, LogWriter and IsTerminal are one implementation
-// serving uploads and downloads alike.
+// embed it, so Wait, Writer and IsTerminal are one implementation serving
+// uploads and downloads alike.
 type barGroup struct {
 	progress   *mpb.Progress
-	bars       sync.Map // transfer key -> the owning UI's bar
 	isTerminal bool
 
 	// totalFiles is the denominator in each bar's "[i/n]" label. Streaming
@@ -41,7 +38,7 @@ func newBarGroup(totalFiles int) *barGroup {
 	var p *mpb.Progress
 	if isTerminal {
 		// Enable ANSI escape sequences on Windows for proper progress bar rendering
-		enableANSIOnWindows(os.Stderr)
+		enableWindowsANSI(os.Stderr)
 
 		p = mpb.New(
 			mpb.WithOutput(os.Stderr),
@@ -68,24 +65,17 @@ func newBarGroup(totalFiles int) *barGroup {
 
 // Wait blocks until all progress bars complete
 func (g *barGroup) Wait() {
-	if g.progress != nil {
-		ClearLogSink(g.progress)
-		g.progress.Wait()
-	}
+	ClearLogSink(g.progress)
+	g.progress.Wait()
 }
 
-// LogWriter returns an io.Writer that safely prints above the progress bars.
+// Writer returns an io.Writer that safely prints above the progress bars.
 // Retry notices written there quote storage errors, so it redacts them.
-func (g *barGroup) LogWriter() io.Writer {
-	if g.progress != nil && g.isTerminal {
+func (g *barGroup) Writer() io.Writer {
+	if g.isTerminal {
 		return reporting.RedactWriter(logging.Via(g.progress, os.Stderr))
 	}
 	return reporting.RedactWriter(os.Stderr)
-}
-
-// Writer returns an io.Writer for output during progress operations.
-func (g *barGroup) Writer() io.Writer {
-	return g.LogWriter()
 }
 
 // IsTerminal returns true if output is to a terminal (progress bars are active).
@@ -174,10 +164,10 @@ func (b *barBase) start(verb, arrow, localPath, peer string) {
 	}
 }
 
-// advance moves the bar to a fraction (0.0 to 1.0) of the transfer.
+// UpdateProgress moves the bar to a fraction (0.0 to 1.0) of the transfer.
 // Uses EWMA timing for accurate speed and ETA calculations.
 // Throttles updates to reduce visual noise and improve performance.
-func (b *barBase) advance(fraction float64) {
+func (b *barBase) UpdateProgress(fraction float64) {
 	if b.bar == nil {
 		return
 	}
@@ -209,13 +199,6 @@ func (b *barBase) SetRetry(count int) {
 		// SetRefill shows a visual indication of retry
 		b.bar.SetRefill(b.lastBytes.Load())
 	}
-}
-
-// ResetStartTime resets the start time to now, so the reported transfer rate
-// excludes preparation the user did not ask about (encrypting before an upload,
-// staging before a download).
-func (b *barBase) ResetStartTime() {
-	b.startTime = time.Now()
 }
 
 // finish closes out one transfer: settles the bar and prints the summary line.
@@ -265,7 +248,7 @@ func (b *barBase) finish(arrow, localPath, peer, fileID string, err error) {
 // write sends a summary line out.
 // CRITICAL: Write through mpb's writer (not stdout) to avoid triggering redraws.
 func (b *barBase) write(msg string) {
-	if b.group.isTerminal && b.group.progress != nil {
+	if b.group.isTerminal {
 		b.group.progress.Write([]byte(msg))
 	} else {
 		// Non-TTY: print directly to stdout
@@ -282,15 +265,4 @@ func truncatePath(path string, maxComponents int) string {
 	}
 	relevant := parts[len(parts)-maxComponents:]
 	return "…/" + strings.Join(relevant, "/")
-}
-
-// enableANSIOnWindows enables Virtual Terminal processing on Windows for ANSI escape sequences
-// This is a no-op on non-Windows platforms
-func enableANSIOnWindows(f *os.File) {
-	// Only needed on Windows - this function is platform-specific
-	// On non-Windows platforms, this is a no-op stub
-	// The actual implementation is in uploadui_windows.go
-	if runtime.GOOS == "windows" {
-		enableWindowsANSI(f)
-	}
 }
