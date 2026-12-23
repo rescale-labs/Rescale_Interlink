@@ -36,7 +36,7 @@ func (p fakeStreamingProvider) DownloadStreaming(_ context.Context, _, localPath
 func TestDownloadFileLeavesASiblingEncryptedFileAlone(t *testing.T) {
 	orig := newProvider
 	t.Cleanup(func() { newProvider = orig })
-	newProvider = func(context.Context, *models.StorageInfo, *api.Client) (cloud.CloudTransfer, error) {
+	newProvider = func(*models.StorageInfo, *api.Client) (cloud.CloudTransfer, error) {
 		return fakeStreamingProvider{plaintext: []byte("results")}, nil
 	}
 

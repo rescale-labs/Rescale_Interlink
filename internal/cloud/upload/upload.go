@@ -140,9 +140,7 @@ func UploadFile(ctx context.Context, params UploadParams) (*models.CloudFile, er
 		targetFolder = folders.MyLibrary
 	}
 
-	// Create provider using factory
-	factory := providers.NewFactory()
-	provider, err := factory.NewTransferFromStorageInfo(ctx, &profile.DefaultStorage, params.APIClient)
+	provider, err := providers.New(&profile.DefaultStorage, params.APIClient)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create provider: %w", err)
 	}

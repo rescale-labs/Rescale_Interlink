@@ -62,7 +62,7 @@ type DownloadParams struct {
 
 // newProvider builds the S3 or Azure provider a download reads from. A test
 // replaces it.
-var newProvider = providers.NewFactory().NewTransferFromStorageInfo
+var newProvider = providers.New
 
 // DownloadFile is THE ONLY canonical entry point for downloading files from Rescale cloud storage.
 // It handles credential fetching, downloads the file with decryption, and verifies checksum.
@@ -120,8 +120,8 @@ func DownloadFile(ctx context.Context, params DownloadParams) error {
 		storageInfo = getStorageInfo(fileInfo, profile)
 	}
 
-	// Create provider using factory (S3 or Azure based on storage type)
-	provider, err := newProvider(ctx, storageInfo, params.APIClient)
+	// S3 or Azure, by the storage type
+	provider, err := newProvider(storageInfo, params.APIClient)
 	if err != nil {
 		return fmt.Errorf("failed to create provider: %w", err)
 	}

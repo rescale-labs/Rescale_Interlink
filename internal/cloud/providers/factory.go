@@ -1,9 +1,8 @@
-// Package providers contains the cloud storage provider implementations
-// and factory for creating them based on storage type.
+// Package providers contains the cloud storage providers and picks the one for
+// a storage type.
 package providers
 
 import (
-	"context"
 	"fmt"
 
 	"github.com/rescale/rescale-int/internal/api"
@@ -13,21 +12,9 @@ import (
 	"github.com/rescale/rescale-int/internal/models"
 )
 
-// Factory creates providers based on storage type.
-type Factory struct{}
-
-// NewFactory creates a new provider factory.
-func NewFactory() *Factory {
-	return &Factory{}
-}
-
-// NewTransferFromStorageInfo creates the CloudTransfer for the storage type
-// storageInfo names: "S3Storage" or "AzureStorage".
-func (f *Factory) NewTransferFromStorageInfo(
-	ctx context.Context,
-	storageInfo *models.StorageInfo,
-	apiClient *api.Client,
-) (cloud.CloudTransfer, error) {
+// New creates the provider for the storage type storageInfo names: "S3Storage"
+// or "AzureStorage".
+func New(storageInfo *models.StorageInfo, apiClient *api.Client) (cloud.CloudTransfer, error) {
 	if storageInfo == nil {
 		return nil, fmt.Errorf("storageInfo is required")
 	}
