@@ -3,8 +3,8 @@
 // flag syntax, exit codes, and output format while using Interlink's
 // backend services.
 //
-// Architecture: compat imports config, api, models, and version
-// directly — it does NOT import the cli package, avoiding import cycles.
+// Architecture: compat sits beside the cli package, over the same backend
+// packages, and by policy does not import it.
 package compat
 
 import (
@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -47,14 +48,8 @@ func IsCompatMode(args []string) bool {
 		return false
 	}
 
-	// Check --compat flag
-	for _, arg := range args[1:] {
-		if arg == "--compat" {
-			return true
-		}
-		// Stop scanning at first non-flag that isn't a known global flag value
-		// to avoid matching --compat inside subcommand arg values.
-		// However, --compat is always a boolean flag so it won't be a value.
+	if slices.Contains(args[1:], "--compat") {
+		return true
 	}
 
 	// Check binary name
