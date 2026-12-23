@@ -2,11 +2,7 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	nethttp "net/http"
-
-	"github.com/rescale/rescale-int/internal/constants"
 )
 
 // Project is a Rescale project a job's usage can be billed to.
@@ -27,48 +23,7 @@ type Project struct {
 // AssignProjectToJob it needs no company code. Paginated like the other list
 // endpoints; most accounts fit in one page.
 func (c *Client) ListProjects(ctx context.Context) ([]Project, error) {
-	var allProjects []Project
-	nextURL := fmt.Sprintf("/api/v2/users/me/projects/?page_size=%d", listPageSize)
-	pageCount := 0
-
-	for nextURL != "" {
-		pageCount++
-		if pageCount > constants.MaxPaginationPages {
-			return nil, fmt.Errorf("projects listing incomplete after %d pages", constants.MaxPaginationPages)
-		}
-
-		resp, err := c.doRequest(ctx, "GET", nextURL, nil)
-		if err != nil {
-			return nil, err
-		}
-
-		if resp.StatusCode != nethttp.StatusOK {
-			body := readResponseBody(resp.Body)
-			resp.Body.Close()
-			return nil, fmt.Errorf("list projects failed: status %d: %s", resp.StatusCode, body)
-		}
-
-		var result struct {
-			Next    *string   `json:"next"`
-			Results []Project `json:"results"`
-		}
-
-		if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-			resp.Body.Close()
-			return nil, fmt.Errorf("failed to decode projects response: %w", err)
-		}
-		resp.Body.Close()
-
-		allProjects = append(allProjects, result.Results...)
-
-		if result.Next != nil && *result.Next != "" {
-			nextURL = extractAPIPath(*result.Next)
-		} else {
-			nextURL = ""
-		}
-	}
-
-	return allProjects, nil
+	return listAll[Project](ctx, c, "projects", "/api/v2/users/me/projects/", listPageSize)
 }
 
 // AssignProjectToJob assigns a project to a job using the organization-scoped endpoint.

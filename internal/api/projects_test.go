@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -136,14 +137,13 @@ func TestListProjects_FollowsPagination(t *testing.T) {
 func TestListProjects_PageLimitIsAnError(t *testing.T) {
 	pages := 0
 
-	// A cursor that never runs out, which is what a malformed or looping
-	// endpoint gives the client.
+	// A cursor that never runs out and names a new page each time.
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		pages++
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]interface{}{
 			"count": 1,
-			"next":  "/api/v2/users/me/projects/?page=next",
+			"next":  fmt.Sprintf("/api/v2/users/me/projects/?page=%d", pages+1),
 			"results": []map[string]interface{}{
 				{"id": "PpQqR", "name": "one of very many"},
 			},

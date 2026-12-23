@@ -205,3 +205,78 @@ func TestListingsStopAtTheFirstEmptyPage(t *testing.T) {
 		t.Errorf("made %d requests, want 2: the second page was empty", n)
 	}
 }
+
+// The catalogs and the projects take whatever page size the server serves and
+// return every entry once, and a server that names a page a second time gets
+// one error instead of a thousand requests.
+func TestCatalogListingsFollowTheServersPages(t *testing.T) {
+	const n = 25
+	for _, tc := range []struct {
+		what, path string
+		list       func(c *Client) (ids []string, err error)
+	}{
+		{"core types", "/api/v3/coretypes/", func(c *Client) (ids []string, err error) {
+			coreTypes, err := c.GetCoreTypes(context.Background(), false)
+			for _, ct := range coreTypes {
+				ids = append(ids, ct.Code)
+			}
+			return ids, err
+		}},
+		{"analyses", "/api/v3/analyses/", func(c *Client) (ids []string, err error) {
+			analyses, err := c.GetAnalyses(context.Background())
+			for _, a := range analyses {
+				ids = append(ids, a.Code)
+			}
+			return ids, err
+		}},
+		{"projects", "/api/v2/users/me/projects/", func(c *Client) (ids []string, err error) {
+			projects, err := c.ListProjects(context.Background())
+			for _, p := range projects {
+				ids = append(ids, p.ID)
+			}
+			return ids, err
+		}},
+	} {
+		for _, repeats := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/repeated=%v", tc.what, repeats), func(t *testing.T) {
+				var requests atomic.Int64
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					requests.Add(1)
+					if r.URL.Path != tc.path {
+						http.NotFound(w, r)
+						return
+					}
+					q := r.URL.Query()
+					start, _ := strconv.Atoi(q.Get("page"))
+					start = (max(start, 1) - 1) * 10
+					results := []map[string]string{}
+					for i := start; i < min(start+10, n); i++ {
+						id := fmt.Sprintf("E%02d", i)
+						results = append(results, map[string]string{"id": id, "code": id})
+					}
+					body := map[string]any{"count": n, "results": results}
+					if start+10 < n || repeats {
+						q.Set("page", strconv.Itoa(min(start/10+2, 3)))
+						body["next"] = "http://" + r.Host + r.URL.Path + "?" + q.Encode()
+					}
+					w.Header().Set("Content-Type", "application/json")
+					_ = json.NewEncoder(w).Encode(body)
+				}))
+				defer server.Close()
+
+				got, err := tc.list(newTestClient(t, server.URL))
+				if repeats {
+					want := tc.what + " listing stopped: the server repeated a page link (25 listed)"
+					if err == nil || err.Error() != want || got != nil {
+						t.Errorf("listed %d entries with error %v, want none and %q", len(got), err, want)
+					}
+				} else if err != nil || len(got) != n || !slices.IsSorted(got) || len(slices.Compact(got)) != n {
+					t.Errorf("listed %d entries (%v), want each of the %d once, in order", len(got), err, n)
+				}
+				if made := requests.Load(); made != 3 {
+					t.Errorf("made %d requests, want 3", made)
+				}
+			})
+		}
+	}
+}

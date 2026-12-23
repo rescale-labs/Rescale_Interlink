@@ -16,11 +16,16 @@ import (
 // a listing that may read many pages asks for this one.
 const listPageSize = 1000
 
-// listAll lists every result, pageSize a page, or returns nothing but the error
-// that ended the listing: a partial list would pass for a complete one.
-func listAll[T any](ctx context.Context, c *Client, what, path string, pageSize int) ([]T, error) {
+// listAll lists every result that passes the filters ("name=value"), pageSize a
+// page, or returns nothing but the error that ended the listing: a partial list
+// would pass for a complete one.
+func listAll[T any](ctx context.Context, c *Client, what, path string, pageSize int, filters ...string) ([]T, error) {
+	path = fmt.Sprintf("%s?page_size=%d", path, pageSize)
+	for _, filter := range filters {
+		path += "&" + filter
+	}
 	var all []T
-	err := listPages(ctx, c, what, fmt.Sprintf("%s?page_size=%d", path, pageSize), func(result T) bool {
+	err := listPages(ctx, c, what, path, func(result T) bool {
 		all = append(all, result)
 		return true
 	})
