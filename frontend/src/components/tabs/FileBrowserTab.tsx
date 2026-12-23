@@ -141,6 +141,9 @@ function withLocalNames(folders: wailsapp.FileItemDTO[]): FolderDownload[] {
   })
 }
 
+// How StartFolderUpload begins its answer when the folder to upload into is the problem
+const DESTINATION_REFUSED = 'Destination folder not found or inaccessible'
+
 export function FileBrowserTab() {
   const {
     local,
@@ -315,9 +318,12 @@ export function FileBrowserTab() {
 
       // Upload folders first using StartFolderUpload. It returns before it has
       // looked for files, so there is no file count to report here. A refused
-      // folder does not hold back the rest.
+      // folder does not hold back the rest, unless it is the destination that
+      // is refused, which every folder and file goes to.
       const mergedInto: string[] = []
       const refused: string[] = []
+      let foldersStarted = 0
+      let filesToStart = files
       for (const folder of folders) {
         setStatus(`Uploading folder: ${folder.name}...`)
         console.log(`[FileBrowserTab] Starting folder upload: ${folder.name} (id: ${folder.id}) to ${destFolderId}`)
@@ -325,8 +331,16 @@ export function FileBrowserTab() {
         console.log(`[FileBrowserTab] Folder upload result:`, result)
         if (result.error) {
           console.error(`Folder upload error for ${folder.name}:`, result.error)
+          if (result.error.startsWith(DESTINATION_REFUSED)) {
+            refused.push(result.error, 'Select another destination and upload the rest again.')
+            filesToStart = []
+            break
+          }
           refused.push(`${folder.name}: ${result.error}`)
-        } else if (result.mergedInto) {
+          continue
+        }
+        foldersStarted++
+        if (result.mergedInto) {
           console.log(`[FileBrowserTab] Merged into existing folder: ${result.mergedInto}`)
           mergedInto.push(result.mergedInto)
         } else {
@@ -340,10 +354,10 @@ export function FileBrowserTab() {
 
       // Upload individual files using transfer queue.
       // Batch grouping for 50+ files to collapse into single row in Transfers tab.
-      if (files.length > 0) {
+      if (filesToStart.length > 0) {
         const batchID = files.length >= 50 ? `fb_upload_${Date.now()}` : undefined
         const batchLabel = files.length >= 50 ? `Upload: ${files.length} files` : undefined
-        const requests = files.map(item => ({
+        const requests = filesToStart.map(item => ({
           type: 'upload',
           source: item.id,
           dest: destFolderId,
@@ -357,15 +371,16 @@ export function FileBrowserTab() {
         await App.StartTransfers(requests)
       }
 
-      clearLocalSelection()
-
-      const startedParts = []
-      if (folders.length > refused.length) startedParts.push(`${folders.length - refused.length} folder(s)`)
-      if (files.length > 0) startedParts.push(`${files.length} file(s)`)
+      const count = (folderCount: number, fileCount: number) =>
+        [folderCount > 0 && `${folderCount} folder(s)`, fileCount > 0 && `${fileCount} file(s)`].filter(Boolean).join(' and ')
+      const started = count(foldersStarted, filesToStart.length)
+      const notStarted = count(folders.length - foldersStarted, files.length - filesToStart.length)
       const statusParts = []
-      if (startedParts.length > 0) statusParts.push(`Upload started: ${startedParts.join(' and ')}.`)
+      if (started) statusParts.push(`Upload started: ${started}.`)
       if (mergedInto.length > 0) statusParts.push(`Merging into existing folder(s): ${mergedInto.join(', ')}.`)
-      if (refused.length > 0) statusParts.push(`Not uploaded: ${refused.length} folder(s).`)
+      if (notStarted) statusParts.push(`Not uploaded: ${notStarted}.`)
+      // What was refused altogether stays selected, for another try.
+      if (started) clearLocalSelection()
       setStatus(statusParts.join(' '))
 
       if (refused.length === 0) {

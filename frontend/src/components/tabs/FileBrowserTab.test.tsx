@@ -246,6 +246,29 @@ describe('FileBrowserTab folder upload', () => {
     expect(vi.mocked(App.StartFolderUpload).mock.calls.map(([path]) => path)).toEqual(['/home/user/a', '/home/user/b', '/home/user/c'])
     expect(App.StartTransfers).toHaveBeenCalledTimes(1)
     expect(switchToTab).toHaveBeenLastCalledWith('File Browser')
+    expect(useFileBrowserStore.getState().local.selection.selectedIds.size).toBe(0)
+  })
+
+  // It can go, or refuse the user, after the check that precedes the upload.
+  it.each([
+    ['at once', [], 'Not uploaded: 3 folder(s) and 1 file(s).', 4],
+    ['after a folder has started', ['/home/user/a'], 'Upload started: 1 folder(s). Not uploaded: 2 folder(s) and 1 file(s).', 0],
+  ])('stops when the destination is refused %s, and says so once', async (_, accepted, status, stillSelected) => {
+    select('a', 'b', 'c')
+    const refusal = 'Destination folder not found or inaccessible: FAKE: 403'
+    vi.mocked(App.StartFolderUpload).mockImplementation(async (path) =>
+      wailsapp.FolderUploadResultDTO.createFrom(accepted.includes(path) ? {} : { error: refusal }))
+
+    render(<FileBrowserTab />)
+    fireEvent.click(uploadButton())
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Upload' })) })
+
+    expect(await screen.findByText(status)).toBeInTheDocument()
+    expect(screen.getByText(/inaccessible/).textContent).toBe(
+      `${refusal}\n\nSelect another destination and upload the rest again.`)
+    expect(App.StartFolderUpload).toHaveBeenCalledTimes(accepted.length + 1)
+    expect(App.StartTransfers).not.toHaveBeenCalled()
+    expect(useFileBrowserStore.getState().local.selection.selectedIds.size).toBe(stillSelected)
   })
 
   it('uploads nothing to a destination that is gone', async () => {
