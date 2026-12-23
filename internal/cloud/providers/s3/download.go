@@ -281,7 +281,7 @@ func rangeReaderWithETag(s3Client *S3Client, objectKey string) transfer.OpenRang
 
 // downloadChunkedConcurrent downloads a file using concurrent range requests.
 // The shared driver owns the chunking, resume state, worker pool and writes; this
-// wrapper supplies only the S3 calls.
+// wrapper supplies only the S3 calls. transferHandle holds more than one thread.
 func (p *Provider) downloadChunkedConcurrent(
 	ctx context.Context,
 	s3Client *S3Client,
@@ -291,10 +291,6 @@ func (p *Provider) downloadChunkedConcurrent(
 	transferHandle *internaltransfer.Transfer,
 	accepted *atomic.Bool,
 ) error {
-	// If no transfer handle provided or only 1 thread, fall back to sequential
-	if transferHandle == nil || transferHandle.GetThreads() <= 1 {
-		return p.downloadChunkedWithProgress(ctx, s3Client, objectKey, localPath, totalSize, progressCallback, accepted)
-	}
 	defer transferHandle.Complete()
 
 	// The ETag pins the object twice over: a resume state naming a different one

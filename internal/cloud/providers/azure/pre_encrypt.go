@@ -469,12 +469,8 @@ func (p *Provider) uploadEncryptedBlockBlob(ctx context.Context, azureClient *Az
 // uploadEncryptedBlockBlobConcurrent uploads an encrypted file using concurrent block blob staging.
 // Uses worker goroutines to stage multiple blocks in parallel, then commits the block list.
 // Supports resume from interrupted uploads via state file.
+// params.TransferHandle holds more than one thread.
 func (p *Provider) uploadEncryptedBlockBlobConcurrent(ctx context.Context, azureClient *AzureClient, params transfer.EncryptedFileUploadParams, blobPath, pathForRescale string, encryptedSize int64) error {
-	// If no transfer handle provided, fall back to sequential upload
-	if params.TransferHandle == nil || params.TransferHandle.GetThreads() <= 1 {
-		return p.uploadEncryptedBlockBlob(ctx, azureClient, params, blobPath, pathForRescale, encryptedSize)
-	}
-
 	file, err := os.Open(params.EncryptedPath)
 	if err != nil {
 		return fmt.Errorf("failed to open file: %w", err)

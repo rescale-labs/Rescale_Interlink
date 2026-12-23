@@ -331,14 +331,9 @@ func (p *Provider) uploadEncryptedMultipart(ctx context.Context, s3Client *S3Cli
 	return nil
 }
 
-// uploadEncryptedMultipartConcurrent uploads an encrypted file using concurrent
-// S3 multipart state, driving S3Client directly from the provider.
+// uploadEncryptedMultipartConcurrent uploads an encrypted file using S3 multipart
+// upload, several parts at a time. params.TransferHandle holds more than one thread.
 func (p *Provider) uploadEncryptedMultipartConcurrent(ctx context.Context, s3Client *S3Client, params transfer.EncryptedFileUploadParams, objectKey string, encryptedSize int64) error {
-	// If no transfer handle provided, fall back to sequential upload
-	if params.TransferHandle == nil || params.TransferHandle.GetThreads() <= 1 {
-		return p.uploadEncryptedMultipart(ctx, s3Client, params, objectKey, encryptedSize)
-	}
-
 	file, err := os.Open(params.EncryptedPath)
 	if err != nil {
 		return fmt.Errorf("failed to open file: %w", err)

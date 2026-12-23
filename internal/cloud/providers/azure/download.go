@@ -142,7 +142,7 @@ func rangeReaderWithETag(azureClient *AzureClient, remotePath string) transfer.O
 
 // downloadChunkedConcurrent downloads a blob using concurrent range requests.
 // The shared driver owns the chunking, resume state, worker pool and writes; this
-// wrapper supplies only the Azure calls.
+// wrapper supplies only the Azure calls. transferHandle holds more than one thread.
 func (p *Provider) downloadChunkedConcurrent(ctx context.Context, azureClient *AzureClient, remotePath, localPath string, totalSize int64, progressCallback func(float64), transferHandle *internaltransfer.Transfer) error {
 	// The ETag pins the blob twice over: a resume state naming a different one
 	// is discarded, and every range this attempt fetches has to come back
@@ -152,16 +152,11 @@ func (p *Provider) downloadChunkedConcurrent(ctx context.Context, azureClient *A
 		return fmt.Errorf("failed to get blob properties: %w", err)
 	}
 
-	concurrency := 4
-	if transferHandle != nil && transferHandle.GetThreads() > 0 {
-		concurrency = transferHandle.GetThreads()
-	}
-
 	return transfer.DownloadChunkedConcurrent(ctx, transfer.ChunkedConcurrentParams{
 		RemotePath:       remotePath,
 		LocalPath:        localPath,
 		TotalSize:        totalSize,
-		Concurrency:      concurrency,
+		Concurrency:      transferHandle.GetThreads(),
 		StorageType:      "AzureStorage",
 		ObjectETag:       props.ETag,
 		Retry:            azureClient.RetryWithBackoff,
