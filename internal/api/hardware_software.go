@@ -18,9 +18,9 @@ import (
 // Handles pagination to retrieve all core types.
 func (c *Client) GetCoreTypes(ctx context.Context, includeInactive bool) ([]models.CoreType, error) {
 	var allCoreTypes []models.CoreType
-	nextURL := "/api/v3/coretypes/"
+	nextURL := fmt.Sprintf("/api/v3/coretypes/?page_size=%d", listPageSize)
 	if !includeInactive {
-		nextURL = "/api/v3/coretypes/?isActive=true"
+		nextURL += "&isActive=true"
 	}
 	pageCount := 0
 
@@ -67,7 +67,7 @@ func (c *Client) GetCoreTypes(ctx context.Context, includeInactive bool) ([]mode
 
 func (c *Client) GetAnalyses(ctx context.Context) ([]models.Analysis, error) {
 	var allAnalyses []models.Analysis
-	nextURL := "/api/v3/analyses/"
+	nextURL := fmt.Sprintf("/api/v3/analyses/?page_size=%d", listPageSize)
 	pageCount := 0
 
 	for nextURL != "" {

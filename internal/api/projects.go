@@ -28,7 +28,7 @@ type Project struct {
 // endpoints; most accounts fit in one page.
 func (c *Client) ListProjects(ctx context.Context) ([]Project, error) {
 	var allProjects []Project
-	nextURL := "/api/v2/users/me/projects/"
+	nextURL := fmt.Sprintf("/api/v2/users/me/projects/?page_size=%d", listPageSize)
 	pageCount := 0
 
 	for nextURL != "" {

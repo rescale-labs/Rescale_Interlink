@@ -59,48 +59,74 @@ func TestListJobFilesCapCountsFilesAndWarnsTheUser(t *testing.T) {
 	}
 }
 
-// The jobs and run-files listings took the platform's default page of ten, so
-// more than ten thousand entries met the page cap after a thousand requests,
-// and fewer cost a request for every ten. They ask for large pages now, 200
-// jobs or 1000 run files at a time, and still return every entry in order.
-func TestJobAndRunFileListingsAskForLargePages(t *testing.T) {
+// The platform's default page is ten for most listings, which costs a request
+// for every ten entries and meets the page cap at ten thousand. These listings
+// ask for large pages, 200 jobs or 1000 of anything else at a time, on every
+// request, keep their filter, and return every entry in order.
+func TestListingsAskForLargePages(t *testing.T) {
 	const n = 2500
 	want := make([]string, n)
 	for i := range want {
 		want[i] = fmt.Sprintf("E%04d", i)
 	}
 	for _, tc := range []struct {
-		path string
-		size int // the page size asked for
-		list func(c *Client) ([]string, error)
+		path  string
+		query string // sent with every page, beside the page number
+		size  int    // the page size in it
+		list  func(c *Client) ([]string, error)
 	}{
-		{"/api/v3/jobs/", 200, func(c *Client) (ids []string, err error) {
+		{"/api/v3/jobs/", "page_size=200", 200, func(c *Client) (ids []string, err error) {
 			jobs, err := c.ListJobs(context.Background())
 			for _, j := range jobs {
 				ids = append(ids, j.ID)
 			}
 			return ids, err
 		}},
-		{"/api/v2/jobs/JOB1/runs/1/files/", 1000, func(c *Client) (ids []string, err error) {
+		{"/api/v2/jobs/JOB1/runs/1/files/", "page_size=1000", 1000, func(c *Client) (ids []string, err error) {
 			files, err := c.GetRunFiles(context.Background(), "JOB1", "1")
 			for _, f := range files {
 				ids = append(ids, f.ID)
 			}
 			return ids, err
 		}},
+		{"/api/v3/coretypes/", "page_size=1000", 1000, func(c *Client) (ids []string, err error) {
+			coreTypes, err := c.GetCoreTypes(context.Background(), true)
+			for _, ct := range coreTypes {
+				ids = append(ids, ct.Code)
+			}
+			return ids, err
+		}},
+		{"/api/v3/coretypes/", "isActive=true&page_size=1000", 1000, func(c *Client) (ids []string, err error) {
+			coreTypes, err := c.GetCoreTypes(context.Background(), false)
+			for _, ct := range coreTypes {
+				ids = append(ids, ct.Code)
+			}
+			return ids, err
+		}},
+		{"/api/v3/analyses/", "page_size=1000", 1000, func(c *Client) (ids []string, err error) {
+			analyses, err := c.GetAnalyses(context.Background())
+			for _, a := range analyses {
+				ids = append(ids, a.Code)
+			}
+			return ids, err
+		}},
+		{"/api/v2/users/me/projects/", "page_size=1000", 1000, func(c *Client) (ids []string, err error) {
+			projects, err := c.ListProjects(context.Background())
+			for _, p := range projects {
+				ids = append(ids, p.ID)
+			}
+			return ids, err
+		}},
 	} {
-		t.Run(tc.path, func(t *testing.T) {
+		t.Run(tc.path+"?"+tc.query, func(t *testing.T) {
 			var mu sync.Mutex
-			var sizes []string
+			var queries []string
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path != tc.path {
 					http.NotFound(w, r)
 					return
 				}
 				q := r.URL.Query()
-				mu.Lock()
-				sizes = append(sizes, q.Get("page_size"))
-				mu.Unlock()
 				size, page := 10, 1
 				if s, err := strconv.Atoi(q.Get("page_size")); err == nil && s > 0 {
 					size = min(s, 1000)
@@ -108,10 +134,14 @@ func TestJobAndRunFileListingsAskForLargePages(t *testing.T) {
 				if p, err := strconv.Atoi(q.Get("page")); err == nil && p > 0 {
 					page = p
 				}
+				q.Del("page")
+				mu.Lock()
+				queries = append(queries, q.Encode())
+				mu.Unlock()
 				start, end := min((page-1)*size, n), min(page*size, n)
 				results := []map[string]string{}
 				for _, id := range want[start:end] {
-					results = append(results, map[string]string{"id": id})
+					results = append(results, map[string]string{"id": id, "code": id})
 				}
 				body := map[string]any{"count": n, "results": results}
 				if end < n {
@@ -137,8 +167,8 @@ func TestJobAndRunFileListingsAskForLargePages(t *testing.T) {
 			mu.Lock()
 			defer mu.Unlock()
 			pages := (n + tc.size - 1) / tc.size
-			if !slices.Equal(sizes, slices.Repeat([]string{strconv.Itoa(tc.size)}, pages)) {
-				t.Errorf("made %d requests with page sizes %q, want %d of %d", len(sizes), sizes, pages, tc.size)
+			if !slices.Equal(queries, slices.Repeat([]string{tc.query}, pages)) {
+				t.Errorf("made %d requests with %q, want %d with %q", len(queries), slices.Compact(queries), pages, tc.query)
 			}
 		})
 	}

@@ -10,9 +10,10 @@ import (
 	"github.com/rescale/rescale-int/internal/constants"
 )
 
-// listPageSize is the largest page the platform's file listings serve. Their
-// default page is far smaller, and every page is a request against the rate
-// limit, so a listing that may read many pages asks for this one.
+// listPageSize is the largest page the platform's file, core type and project
+// listings serve, and its software listing serves one as large. Their default
+// pages are far smaller, and every page is a request against the rate limit, so
+// a listing that may read many pages asks for this one.
 const listPageSize = 1000
 
 // listAll lists every result, pageSize a page, or returns nothing but the error
