@@ -727,11 +727,11 @@ func (p *Pipeline) Run(ctx context.Context) error {
 		defer close(p.feederDone)
 		for i, jobSpec := range p.jobs {
 			index := i + 1
-			state := p.stateMgr.GetState(index)
+			st := p.stateMgr.GetState(index)
 
 			// Initialize state if needed
-			if state == nil {
-				state = p.stateMgr.InitializeState(index, jobSpec.JobName, jobSpec.Directory)
+			if st == nil {
+				st = p.stateMgr.InitializeState(index, jobSpec.JobName, jobSpec.Directory)
 				p.stateMgr.Save()
 			}
 
@@ -741,8 +741,8 @@ func (p *Pipeline) Run(ctx context.Context) error {
 			// failure count honest: without this, a job whose tar failed last
 			// time still carried SubmitStatus="failed" after a clean retry, so a
 			// successful resume reported "N of M jobs failed" and exited 1.
-			if clearStaleFailures(state) {
-				p.stateMgr.UpdateState(state)
+			if clearStaleFailures(st) {
+				p.stateMgr.UpdateState(st)
 			}
 
 			// A creation a previous run could not confirm is not retried on its
@@ -750,21 +750,21 @@ func (p *Pipeline) Run(ctx context.Context) error {
 			// nothing identifies it to look it up by. The job is named here with
 			// what to check, and creating it again takes an explicit flag from
 			// someone who has checked.
-			stage := ResumeStage(state, jobSpec, p.skipTarUpload, p.recreateIndeterminate)
+			stage := ResumeStage(st, jobSpec, p.skipTarUpload, p.recreateIndeterminate)
 			recreate := false
-			if mayAlreadyExist(state) {
+			if state.MayAlreadyExist(st) {
 				if stage == StageUnconfirmed {
-					p.logf("WARN", "job", state.JobName,
+					p.logf("WARN", "job", st.JobName,
 						"Skipped: a previous run could not confirm whether %q was created (%s). "+
 							"Check the platform for a job of that name; once every unconfirmed job "+
 							"in this batch has been checked, resume with --recreate-indeterminate, "+
 							"which creates all of them.",
-						state.JobName, state.ErrorMessage)
+						st.JobName, st.ErrorMessage)
 					continue
 				}
-				p.logf("WARN", "job", state.JobName,
+				p.logf("WARN", "job", st.JobName,
 					"Creating %q again: --recreate-indeterminate says it is not on the platform",
-					state.JobName)
+					st.JobName)
 				// Authorization only, carried on the item: the feeder's own
 				// checkpoints below would otherwise write a cleared status to
 				// disk, and a death between one of those and the worker's intent
@@ -776,12 +776,12 @@ func (p *Pipeline) Run(ctx context.Context) error {
 			item := &workItem{
 				index:    index,
 				jobSpec:  jobSpec,
-				state:    state,
+				state:    st,
 				recreate: recreate,
 			}
 
 			// Submit-existing mode — skip tar/upload, go directly to job creation
-			if p.skipTarUpload && state.TarStatus != "success" {
+			if p.skipTarUpload && st.TarStatus != "success" {
 				item.state.TarStatus = "skipped"
 				item.state.UploadStatus = "skipped"
 				p.stateMgr.UpdateState(item.state)
@@ -999,13 +999,6 @@ func (p *Pipeline) FinishedJobs() (finished, total int) {
 	return finished, p.totalJobs
 }
 
-// mayAlreadyExist reports a job whose creation a previous run could not
-// confirm. Written as a function because the feeder's own local variable hides
-// the state package.
-func mayAlreadyExist(st *models.JobState) bool {
-	return state.MayAlreadyExist(st)
-}
-
 // indeterminateJobNames names the jobs this run could not confirm the creation
 // of, in state order. They are counted apart from failures: a failure is work
 // to retry, while these may be running and billing already.
@@ -1015,7 +1008,7 @@ func (p *Pipeline) indeterminateJobNames() []string {
 	}
 	var names []string
 	for _, st := range p.stateMgr.GetAllStates() {
-		if mayAlreadyExist(st) {
+		if state.MayAlreadyExist(st) {
 			names = append(names, st.JobName)
 		}
 	}
@@ -2000,7 +1993,7 @@ func ResumeStage(st *models.JobState, spec models.JobSpec, skipTarUpload, recrea
 	}
 	ownArchive := hasLocalArchive(spec) && !(skipTarUpload && s.TarStatus != "success")
 	switch {
-	case mayAlreadyExist(&s) && !recreate:
+	case state.MayAlreadyExist(&s) && !recreate:
 		return StageUnconfirmed
 	case ownArchive && s.TarStatus != "success":
 		return StageTar
