@@ -701,10 +701,11 @@ func (m *Monitor) FindCompletedJobs(ctx context.Context, pendingSet map[string]s
 	// Fetches jobs ordered by date (newest first) and stops when hitting old jobs.
 	var jobs []models.JobResponse
 	var err error
+	// Jobs created before this, more than (lookback_days + 30) days ago, are
+	// taken to have completed before the lookback window, with no lookup.
+	var creationCutoff time.Time
 	if !lookbackCutoff.IsZero() {
-		// Use creation cutoff with buffer for API early termination (optimization only)
-		// Jobs created more than (lookback_days + 30) days ago cannot have completed within window
-		creationCutoff := time.Now().AddDate(0, 0, -(m.eligibility.LookbackDays + 30))
+		creationCutoff = time.Now().AddDate(0, 0, -(m.eligibility.LookbackDays + 30))
 		m.logger.Debug().
 			Time("creation_cutoff", creationCutoff).
 			Msg("API pre-filter: skipping jobs created before this date (optimization, not lookback)")
@@ -714,13 +715,6 @@ func (m *Monitor) FindCompletedJobs(ctx context.Context, pendingSet map[string]s
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to list jobs: %w", err)
-	}
-
-	// Pre-filter buffer: Use creation date with extra buffer to reduce API calls
-	// Jobs created more than (lookback_days + 30) days ago cannot have completed within lookback window
-	var creationCutoff time.Time
-	if !lookbackCutoff.IsZero() {
-		creationCutoff = time.Now().AddDate(0, 0, -(m.eligibility.LookbackDays + 30))
 	}
 
 	// Build the worklist: jobs in the workspace's shared folders (each tagged
