@@ -222,12 +222,15 @@ func (ts *TransferService) placeDownloads(requests []TransferRequest) ([]Transfe
 // Exported so callers (file_bindings.go) can invoke it synchronously
 // before scan/download to eliminate credential lock contention on first download.
 func (ts *TransferService) WarmCredentialCache(ctx context.Context) {
-	// Best-effort async proxy warmup (redundant with synchronous warmup, harmless)
+	// Best-effort async proxy warmup (redundant with synchronous warmup, harmless).
+	// It can take 15 seconds, so no lock is held while it runs: the engine waits
+	// for this one when it switches clients, and every settings read for the engine.
 	ts.mu.RLock()
-	if ts.apiClient != nil {
-		inthttp.WarmupProxyIfNeeded(ctx, ts.apiClient.GetConfig())
-	}
+	apiClient := ts.apiClient
 	ts.mu.RUnlock()
+	if apiClient != nil {
+		inthttp.WarmupProxyIfNeeded(ctx, apiClient.GetConfig())
+	}
 
 	ts.mu.Lock()
 	if ts.credManager == nil && ts.apiClient != nil {
