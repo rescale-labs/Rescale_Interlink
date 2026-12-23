@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/iotest"
 
 	azruntime "github.com/Azure/azure-sdk-for-go/sdk/azcore/runtime"
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -21,6 +23,7 @@ import (
 	"github.com/rescale/rescale-int/internal/cloud/download"
 	s3provider "github.com/rescale/rescale-int/internal/cloud/providers/s3"
 	"github.com/rescale/rescale-int/internal/cloud/providers/testsupport"
+	cloudtransfer "github.com/rescale/rescale-int/internal/cloud/transfer"
 	"github.com/rescale/rescale-int/internal/config"
 	"github.com/rescale/rescale-int/internal/models"
 	"github.com/rescale/rescale-int/internal/reporting"
@@ -46,6 +49,12 @@ func TestFormatDownloadError(t *testing.T) {
 		fmt.Errorf("failed to get Azure credentials for file abc123: %w",
 			fmt.Errorf("failed to parse Azure credentials: %w",
 				errors.New(`json: cannot unmarshal object into Go struct field AzureCredentials.paths of type string`))))
+
+	// A body that ends early, and a local file that cannot be opened.
+	brokenOff := cloudtransfer.WriteBodyWithProgress(io.MultiReader(strings.NewReader("abc"), iotest.ErrReader(io.ErrUnexpectedEOF)),
+		filepath.Join(t.TempDir(), "out.dat"), nil, 0)
+	noFolder := filepath.Join(t.TempDir(), "gone", "out.dat")
+	_, openErr := os.Create(noFolder)
 
 	tests := []struct {
 		name        string
@@ -105,6 +114,31 @@ func TestFormatDownloadError(t *testing.T) {
 			err:         forbidden,
 			wantPresent: []string{"fetching storage credentials", "Forbidden", "--debug"},
 			wantAbsent:  []string{"Go struct field"},
+		},
+		{
+			name:        "says how much of the file arrived",
+			err:         fmt.Errorf("S3Storage download failed: %w", fmt.Errorf("operation failed after 10 attempts: %w", brokenOff)),
+			wantPresent: []string{"Cause: the download broke off after 3 bytes: unexpected EOF\n"},
+			wantAbsent:  []string{"attempts"},
+		},
+		{
+			name:        "names the local file the system refused",
+			err:         fmt.Errorf("S3Storage download failed: %w", fmt.Errorf("failed to create file: %w", openErr)),
+			wantPresent: []string{"Step: downloading from storage\n  Cause: open " + noFolder + ": "},
+		},
+		{
+			name: "says where a file that failed its check was put",
+			err: fmt.Errorf("checksum verification failed for %s: %w\n\n%s\n\nTo download despite checksum mismatch, use --skip-checksum flag (not recommended)",
+				"/dl/out.dat", errors.New("checksum mismatch: expected SHA-512=aa, got bb"), "The corrupt file was moved to /dl/out.dat.corrupt"),
+			wantPresent: []string{"Step: verifying checksum\n  Cause: checksum mismatch: expected SHA-512=aa, got bb\n" +
+				"  The corrupt file was moved to /dl/out.dat.corrupt\n  To download despite checksum mismatch, use --skip-checksum flag (not recommended)\n  Try: "},
+		},
+		{
+			name: "redacts and sanitizes what a later step added",
+			err: fmt.Errorf("%w; %v", fmt.Errorf("%w; then https://example.invalid/b?sig=FAKESIG failed too", errors.New("refused")),
+				errors.New("json: cannot unmarshal")),
+			wantPresent: []string{"Cause: refused\n  Unexpected credential response format\n  Then https://example.invalid/b?sig=REDACTED failed too\n"},
+			wantAbsent:  []string{"FAKESIG", "json"},
 		},
 
 		// Step classification: the phrase the user sees for where it broke.
@@ -229,6 +263,14 @@ func TestFormatDownloadErrorStorageResponse(t *testing.T) {
 			"S3 GetObject returned HTTP 403 SignatureDoesNotMatch: " + signature +
 				"\n  Changed on the way: S3 received the range header empty (sent: bytes=0-33554431)",
 			proxy, reporting.ClassInternal, true},
+		{"S3 signature rejected, and the one request without Range too", "S3Storage", refused,
+			fmt.Errorf("%w; downloading it in one request instead failed too: %v",
+				s3Error(t, "GetObject", testsupport.S3SignatureMismatch(nil), stripRange, s3provider.DiagnoseSignatureMismatch),
+				"failed to get object: https response error StatusCode: 403, RequestID: "+s3RequestID),
+			"S3 GetObject returned HTTP 403 SignatureDoesNotMatch: " + signature +
+				"\n  Changed on the way: S3 received the range header empty (sent: bytes=0-33554431)" +
+				"\n  Downloading it in one request instead failed too: failed to get object: https response error StatusCode: 403, RequestID: " + s3RequestID,
+			proxy, reporting.ClassInternal, true},
 		{"S3 access denied", "S3Storage", refused, s3Error(t, "GetObject", s3Answer(403, "AccessDenied", "Access Denied")),
 			"S3 GetObject returned HTTP 403 AccessDenied: Access Denied" + s3IDs, access, reporting.ClassInternal, true},
 		{"S3 HEAD refused", "S3Storage", refused, s3Error(t, "HeadObject", s3Answer(403, "AccessDenied", "Access Denied")),
@@ -258,7 +300,8 @@ func TestFormatDownloadErrorStorageResponse(t *testing.T) {
 			if got.Error() != want {
 				t.Errorf("got\n%s\nwant\n%s", got, want)
 			}
-			if class, reportable := reporting.ClassifyErrorClass(got), reporting.IsReportable(got, reporting.CategoryTransfer); class != tt.class || reportable != tt.reportable {
+			class := reporting.Classify(got, reporting.CategoryTransfer, "", "").ErrorClass
+			if reportable := reporting.IsReportable(got, reporting.CategoryTransfer); class != tt.class || reportable != tt.reportable {
 				t.Errorf("classed %s, reportable %v; want %s, %v", class, reportable, tt.class, tt.reportable)
 			}
 		})

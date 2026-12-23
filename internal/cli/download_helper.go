@@ -5,10 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/rescale/rescale-int/internal/api"
 	"github.com/rescale/rescale-int/internal/cloud"
@@ -704,7 +708,7 @@ func classifyDownloadStep(err error) string {
 		return "listing job files"
 	case strings.Contains(s, "credentials") || strings.Contains(s, "credential"):
 		return "fetching storage credentials"
-	case strings.Contains(s, "failed to get Azure client") || strings.Contains(s, "failed to create"):
+	case strings.Contains(s, "failed to create provider") || strings.Contains(s, "Azure client") || strings.Contains(s, "S3 client"):
 		return "creating storage client"
 	case strings.Contains(s, "download failed") || strings.Contains(s, "file size"):
 		return "downloading from storage"
@@ -717,28 +721,53 @@ func classifyDownloadStep(err error) string {
 	}
 }
 
+// brokeOff is how a single-request download says how much of it arrived
+// (transfer.WriteBodyWithProgress).
+var brokeOff = regexp.MustCompile(`the download broke off after \d+ bytes`)
+
+// laterSteps returns what the layers of err say behind the error they wrap, a
+// line each: what was tried after the failure, or done about it.
+func laterSteps(err error) []string {
+	var steps []string
+	for inner := errors.Unwrap(err); inner != nil; err, inner = inner, errors.Unwrap(inner) {
+		_, behind, _ := strings.Cut(err.Error(), inner.Error())
+		for _, line := range strings.Split(behind, "\n") {
+			if line = strings.Trim(line, "; "); line != "" {
+				steps = append(steps, line)
+			}
+		}
+	}
+	return steps
+}
+
 // formatDownloadError creates a user-friendly error for download failures.
 // Collapses the internal error chain to the root cause, or to the storage
-// service's answer when one is in it, includes context
-// (file name, IDs, storage type), classifies the failed step, and provides
-// actionable guidance. Avoids leaking Go internals or secrets.
+// service's answer when one is in it, and to what later steps added to it;
+// includes context (file name, IDs, storage type), classifies the failed step,
+// and provides actionable guidance. Avoids leaking Go internals or secrets.
 func formatDownloadError(fileName, fileID, jobID, storageType string, err error) error {
 	step := classifyDownloadStep(err)
 
-	// Extract root cause
+	// Extract root cause. The system's own reason leaves out which local file
+	// it is about, so one that names the file is the cause.
 	rootCause := err
-	for {
-		unwrapped := errors.Unwrap(rootCause)
-		if unwrapped == nil {
+	for unwrapped := err; unwrapped != nil; unwrapped = errors.Unwrap(unwrapped) {
+		rootCause = unwrapped
+		if _, named := unwrapped.(*fs.PathError); named {
 			break
 		}
-		rootCause = unwrapped
 	}
 
-	// Sanitize: remove Go struct/field references from root cause
-	rootMsg := rootCause.Error()
-	if strings.Contains(rootMsg, "Go struct field") || strings.Contains(rootMsg, "json:") {
-		rootMsg = "unexpected credential response format"
+	// Sanitize: remove secrets and Go struct/field references
+	sanitize := func(msg string) string {
+		if strings.Contains(msg, "Go struct field") || strings.Contains(msg, "json:") {
+			return "unexpected credential response format"
+		}
+		return reporting.RedactSecrets(msg)
+	}
+	rootMsg := sanitize(rootCause.Error())
+	if arrived := brokeOff.FindString(err.Error()); arrived != "" {
+		rootMsg = arrived + ": " + rootMsg
 	}
 	// A file download has no job to lack access to.
 	errCtx, access := fmt.Sprintf("file %s", fileID), "file"
@@ -752,7 +781,7 @@ func formatDownloadError(fileName, fileID, jobID, storageType string, err error)
 	// part of the request changed on the way.
 	hint, changed := ", or verify you have access to this "+access, ""
 	if desc, code := reporting.StorageResponse(err); desc != "" {
-		step, rootMsg = "downloading from storage", desc
+		step, rootMsg = "downloading from storage", reporting.RedactSecrets(desc)
 		if code == "SignatureDoesNotMatch" {
 			hint = ". The storage service rejected the request's signature. If this keeps happening, a proxy or security software " +
 				"that inspects HTTPS traffic may be changing the request on the way: ask your IT team to check it."
@@ -762,8 +791,23 @@ func formatDownloadError(fileName, fileID, jobID, storageType string, err error)
 			}
 		}
 	}
-	rootMsg = reporting.RedactSecrets(rootMsg)
 
-	return fmt.Errorf("download failed for %q (%s, storage: %s)\n  Step: %s\n  Cause: %s%s\n  Try: rerun with --debug for details%s",
-		fileName, errCtx, storageType, step, rootMsg, changed, hint)
+	message := func(later string) string {
+		return fmt.Sprintf("download failed for %q (%s, storage: %s)\n  Step: %s\n  Cause: %s%s%s\n  Try: rerun with --debug for details%s",
+			fileName, errCtx, storageType, step, rootMsg, changed, later, hint)
+	}
+	plain := errors.New(message(""))
+	var later strings.Builder
+	for _, added := range laterSteps(err) {
+		added = sanitize(added)
+		first, size := utf8.DecodeRuneInString(added)
+		later.WriteString("\n  " + string(unicode.ToUpper(first)) + added[size:])
+	}
+	if later.Len() == 0 {
+		return plain
+	}
+	// Whether a report is offered is read from an error's words. Those of a
+	// later step, which can hold a path or another answer's status, are for the
+	// user alone.
+	return reporting.BatchError(message(later.String()), []error{plain})
 }
