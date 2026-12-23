@@ -837,7 +837,7 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 
 		stream := scanEventCh
 		if flattenJobDownload {
-			stream = holdSplitFiles(scanCtx, scanEventCh, true)
+			stream = holdSplitFiles(scanCtx, scanEventCh)
 		}
 
 		for event := range stream {

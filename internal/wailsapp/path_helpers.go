@@ -77,10 +77,9 @@ func jobIOMove(relPath string) (string, string) {
 // holdSplitFiles passes a flattened download's scan events on in an order
 // that settles every clash the same way, whatever order the scan meets the
 // files in: a file that is not moved takes its path first, then an Output
-// file, then an Input file, which waits for the scan to end. Output files
-// wait as well when holdOutput is set, where a file that is not moved may
-// still follow them.
-func holdSplitFiles(ctx context.Context, events <-chan scan.ScanEvent, holdOutput bool) <-chan scan.ScanEvent {
+// file, then an Input file. The last two wait for the scan to end, since a
+// file that is not moved may still follow them.
+func holdSplitFiles(ctx context.Context, events <-chan scan.ScanEvent) <-chan scan.ScanEvent {
 	out := make(chan scan.ScanEvent)
 	go func() {
 		defer close(out)
@@ -98,7 +97,7 @@ func holdSplitFiles(ctx context.Context, events <-chan scan.ScanEvent, holdOutpu
 			if event.File != nil {
 				_, split = jobIOMove(event.File.RelativePath)
 			}
-			if split == "input" || (split == "output" && holdOutput) {
+			if split != "" {
 				held[split] = append(held[split], event)
 			} else if !send(event) {
 				return
