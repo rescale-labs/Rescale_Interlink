@@ -51,11 +51,6 @@ type UploadError struct {
 	Error    error
 }
 
-// FolderReadyEvent, FolderCache, NewFolderCache, BuildDirectoryTree,
-// CheckFolderExists, CreateFolderStructure, and related helpers live in
-// internal/transfer/folder/. folder_upload_compat.go gives this package short
-// names for them.
-
 // Test seams, following the same pattern as the download seams in
 // download_helper.go: the folder upload path needs an API client and live cloud
 // credentials, which a unit test cannot supply.
@@ -140,7 +135,7 @@ func printSkippedLink(w io.Writer, root string, link localfs.FileEntry) {
 }
 
 // checkFileExists checks if a file with the given name exists in the folder
-func checkFileExists(ctx context.Context, apiClient *api.Client, cache *FolderCache, folderID, fileName string) (string, bool, error) {
+func checkFileExists(ctx context.Context, apiClient *api.Client, cache *folder.FolderCache, folderID, fileName string) (string, bool, error) {
 	// Get contents from cache (will fetch from API if not cached)
 	contents, err := cache.Get(ctx, apiClient, folderID)
 	if err != nil {
@@ -176,7 +171,7 @@ func (p cliPipelinedUploadItem) FileSize() int64 { return p.size }
 func uploadDirectoryPipelined(
 	ctx context.Context,
 	apiClient *api.Client,
-	cache *FolderCache,
+	cache *folder.FolderCache,
 	rootPath string,
 	rootRemoteID string,
 	includeHidden bool,
@@ -220,9 +215,9 @@ func uploadDirectoryPipelined(
 	warmUploadCredentials(ctx, apiClient, logger)
 
 	// Shared state for conflict modes
-	folderConflictMode := ConflictMergeOnce
+	folderConflictMode := folder.ConflictMergeOnce
 	if skipExisting {
-		folderConflictMode = ConflictMergeAll
+		folderConflictMode = folder.ConflictMergeAll
 	}
 	initialFileMode := FileOverwriteOnce
 	if skipExisting {
@@ -359,14 +354,12 @@ func uploadDirectoryPipelined(
 			RootRemoteID:      rootRemoteID,
 			IncludeHidden:     includeHidden,
 			FolderConcurrency: folderConcurrency,
-			ConflictMode:      folder.ConflictAction(folderConflictMode),
-			ConflictPrompt: func(name string) (folder.ConflictAction, error) {
-				return promptFolderConflict(name)
-			},
-			Logger:         logger,
-			APIClient:      apiClient,
-			Cache:          cache,
-			ProgressWriter: uploadUI.Writer(),
+			ConflictMode:      folderConflictMode,
+			ConflictPrompt:    promptFolderConflict,
+			Logger:            logger,
+			APIClient:         apiClient,
+			Cache:             cache,
+			ProgressWriter:    uploadUI.Writer(),
 		},
 		folder.OrchestratorCallbacks[cliPipelinedUploadItem]{
 			OnFileDiscovered: func(snap folder.ProgressSnapshot) {
@@ -456,7 +449,7 @@ func uploadFiles(
 	files []string,
 	mapping map[string]string,
 	apiClient *api.Client,
-	cache *FolderCache,
+	cache *folder.FolderCache,
 	uploadUI *progress.UploadUI,
 	fileConflictResolver *ConflictResolver[FileConflictAction],
 	errorResolver *ConflictResolver[ErrorAction],

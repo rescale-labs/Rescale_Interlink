@@ -30,20 +30,20 @@ func TestCreateFolderStructureStreaming_RootEvent(t *testing.T) {
 	ctx := context.Background()
 	dirChan, _, _, _ := localfs.WalkStream(ctx, root, localfs.WalkOptions{IncludeHidden: true})
 
-	folderReadyChan := make(chan FolderReadyEvent, 100)
-	conflictMode := ConflictMergeAll
+	folderReadyChan := make(chan folder.FolderReadyEvent, 100)
+	conflictMode := folder.ConflictMergeAll
 
 	mapping, created, err := folder.CreateFolderStructureStreaming(
-		ctx, nil, NewFolderCache(), root, dirChan, "root-id",
+		ctx, nil, folder.NewFolderCache(), root, dirChan, "root-id",
 		&conflictMode, 4, nil, folderReadyChan, nil,
-		wrapPromptFolderConflict(),
+		promptFolderConflict,
 	)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
 	close(folderReadyChan)
-	var events []FolderReadyEvent
+	var events []folder.FolderReadyEvent
 	for e := range folderReadyChan {
 		events = append(events, e)
 	}
@@ -153,7 +153,7 @@ func TestUploadFilesRecordsPromptFailure(t *testing.T) {
 	rootPath, files, mapping, cfg, mgr := uploadFilesTestArgs(t, 1)
 
 	orig := checkFileExistsFn
-	checkFileExistsFn = func(ctx context.Context, apiClient *api.Client, cache *FolderCache, folderID, fileName string) (string, bool, error) {
+	checkFileExistsFn = func(ctx context.Context, apiClient *api.Client, cache *folder.FolderCache, folderID, fileName string) (string, bool, error) {
 		return "existing-file-id", true, nil
 	}
 	defer func() { checkFileExistsFn = orig }()
@@ -161,7 +161,7 @@ func TestUploadFilesRecordsPromptFailure(t *testing.T) {
 	// FileOverwriteOnce is a "once" mode, so the resolver prompts — and the prompt
 	// fails because stdin is not a terminal.
 	result, err := uploadFiles(context.Background(), rootPath, files, mapping,
-		nil, NewFolderCache(), progress.NewUploadUI(len(files)),
+		nil, folder.NewFolderCache(), progress.NewUploadUI(len(files)),
 		NewFileConflictResolver(FileOverwriteOnce), NewErrorActionResolver(ErrorContinueOnce),
 		false, 2, cfg, GetLogger(), mgr)
 	if err != nil {
@@ -186,14 +186,14 @@ func TestUploadFilesAbortStopsBatch(t *testing.T) {
 	rootPath, files, mapping, cfg, mgr := uploadFilesTestArgs(t, 4)
 
 	orig := checkFileExistsFn
-	checkFileExistsFn = func(ctx context.Context, apiClient *api.Client, cache *FolderCache, folderID, fileName string) (string, bool, error) {
+	checkFileExistsFn = func(ctx context.Context, apiClient *api.Client, cache *folder.FolderCache, folderID, fileName string) (string, bool, error) {
 		return "existing-file-id", true, nil
 	}
 	defer func() { checkFileExistsFn = orig }()
 
 	// FileAbort is not a "once" mode, so the resolver returns it without prompting.
 	result, err := uploadFiles(context.Background(), rootPath, files, mapping,
-		nil, NewFolderCache(), progress.NewUploadUI(len(files)),
+		nil, folder.NewFolderCache(), progress.NewUploadUI(len(files)),
 		NewFileConflictResolver(FileAbort), NewErrorActionResolver(ErrorContinueOnce),
 		false, 2, cfg, GetLogger(), mgr)
 	if err != nil {
@@ -228,7 +228,7 @@ func TestUploadFilesAbortSkipsRemainingFiles(t *testing.T) {
 	}()
 
 	// Only the first file conflicts; the others would upload normally.
-	checkFileExistsFn = func(ctx context.Context, apiClient *api.Client, cache *FolderCache, folderID, fileName string) (string, bool, error) {
+	checkFileExistsFn = func(ctx context.Context, apiClient *api.Client, cache *folder.FolderCache, folderID, fileName string) (string, bool, error) {
 		return "existing-file-id", fileName == filepath.Base(files[0]), nil
 	}
 
@@ -243,7 +243,7 @@ func TestUploadFilesAbortSkipsRemainingFiles(t *testing.T) {
 
 	// FileAbort is not a "once" mode, so the resolver returns it without prompting.
 	result, err := uploadFiles(context.Background(), rootPath, files, mapping,
-		nil, NewFolderCache(), progress.NewUploadUI(len(files)),
+		nil, folder.NewFolderCache(), progress.NewUploadUI(len(files)),
 		NewFileConflictResolver(FileAbort), NewErrorActionResolver(ErrorContinueOnce),
 		false, 1, cfg, GetLogger(), mgr)
 	if err != nil {

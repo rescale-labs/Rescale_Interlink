@@ -11,6 +11,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/rescale/rescale-int/internal/progress"
+	"github.com/rescale/rescale-int/internal/transfer/folder"
 )
 
 // The prompts below offer these answers to a conflict or an error:
@@ -47,13 +48,10 @@ func errPromptNeedsTerminal(what, flags string) error {
 	return fmt.Errorf("cannot prompt for %s: no interactive terminal (stdin is not a TTY) — decide up front with %s", what, flags)
 }
 
-// ConflictAction type and constants live in internal/transfer/folder/conflict.go;
-// folder_upload_compat.go re-exports them for use within this package.
-
 // promptFolderConflict asks user what to do when folder already exists
-func promptFolderConflict(folderName string) (ConflictAction, error) {
+func promptFolderConflict(folderName string) (folder.ConflictAction, error) {
 	if !IsTerminal() {
-		return ConflictAbort, errPromptNeedsTerminal("a folder conflict",
+		return folder.ConflictAbort, errPromptNeedsTerminal("a folder conflict",
 			"--merge-folder-conflicts or --skip-folder-conflicts")
 	}
 
@@ -69,21 +67,21 @@ func promptFolderConflict(folderName string) (ConflictAction, error) {
 	reader := bufio.NewReader(os.Stdin)
 	input, err := reader.ReadString('\n')
 	if err != nil {
-		return ConflictAbort, err
+		return folder.ConflictAbort, err
 	}
 
 	input = strings.TrimSpace(input)
 	switch input {
 	case "1":
-		return ConflictSkipOnce, nil
+		return folder.ConflictSkipOnce, nil
 	case "2":
-		return ConflictSkipAll, nil
+		return folder.ConflictSkipAll, nil
 	case "3":
-		return ConflictMergeOnce, nil
+		return folder.ConflictMergeOnce, nil
 	case "4":
-		return ConflictMergeAll, nil
+		return folder.ConflictMergeAll, nil
 	case "5":
-		return ConflictAbort, nil
+		return folder.ConflictAbort, nil
 	default:
 		promptf("Invalid choice, please try again.\n")
 		return promptFolderConflict(folderName)

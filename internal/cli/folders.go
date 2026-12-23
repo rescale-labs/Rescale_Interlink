@@ -18,6 +18,7 @@ import (
 	"github.com/rescale/rescale-int/internal/pathutil"
 	"github.com/rescale/rescale-int/internal/progress"
 	"github.com/rescale/rescale-int/internal/reporting"
+	"github.com/rescale/rescale-int/internal/transfer/folder"
 	"github.com/rescale/rescale-int/internal/util/tags"
 )
 
@@ -297,13 +298,13 @@ Examples:
 			}
 
 			// Initialize folder cache for API call optimization
-			cache := NewFolderCache()
+			cache := folder.NewFolderCache()
 
 			// Create root folder
 			rootFolderName := filepath.Base(localPath)
 			logger.Info().Str("name", rootFolderName).Str("parent", parentID).Msg("Creating/checking root folder")
 
-			rootFolderID, exists, err := CheckFolderExists(ctx, apiClient, cache, parentID, rootFolderName)
+			rootFolderID, exists, err := folder.CheckFolderExists(ctx, apiClient, cache, parentID, rootFolderName)
 			if err != nil {
 				return fmt.Errorf("failed to check root folder: %w", err)
 			}
@@ -328,14 +329,14 @@ Examples:
 						return err
 					}
 					switch action {
-					case ConflictAbort:
+					case folder.ConflictAbort:
 						return fmt.Errorf("upload cancelled by user")
-					case ConflictSkipOnce, ConflictSkipAll:
+					case folder.ConflictSkipOnce, folder.ConflictSkipAll:
 						return fmt.Errorf("cannot skip root folder - upload cancelled")
-					case ConflictMergeOnce:
+					case folder.ConflictMergeOnce:
 						// Continue with merge for this folder only
 						fmt.Printf("✓ Using existing root folder (ID: %s)\n\n", rootFolderID)
-					case ConflictMergeAll:
+					case folder.ConflictMergeAll:
 						// Continue with merge and set flag for all subsequent folders
 						mergeFolderConflicts = true
 						fmt.Printf("✓ Using existing root folder (ID: %s)\n\n", rootFolderID)
@@ -363,7 +364,7 @@ Examples:
 				// Sequential mode: upfront scan, then create all folders, then upload all files
 				fmt.Println("Scanning local directory...")
 				logger.Info().Str("path", resolvedLocalPath).Bool("include_hidden", includeHidden).Msg("Scanning directory")
-				directories, files, symlinks, err := BuildDirectoryTree(resolvedLocalPath, includeHidden)
+				directories, files, symlinks, err := folder.BuildDirectoryTree(resolvedLocalPath, includeHidden)
 				if err != nil {
 					return fmt.Errorf("failed to scan directory: %w", err)
 				}
@@ -382,17 +383,18 @@ Examples:
 				fmt.Println("📂 Creating folder structure...")
 
 				// Determine folder conflict mode based on flags
-				var folderConflictMode ConflictAction
+				var folderConflictMode folder.ConflictAction
 				if skipFolderConflicts {
-					folderConflictMode = ConflictSkipAll
+					folderConflictMode = folder.ConflictSkipAll
 				} else if mergeFolderConflicts {
-					folderConflictMode = ConflictMergeAll
+					folderConflictMode = folder.ConflictMergeAll
 				} else {
-					folderConflictMode = ConflictMergeOnce // Will prompt for each
+					folderConflictMode = folder.ConflictMergeOnce // Will prompt for each
 				}
 
-				mapping, created, err := CreateFolderStructure(
-					ctx, apiClient, cache, resolvedLocalPath, directories, rootFolderID, &folderConflictMode, folderConcurrency, logger, nil, os.Stdout)
+				mapping, created, err := folder.CreateFolderStructure(
+					ctx, apiClient, cache, resolvedLocalPath, directories, rootFolderID, &folderConflictMode, folderConcurrency, logger, nil, os.Stdout,
+					promptFolderConflict)
 				if err != nil {
 					return api.ExplainFolderNameTaken(fmt.Errorf("failed to create folder structure: %w", err))
 				}

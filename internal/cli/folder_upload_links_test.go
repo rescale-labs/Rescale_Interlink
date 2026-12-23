@@ -14,6 +14,7 @@ import (
 	"github.com/rescale/rescale-int/internal/cloud/upload"
 	"github.com/rescale/rescale-int/internal/models"
 	"github.com/rescale/rescale-int/internal/resources"
+	"github.com/rescale/rescale-int/internal/transfer/folder"
 )
 
 // folders upload-dir uploads a file that a link leads to outside the chosen
@@ -40,7 +41,7 @@ func TestUploadDir_ReportsLinksLeftOut(t *testing.T) {
 
 	origCheck, origUpload := checkFileExistsFn, uploadFileFn
 	defer func() { checkFileExistsFn, uploadFileFn = origCheck, origUpload }()
-	checkFileExistsFn = func(context.Context, *api.Client, *FolderCache, string, string) (string, bool, error) {
+	checkFileExistsFn = func(context.Context, *api.Client, *folder.FolderCache, string, string) (string, bool, error) {
 		return "", false, nil
 	}
 	var mu sync.Mutex
@@ -53,7 +54,7 @@ func TestUploadDir_ReportsLinksLeftOut(t *testing.T) {
 	}
 	var skipped int
 	said := captureStderr(t, func() {
-		result, _, err := uploadDirectoryPipelined(context.Background(), nil, NewFolderCache(), root, "root-id", true, 1, 1, false,
+		result, _, err := uploadDirectoryPipelined(context.Background(), nil, folder.NewFolderCache(), root, "root-id", true, 1, 1, false,
 			GetLogger(), resources.NewManager(resources.Config{MaxThreads: 1}))
 		if err != nil {
 			t.Fatal(err)
@@ -79,7 +80,7 @@ func TestUploadDir_ReportsLinksLeftOut(t *testing.T) {
 		}
 	}
 
-	_, files, links, err := BuildDirectoryTree(root, true)
+	_, files, links, err := folder.BuildDirectoryTree(root, true)
 	for i := range files {
 		files[i] = filepath.Base(files[i])
 	}

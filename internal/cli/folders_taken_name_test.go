@@ -17,6 +17,7 @@ import (
 	"github.com/rescale/rescale-int/internal/config"
 	"github.com/rescale/rescale-int/internal/reporting"
 	"github.com/rescale/rescale-int/internal/resources"
+	"github.com/rescale/rescale-int/internal/transfer/folder"
 )
 
 // takenNameRefusal is the platform's answer to a new folder whose name is
@@ -188,7 +189,7 @@ func TestUploadDirLogsATakenSubfolderName(t *testing.T) {
 	defer server.Close()
 	var logged bytes.Buffer
 	result, _, err := uploadDirectoryPipelined(context.Background(), api.NewClientForTest(&config.Config{APIBaseURL: server.URL, APIKey: "test"}),
-		NewFolderCache(), root, "tree", false, 1, 1, false, GetLogger().WithOutput(&logged),
+		folder.NewFolderCache(), root, "tree", false, 1, 1, false, GetLogger().WithOutput(&logged),
 		resources.NewManager(resources.Config{MaxThreads: 1}))
 	if err != nil || len(result.Errors) != 1 || !strings.Contains(logged.String(), "failed to create folder sub: a folder of that name already exists") ||
 		strings.Contains(logged.String()+result.Errors[0].Error.Error(), "duplicate key") {
