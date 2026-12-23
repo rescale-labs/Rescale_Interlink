@@ -21,6 +21,7 @@ const app = vi.hoisted(() => ({
   StartBulkRunWithOptions: vi.fn(),
   GetRunStatus: vi.fn(),
   CancelRun: vi.fn(() => Promise.resolve()),
+  ResetRun: vi.fn(() => Promise.resolve()),
   GetJobRows: vi.fn(() => Promise.resolve([])),
 }))
 
@@ -46,7 +47,7 @@ afterEach(() => {
     scanOptions: initialScanOptions, purRunOptions: initialPURRunOptions,
   })
   useRunStore.getState().stopPolling()
-  useRunStore.setState({ activeRun: null, purViewMode: 'auto', queuedJob: null, queueStatus: null })
+  useRunStore.setState({ activeRun: null, completedRuns: [], purViewMode: 'auto', queuedJob: null, queueStatus: null })
 })
 
 // The scan step of a new batch, scanning for files under a chosen root.
@@ -358,6 +359,33 @@ it.each(['auto', 'monitor', 'configure'] as const)('PURTab does not call a run w
   expect(screen.getByText(/^The run ended without reporting a result\. Check Activity Logs/)).toBeInTheDocument()
 })
 
+it('PURTab goes from the results to the first step on Start New Pipeline', async () => {
+  useRunStore.getState().registerRun('run_1', 'pur', 1, [doneRow('Run_1')])
+  useRunStore.setState((s) => ({ activeRun: { ...s.activeRun!, status: 'completed' } }))
+  render(<PURTab />)
+  fireEvent.click(screen.getByRole('button', { name: 'Start New Pipeline' }))
+
+  expect(await screen.findByText('How would you like to configure jobs?')).toBeInTheDocument()
+})
+
+// The queue starts it half a second after a PUR run has ended, results on screen or not.
+describe('PURTab with a single job that runs after a PUR run', () => {
+  const singleJobRuns = () => {
+    useJobStore.setState({ workflowState: 'completed' })
+    useRunStore.getState().registerRun('single_2', 'single', 1, [doneRow('Sim_A')])
+    render(<PURTab />)
+  }
+
+  it('leaves it running on Start New Pipeline', async () => {
+    singleJobRuns()
+    fireEvent.click(screen.getByRole('button', { name: 'Start New Pipeline' }))
+
+    await vi.waitFor(() => expect(useJobStore.getState().workflowState).toBe('initial'))
+    expect(app.ResetRun).not.toHaveBeenCalled()
+    expect(useRunStore.getState().activeRun).toMatchObject({ runId: 'single_2', status: 'active' })
+  })
+})
+
 it('PURTab stays on the step with its jobs when the backend refuses a start, and says why', async () => {
   app.StartBulkRunWithOptions.mockRejectedValueOnce('FAKE: the new connection settings are not in use yet')
   useJobStore.setState({ workflowState: 'jobsValidated', scannedJobs: [{ ...DEFAULT_JOB_TEMPLATE }] })
@@ -398,7 +426,10 @@ describe('PURTab with a queued run that was refused', () => {
       activeRun: { ...s.activeRun!, status: 'completed' }, queueStatus: 'queued',
       queuedJob: { runType: 'pur', source: jobs, input: { jobs, opts: initialPURRunOptions as wailsapp.PURRunOptionsDTO } },
     }))
-    app.StartBulkRunWithOptions.mockReset().mockRejectedValueOnce('FAKE: refused').mockResolvedValueOnce('run_1')
+    app.StartBulkRunWithOptions.mockReset().mockRejectedValueOnce('FAKE: refused').mockImplementationOnce(async () => {
+      app.GetRunStatus.mockResolvedValue({ state: 'running' })
+      return 'run_1'
+    })
     render(<PURTab />)
     expect(screen.getByText('Run Results')).toBeInTheDocument()
     useRunStore.getState().startQueuedAgain() // what the end of a run does
