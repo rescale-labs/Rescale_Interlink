@@ -60,7 +60,6 @@ func streamingTestProvider(t *testing.T) (*Provider, *fakeBlobBackend) {
 				PathPartsBase: testPathBase,
 			},
 		},
-		apiClient:   client.apiClient,
 		azureClient: client,
 	}, backend
 }
@@ -335,7 +334,7 @@ func TestDownloadStreamingAbortsWhenTheBlobIsReplaced(t *testing.T) {
 	server := httptest.NewTLSServer(backend)
 	t.Cleanup(server.Close)
 	client := newTestAzureClient(t, server)
-	provider := &Provider{storageInfo: client.storageInfo, apiClient: client.apiClient, azureClient: client}
+	provider := &Provider{storageInfo: client.storageInfo, azureClient: client}
 
 	localPath := filepath.Join(t.TempDir(), "downloaded.dat")
 	err := provider.DownloadStreaming(context.Background(), "blob.dat", localPath, masterKey, nil)
@@ -352,7 +351,7 @@ func TestDownloadStreamingReadsOneVersionThrough(t *testing.T) {
 	server := httptest.NewTLSServer(backend)
 	t.Cleanup(server.Close)
 	client := newTestAzureClient(t, server)
-	provider := &Provider{storageInfo: client.storageInfo, apiClient: client.apiClient, azureClient: client}
+	provider := &Provider{storageInfo: client.storageInfo, azureClient: client}
 
 	localPath := filepath.Join(t.TempDir(), "downloaded.dat")
 	if err := provider.DownloadStreaming(context.Background(), "blob.dat", localPath, masterKey, nil); err != nil {
@@ -381,7 +380,7 @@ func TestGetEncryptedSizeAndRangeAbortWhenTheBlobIsReplaced(t *testing.T) {
 	server := httptest.NewTLSServer(backend)
 	t.Cleanup(server.Close)
 	client := newTestAzureClient(t, server)
-	provider := &Provider{storageInfo: client.storageInfo, apiClient: client.apiClient, azureClient: client}
+	provider := &Provider{storageInfo: client.storageInfo, azureClient: client}
 	ctx := context.Background()
 
 	size, version, err := provider.GetEncryptedSize(ctx, "blob.dat")
@@ -414,7 +413,7 @@ func TestDownloadEncryptedRangeReadsThePinnedVersion(t *testing.T) {
 	server := httptest.NewTLSServer(backend)
 	t.Cleanup(server.Close)
 	client := newTestAzureClient(t, server)
-	provider := &Provider{storageInfo: client.storageInfo, apiClient: client.apiClient, azureClient: client}
+	provider := &Provider{storageInfo: client.storageInfo, azureClient: client}
 	ctx := context.Background()
 
 	_, version, err := provider.GetEncryptedSize(ctx, "blob.dat")
@@ -493,7 +492,6 @@ func blockListTestProvider(t *testing.T, backend *blockListBackend) *Provider {
 				PathPartsBase: testPathBase,
 			},
 		},
-		apiClient:   client.apiClient,
 		azureClient: client,
 	}
 }
@@ -558,7 +556,7 @@ func TestDownloadEncryptedRangeRefusesARangeWithNoVersion(t *testing.T) {
 	server := httptest.NewTLSServer(backend)
 	t.Cleanup(server.Close)
 	client := newTestAzureClient(t, server)
-	provider := &Provider{storageInfo: client.storageInfo, apiClient: client.apiClient, azureClient: client}
+	provider := &Provider{storageInfo: client.storageInfo, azureClient: client}
 	ctx := context.Background()
 
 	_, version, err := provider.GetEncryptedSize(ctx, "blob.dat")
@@ -593,7 +591,7 @@ func TestGetEncryptedSizeFallsBackToARangeForTheVersion(t *testing.T) {
 	server := httptest.NewTLSServer(backend)
 	t.Cleanup(server.Close)
 	client := newTestAzureClient(t, server)
-	provider := &Provider{storageInfo: client.storageInfo, apiClient: client.apiClient, azureClient: client}
+	provider := &Provider{storageInfo: client.storageInfo, azureClient: client}
 	ctx := context.Background()
 
 	size, version, err := provider.GetEncryptedSize(ctx, "blob.dat")
@@ -630,7 +628,7 @@ func TestGetEncryptedSizeFailsWhenTheVersionFallbackFails(t *testing.T) {
 	server := httptest.NewTLSServer(backend)
 	t.Cleanup(server.Close)
 	client := newTestAzureClient(t, server)
-	provider := &Provider{storageInfo: client.storageInfo, apiClient: client.apiClient, azureClient: client}
+	provider := &Provider{storageInfo: client.storageInfo, azureClient: client}
 
 	_, version, err := provider.GetEncryptedSize(context.Background(), "blob.dat")
 	if err == nil {
@@ -653,7 +651,7 @@ func TestGetEncryptedSizeLeavesTheDownloadUnpinnedWithoutAnyVersion(t *testing.T
 	server := httptest.NewTLSServer(backend)
 	t.Cleanup(server.Close)
 	client := newTestAzureClient(t, server)
-	provider := &Provider{storageInfo: client.storageInfo, apiClient: client.apiClient, azureClient: client}
+	provider := &Provider{storageInfo: client.storageInfo, azureClient: client}
 	ctx := context.Background()
 
 	size, version, err := provider.GetEncryptedSize(ctx, "blob.dat")

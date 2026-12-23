@@ -19,7 +19,7 @@ func TestSmallDownloadThatBreaksOffIsRetried(t *testing.T) {
 	ts := httptest.NewTLSServer(server)
 	t.Cleanup(ts.Close)
 	client := newTestAzureClient(t, ts)
-	provider := &Provider{storageInfo: client.storageInfo, apiClient: client.apiClient, azureClient: client}
+	provider := &Provider{storageInfo: client.storageInfo, azureClient: client}
 	path := filepath.Join(t.TempDir(), "results.dat.encrypted")
 
 	err := provider.DownloadEncryptedFile(context.Background(), transfer.LegacyDownloadParams{RemotePath: "user/job/results.dat",

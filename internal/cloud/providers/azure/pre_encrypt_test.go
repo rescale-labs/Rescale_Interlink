@@ -281,7 +281,6 @@ func newTestAzureClient(t *testing.T, server *httptest.Server) *AzureClient {
 		client:      client,
 		storageInfo: storageInfo,
 		credManager: credentials.GetManager(apiClient),
-		apiClient:   apiClient,
 		httpClient:  httpClient,
 	}
 }

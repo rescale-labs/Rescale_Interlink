@@ -197,7 +197,6 @@ func newCredentialTestAzureClient(t *testing.T, apiClient *api.Client) *AzureCli
 			},
 		},
 		credManager: credentials.GetManager(apiClient),
-		apiClient:   apiClient,
 		httpClient:  testsupport.RedirectingHTTPClient(server.Listener.Addr().String()),
 	}
 }
@@ -280,7 +279,6 @@ func TestTransportErrorsCarryNoSAS(t *testing.T) {
 	azureClient := &AzureClient{
 		storageInfo: &models.StorageInfo{ConnectionSettings: models.ConnectionSettings{Container: testContainer, AccountName: testAccount}},
 		credManager: credentials.GetManager(apiClient),
-		apiClient:   apiClient,
 		httpClient: &nethttp.Client{Transport: roundTripFunc(func(r *nethttp.Request) (*nethttp.Response, error) {
 			switch {
 			case r.Method == nethttp.MethodHead: // no ETag, so GetEncryptedSize reads the version off a byte range

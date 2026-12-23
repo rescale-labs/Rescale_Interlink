@@ -45,7 +45,6 @@ type AzureClient struct {
 	client      *azblob.Client
 	storageInfo *models.StorageInfo
 	credManager *credentials.Manager
-	apiClient   *api.Client       // For file-specific credential fetching
 	fileInfo    *models.CloudFile // Optional: for cross-storage downloads
 	httpClient  *nethttp.Client   // Shared HTTP client for connection reuse
 	clientMu    sync.Mutex        // Protects client updates during credential refresh
@@ -63,7 +62,7 @@ type AzureClient struct {
 	// For periodic refresh goroutine cancellation
 	cancelRefresh context.CancelFunc
 	refreshMu     sync.Mutex
-	refreshWg     sync.WaitGroup // Ensures goroutine exits before stopPeriodicRefresh returns
+	refreshWg     sync.WaitGroup // Ensures goroutine exits before StopPeriodicRefresh returns
 }
 
 // NewAzureClient creates a new Azure client with auto-refreshing credentials.
@@ -144,8 +143,7 @@ func NewAzureClient(ctx context.Context, storageInfo *models.StorageInfo, apiCli
 		client:        client,
 		storageInfo:   storageInfo,
 		credManager:   credManager,
-		apiClient:     apiClient, // Store for file-specific credential refresh
-		fileInfo:      fileInfo,  // Store for file-specific credential refresh
+		fileInfo:      fileInfo, // Store for file-specific credential refresh
 		httpClient:    httpClient,
 		retryObserver: retryObserver,
 	}, nil
@@ -396,8 +394,8 @@ func (c *AzureClient) periodicRefresh(ctx context.Context, operationCtx context.
 }
 
 // StartPeriodicRefresh starts background credential refresh for large file operations.
-// Returns a cancellable context - the caller should defer StopPeriodicRefresh().
-func (c *AzureClient) StartPeriodicRefresh(ctx context.Context) context.Context {
+// The caller should defer StopPeriodicRefresh().
+func (c *AzureClient) StartPeriodicRefresh(ctx context.Context) {
 	c.refreshMu.Lock()
 	defer c.refreshMu.Unlock()
 
@@ -410,8 +408,6 @@ func (c *AzureClient) StartPeriodicRefresh(ctx context.Context) context.Context 
 
 	// Start periodic refresh goroutine
 	go c.periodicRefresh(ctx, refreshCtx)
-
-	return refreshCtx
 }
 
 // StopPeriodicRefresh stops background credential refresh and waits for goroutine to exit.
