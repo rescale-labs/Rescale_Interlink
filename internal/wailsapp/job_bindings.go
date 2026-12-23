@@ -22,6 +22,7 @@ import (
 	"github.com/rescale/rescale-int/internal/models"
 	"github.com/rescale/rescale-int/internal/pur/filescan"
 	"github.com/rescale/rescale-int/internal/pur/parser"
+	"github.com/rescale/rescale-int/internal/pur/state"
 	"github.com/rescale/rescale-int/internal/pur/validation"
 	"github.com/rescale/rescale-int/internal/reporting"
 	"github.com/rescale/rescale-int/internal/services"
@@ -966,25 +967,30 @@ func (a *App) GetJobRows() []JobRowDTO {
 		return []JobRowDTO{}
 	}
 
-	states := st.GetAllStates()
-	rows := make([]JobRowDTO, len(states))
-	for i, state := range states {
-		rows[i] = JobRowDTO{
-			Index:          state.Index,
-			Directory:      state.Directory,
-			JobName:        state.JobName,
-			TarStatus:      state.TarStatus,
-			UploadStatus:   state.UploadStatus,
-			UploadProgress: state.UploadProgress,
-			CreateStatus:   "",
-			SubmitStatus:   state.SubmitStatus,
-			Status:         state.SubmitStatus, // Use submit status as overall status
-			JobID:          state.JobID,
-			Progress:       0, // Transient - provided via events
-			Error:          reporting.RedactSecrets(state.ErrorMessage),
-		}
+	jobs := st.GetAllStates()
+	rows := make([]JobRowDTO, len(jobs))
+	for i, job := range jobs {
+		rows[i] = jobRow(job.Index, job)
 	}
 	return rows
+}
+
+// jobRow is a job's state as a row of the jobs table.
+func jobRow(index int, st *models.JobState) JobRowDTO {
+	return JobRowDTO{
+		Index:          index,
+		Directory:      st.Directory,
+		JobName:        st.JobName,
+		TarStatus:      st.TarStatus,
+		UploadStatus:   st.UploadStatus,
+		UploadProgress: st.UploadProgress,
+		CreateStatus:   "",
+		SubmitStatus:   st.SubmitStatus,
+		Status:         st.SubmitStatus, // Use submit status as overall status
+		JobID:          st.JobID,
+		Progress:       0, // Transient - provided via events
+		Error:          reporting.RedactSecrets(st.ErrorMessage),
+	}
 }
 
 // ResetRun clears the current run state.
@@ -1042,23 +1048,15 @@ func (a *App) GetRunHistory() []RunHistoryEntryDTO {
 			runType = "single"
 		}
 
-		// Count job rows by counting non-header lines
-		filePath := filepath.Join(stateDir, entry.Name())
-		jobCount := 0
-		data, err := os.ReadFile(filePath)
-		if err == nil {
-			lines := strings.Split(strings.TrimSpace(string(data)), "\n")
-			if len(lines) > 1 {
-				jobCount = len(lines) - 1 // Subtract header row
-			}
-		}
-		// Tolerate malformed files: skip if we can't parse, don't fail the list
+		// A file that cannot be read is listed with no jobs rather than
+		// failing the list.
+		jobs, _ := savedJobStates(filepath.Join(stateDir, entry.Name()))
 
 		results = append(results, RunHistoryEntryDTO{
 			RunID:    runID,
 			RunType:  runType,
 			ModTime:  info.ModTime().Format(time.RFC3339),
-			JobCount: jobCount,
+			JobCount: len(jobs),
 		})
 	}
 
@@ -1086,50 +1084,29 @@ func (a *App) GetHistoricalJobRows(runID string) ([]JobRowDTO, error) {
 
 	stateFile := generateStateFilePath(clean)
 
-	data, err := os.ReadFile(stateFile)
+	if _, err := os.Stat(stateFile); os.IsNotExist(err) {
+		return nil, fmt.Errorf("state file not found for run: %s", runID)
+	}
+	jobs, err := savedJobStates(stateFile)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, fmt.Errorf("state file not found for run: %s", runID)
-		}
-		return nil, fmt.Errorf("failed to read state file: %w", err)
+		return nil, fmt.Errorf("failed to read run %s: %w", runID, err)
 	}
 
-	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
-	if len(lines) <= 1 {
-		return []JobRowDTO{}, nil // Header only or empty
+	rows := make([]JobRowDTO, len(jobs))
+	for i, job := range jobs {
+		rows[i] = jobRow(i, job) // the run history numbers its rows from 0
 	}
-
-	// Parse CSV-like state file: header + data rows
-	// State file format: index,jobName,directory,tarStatus,uploadStatus,uploadProgress,submitStatus,jobId,errorMessage
-	var rows []JobRowDTO
-	for i, line := range lines[1:] { // Skip header
-		fields := strings.Split(line, ",")
-		if len(fields) < 9 {
-			continue // Skip malformed rows
-		}
-
-		uploadProgress := 0.0
-		if len(fields) > 5 {
-			fmt.Sscanf(fields[5], "%f", &uploadProgress)
-		}
-
-		rows = append(rows, JobRowDTO{
-			Index:          i,
-			JobName:        fields[1],
-			Directory:      fields[2],
-			TarStatus:      fields[3],
-			UploadStatus:   fields[4],
-			UploadProgress: uploadProgress,
-			CreateStatus:   "",
-			SubmitStatus:   fields[6],
-			Status:         fields[6], // Use submit status as overall
-			JobID:          fields[7],
-			Progress:       0,
-			Error:          reporting.RedactSecrets(fields[8]),
-		})
-	}
-
 	return rows, nil
+}
+
+// savedJobStates reads a run's state file with the loader of the package that
+// writes it.
+func savedJobStates(stateFile string) ([]*models.JobState, error) {
+	saved := state.NewManager(stateFile)
+	if err := saved.Load(); err != nil {
+		return nil, err
+	}
+	return saved.GetAllStates(), nil
 }
 
 // ValidateJobSpec validates a job specification.

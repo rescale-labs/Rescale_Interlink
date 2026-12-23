@@ -6,12 +6,14 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/rescale/rescale-int/internal/config"
 	"github.com/rescale/rescale-int/internal/core"
 	"github.com/rescale/rescale-int/internal/models"
+	"github.com/rescale/rescale-int/internal/pur/state"
 )
 
 // TestScanDirectoryNoEngine verifies ScanDirectory returns error when engine is nil.
@@ -362,6 +364,78 @@ func TestGetHistoricalJobRows_MissingFile(t *testing.T) {
 	}
 }
 
+// stateFileHeader is the first line of every state file.
+const stateFileHeader = "Index,JobName,Directory,TarPath,TarStatus,FileID,UploadStatus,JobID,SubmitStatus,ExtraFileIDs,ErrorMessage,LastUpdated\n"
+
+// A run read back from disk, in the run history and after a restart of the app,
+// shows each job as the run left it, at every stage a job can stop at. The app
+// counts a job as done, failed or unconfirmed from these columns.
+func TestHistoricalJobRowsShowHowEachJobEnded(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir on Windows
+	app := &App{}
+
+	saved := state.NewManager(generateStateFilePath("run_1"))
+	var want []JobRowDTO
+	for i, job := range []models.JobState{
+		{JobName: "submitted", TarStatus: "success", UploadStatus: "success", JobID: "FAKE1", SubmitStatus: "success"},
+		{JobName: "created only", TarStatus: "success", UploadStatus: "success", JobID: "FAKE2", SubmitStatus: "skipped"},
+		{JobName: "remote inputs", TarStatus: "skipped", UploadStatus: "skipped", JobID: "FAKE3", SubmitStatus: "success"},
+		{JobName: "archive failed", TarStatus: "failed", UploadStatus: "pending", SubmitStatus: "failed", ErrorMessage: "no such folder"},
+		{JobName: "upload failed", TarStatus: "success", UploadStatus: "failed", SubmitStatus: "failed", ErrorMessage: "connection lost"},
+		{JobName: "create failed", TarStatus: "success", UploadStatus: "success", SubmitStatus: "failed", ErrorMessage: "400 \"bad core type\",\nchoose another"},
+		{JobName: "submit failed", TarStatus: "success", UploadStatus: "success", JobID: "FAKE4", SubmitStatus: "failed", ErrorMessage: "403"},
+		{JobName: "creating", TarStatus: "success", UploadStatus: "success", SubmitStatus: state.SubmitStatusCreating},
+		{JobName: "no answer", TarStatus: "success", UploadStatus: "success", SubmitStatus: state.SubmitStatusIndeterminate, ErrorMessage: "timed out"},
+		{JobName: "not reached", TarStatus: "pending", UploadStatus: "pending", SubmitStatus: "pending"},
+	} {
+		job.Index, job.Directory, job.TarPath = i+1, "/work/"+job.JobName, "/work/a.tar.gz"
+		job.FileID, job.ExtraFileIDs = "FAKEfile", "FAKEa,FAKEb"
+		if err := saved.UpdateState(&job); err != nil {
+			t.Fatal(err)
+		}
+		want = append(want, JobRowDTO{Index: i, Directory: job.Directory, JobName: job.JobName,
+			TarStatus: job.TarStatus, UploadStatus: job.UploadStatus, SubmitStatus: job.SubmitStatus,
+			Status: job.SubmitStatus, JobID: job.JobID, Error: job.ErrorMessage})
+	}
+
+	rows, err := app.GetHistoricalJobRows("run_1")
+	if err != nil || len(rows) != len(want) {
+		t.Fatalf("GetHistoricalJobRows returned %d rows (%v), want %d", len(rows), err, len(want))
+	}
+	for i, row := range rows {
+		if row != want[i] {
+			t.Errorf("%s reads back as\n%+v, want\n%+v", want[i].JobName, row, want[i])
+		}
+	}
+	// A line break in an error is not another job.
+	if history := app.GetRunHistory(); len(history) != 1 || history[0].JobCount != len(want) {
+		t.Errorf("GetRunHistory() = %+v, want one run of %d jobs", history, len(want))
+	}
+}
+
+// An earlier release wrote this file, and users have its runs in their history.
+func TestHistoricalJobRowsReadAnEarlierReleasesFile(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // os.UserHomeDir on Windows
+	file := stateFileHeader + `1,done,/work/Run_1,/work/Run_1.tar.gz,success,FAKEf1,success,FAKEj1,success,"FAKEx1,FAKEx2",,2026-12-22T23:08:28-05:00
+2,refused,"/work/Run_2, second",/work/Run_2.tar.gz,success,FAKEf2,success,,failed,,"400 ""bad core type"",
+choose another",2026-12-22T23:08:28-05:00
+`
+	if err := os.WriteFile(generateStateFilePath("run_earlier"), []byte(file), 0600); err != nil {
+		t.Fatal(err)
+	}
+	want := []JobRowDTO{
+		{JobName: "done", Directory: "/work/Run_1", TarStatus: "success", UploadStatus: "success", SubmitStatus: "success", Status: "success", JobID: "FAKEj1"},
+		{Index: 1, JobName: "refused", Directory: "/work/Run_2, second", TarStatus: "success", UploadStatus: "success", SubmitStatus: "failed", Status: "failed", Error: "400 \"bad core type\",\nchoose another"},
+	}
+	if rows, err := (&App{}).GetHistoricalJobRows("run_earlier"); err != nil || !slices.Equal(rows, want) {
+		t.Errorf("GetHistoricalJobRows = %+v, %v; want %+v", rows, err, want)
+	}
+}
+
 // The row the GUI shows for a job in the state file quotes no signed URL,
 // whatever the file holds.
 func TestGetHistoricalJobRowsQuoteNoCredentials(t *testing.T) {
@@ -372,8 +446,8 @@ func TestGetHistoricalJobRowsQuoteNoCredentials(t *testing.T) {
 	if err := os.MkdirAll(statesDir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	row := `1,job1,/work/job1,success,failed,0,failed,,upload failed: Put "https://acct.blob.core.windows.net/c/f?sv=2020-10-02&sig=FAKESIG": EOF`
-	if err := os.WriteFile(filepath.Join(statesDir, "pur_old.state"), []byte("header\n"+row+"\n"), 0600); err != nil {
+	row := `1,job1,/work/job1,/work/job1.tar.gz,success,,failed,,failed,,"upload failed: Put ""https://acct.blob.core.windows.net/c/f?sv=2020-10-02&sig=FAKESIG"": EOF",2026-01-02T03:04:05Z`
+	if err := os.WriteFile(filepath.Join(statesDir, "pur_old.state"), []byte(stateFileHeader+row+"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -402,9 +476,10 @@ func TestGetRunHistory(t *testing.T) {
 	if err := os.MkdirAll(statesDir, 0700); err != nil {
 		t.Fatalf("failed to create states dir: %v", err)
 	}
-	// Header row plus two job rows.
-	if err := os.WriteFile(filepath.Join(statesDir, "single_abc.state"),
-		[]byte("header\nrow1\nrow2\n"), 0600); err != nil {
+	saved := state.NewManager(filepath.Join(statesDir, "single_abc.state"))
+	saved.InitializeState(1, "job1", "/work/job1")
+	saved.InitializeState(2, "job2", "/work/job2")
+	if err := saved.Save(); err != nil {
 		t.Fatalf("failed to write state file: %v", err)
 	}
 	// Anything that is not a .state file is not a run.
