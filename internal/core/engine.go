@@ -92,7 +92,6 @@ type Engine struct {
 	state     *state.Manager
 	eventBus  *events.EventBus
 	apiClient *api.Client
-	ctx       context.Context
 	cancel    context.CancelFunc
 	mu        sync.RWMutex
 
@@ -101,10 +100,6 @@ type Engine struct {
 
 	transferService *services.TransferService
 	fileService     *services.FileService
-
-	// Event publishing control (to prevent deadlocks)
-	publishEvents bool
-	eventMu       sync.RWMutex
 }
 
 // NewEngine creates a new engine instance
@@ -136,7 +131,6 @@ func NewEngine(cfg *config.Config) (*Engine, error) {
 		apiClient:       apiClient,
 		transferService: transferService,
 		fileService:     fileService,
-		publishEvents:   true, // Enable by default
 	}, nil
 }
 
@@ -450,8 +444,7 @@ func (e *Engine) RunFromSpecsWithOptions(ctx context.Context, jobs []models.JobS
 	e.mu.Lock()
 
 	// Create cancellable context
-	e.ctx, e.cancel = context.WithCancel(ctx)
-	ctx = e.ctx
+	ctx, e.cancel = context.WithCancel(ctx)
 
 	e.publishLog(events.InfoLevel, fmt.Sprintf("Starting pipeline with %d jobs (in-memory, with options)...", len(jobs)), "run", "")
 
@@ -523,23 +516,6 @@ func (e *Engine) RunFromSpecsWithOptions(ctx context.Context, jobs []models.JobS
 			eventLevel = events.InfoLevel
 		}
 		e.publishLog(eventLevel, message, stage, jobName)
-	})
-
-	pip.SetProgressCallback(func(completed, total int, stage, jobName string) {
-		progress := 0.0
-		if total > 0 {
-			progress = float64(completed) / float64(total)
-		}
-		e.eventBus.Publish(&events.ProgressEvent{
-			BaseEvent: events.BaseEvent{
-				EventType: events.EventProgress,
-				Time:      time.Now(),
-			},
-			Progress: progress,
-			Stage:    stage,
-			JobName:  jobName,
-			Message:  fmt.Sprintf("%d/%d jobs complete", completed, total),
-		})
 	})
 
 	pip.SetStateChangeCallback(func(jobName, stage, newStatus, jobID, errorMessage string, uploadProgress float64) {
@@ -793,14 +769,7 @@ func (e *Engine) publishLog(level events.LogLevel, message, stage, jobName strin
 	// when TeeWriter is active on stdlib log.
 	fmt.Printf("[%s] %s\n", level.String(), reporting.RedactSecrets(message))
 
-	// Only publish events if enabled (to prevent deadlocks)
-	e.eventMu.RLock()
-	enabled := e.publishEvents
-	e.eventMu.RUnlock()
-
-	if enabled {
-		e.eventBus.PublishLog(level, message, stage, jobName, nil)
-	}
+	e.eventBus.PublishLog(level, message, stage, jobName, nil)
 }
 
 type jobStats struct {

@@ -226,7 +226,6 @@ func TestEngine_Stop(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	engine.ctx = ctx
 	engine.cancel = cancel
 
 	// Stop should not panic

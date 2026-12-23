@@ -12,12 +12,10 @@ import (
 // and EventBus. No api.Client, so nothing here hits the network.
 func newProgressTestEngine(t *testing.T) *Engine {
 	t.Helper()
-	e := &Engine{
-		eventBus:      events.NewEventBus(100),
-		state:         state.NewManager(""),
-		publishEvents: true,
+	return &Engine{
+		eventBus: events.NewEventBus(100),
+		state:    state.NewManager(""),
 	}
-	return e
 }
 
 // TestReportUploadProgress covers the transient-versus-terminal split the
