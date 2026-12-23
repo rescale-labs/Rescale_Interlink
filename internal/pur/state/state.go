@@ -52,12 +52,10 @@ func MayAlreadyExist(st *models.JobState) bool {
 // writes nothing. That is what a run started without --state asks for — a run
 // with no record for anyone to resume from.
 //
-// It used to persist to the empty path like any other, which meant
-// os.MkdirAll("."), a ".tmp" file in the working directory and a rename onto ""
-// that cannot succeed, so every save returned an error. That went unnoticed
-// while the pipeline discarded save errors; now that a checkpoint it cannot
-// write stops the job before the next irreversible step, such a run archived
-// and uploaded every job and then failed each one.
+// The empty path is not one to save to: a rename onto "" cannot succeed, and a
+// checkpoint the pipeline cannot write stops the job before the next
+// irreversible step, so such a run would archive and upload every job and then
+// fail each one.
 type Manager struct {
 	filePath string
 	states   map[int]*models.JobState // Index -> JobState
@@ -233,10 +231,10 @@ func (m *Manager) FilePath() string {
 // GetState returns a snapshot of the state for a given job index, or nil when
 // the index is unknown.
 //
-// A snapshot, not the manager's own object: handing out the stored pointer put
-// it beyond the reach of this lock, so a worker recording an upload's file ID
-// wrote fields that another worker's checkpoint was serializing at the same
-// moment. Callers change their snapshot and hand it back through UpdateState,
+// A snapshot, not the manager's own object: the stored pointer would be beyond
+// the reach of this lock, and a worker recording an upload's file ID would write
+// fields that another worker's checkpoint is serializing at the same moment.
+// Callers change their snapshot and hand it back through UpdateState,
 // which is where the manager takes the change.
 func (m *Manager) GetState(index int) *models.JobState {
 	m.mu.RLock()
@@ -263,9 +261,8 @@ func (m *Manager) UpdateState(state *models.JobState) error {
 	// UploadProgress is the one field the manager owns rather than the caller:
 	// UpdateUploadProgressByName writes it live while a transfer runs, and it is
 	// never written to the CSV. A snapshot taken before that transfer started
-	// carries zero, which used to be harmless because the caller held the very
-	// object being updated. Zero therefore means "this snapshot says nothing
-	// about progress" and leaves the live figure alone.
+	// carries zero, so zero means "this snapshot says nothing about progress" and
+	// leaves the live figure alone.
 	if stored.UploadProgress == 0 {
 		if previous, ok := m.states[state.Index]; ok {
 			stored.UploadProgress = previous.UploadProgress

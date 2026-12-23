@@ -181,11 +181,10 @@ var (
 // the jobs' common parent.
 //
 // An archive's filename identifies a job within its batch — the row index and
-// the hash of its source paths — but says nothing about which batch. Two runs
-// over one file list therefore resolved to a single path, and one process would
-// truncate and rewrite the archive another was uploading, or delete it after
-// upload before the other had opened it. Different state files did not separate
-// them, because the state file did not reach the name.
+// the hash of its source paths — but says nothing about which batch. In one
+// directory, two runs over one file list would resolve to a single path, and one
+// process would truncate and rewrite the archive another is uploading, or delete
+// it after upload before the other has opened it.
 //
 // The state file is what already identifies a run: it is the file a resume
 // reads back. Hashing its absolute path gives each batch a directory of its own
@@ -298,8 +297,8 @@ func findCommonParent(jobs []models.JobSpec) string {
 // PipelineOptions carries everything a pipeline needs beyond the config, API
 // client and job list. Every field has a usable zero value.
 type PipelineOptions struct {
-	// StateFile is where a newly created state manager persists job state.
-	// Ignored when ExistingState is set.
+	// StateFile is where a newly created state manager persists job state. It
+	// also names the batch's archive directory; empty, ExistingState's path does.
 	StateFile string
 
 	// ExistingState shares the caller's state manager instead of creating a
@@ -509,9 +508,8 @@ func (p *Pipeline) applyFileTags(ctx context.Context, fileID, jobName string) {
 }
 
 // logf logs a message, using callback if available.
-// When a callback is set (GUI mode via Engine), the callback path handles
-// both log.Printf and EventBus emission, so we skip direct logging to
-// avoid duplicate stdout output.
+// When a callback is set (GUI mode via Engine), it writes the line to stdout
+// and publishes it as an event, so direct logging would print it twice.
 func (p *Pipeline) logf(level, stage, jobName, format string, args ...interface{}) {
 	message := fmt.Sprintf(format, args...)
 	if p.onLog != nil {
@@ -1779,8 +1777,8 @@ func (p *Pipeline) jobWorker(ctx context.Context, wg *sync.WaitGroup) {
 }
 
 // BuildJobRequest builds a job request from job spec.
-// This is the single source of truth for JobSpec -> JobRequest conversion.
-// Used by both GUI (single job tab) and PUR pipeline.
+// This is the single source of truth for JobSpec -> JobRequest conversion: PUR
+// batches and the GUI's Single Job both run through the pipeline.
 // fileIDs are the primary input files; ExtraInputFileIDs from spec are also included.
 // sharedFileIDs are pipeline-level shared files (from --common-input-files) attached to every job.
 // decompressCommon controls whether those shared files are decompressed on the cluster.

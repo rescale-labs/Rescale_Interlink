@@ -116,9 +116,9 @@ func renderCases(opts Options, points []designPoint) (cases []Case, jobs []model
 			continue
 		}
 
-		// Identical parameter values mean identical work. Possible when a
-		// categorical parameter has fewer values than the design has levels, so it
-		// is worth surfacing but not worth blocking.
+		// Identical parameter values mean identical work. Possible when a design
+		// repeats its center point, or has more points than its categorical values
+		// have combinations, so it is worth surfacing but not worth blocking.
 		if key := valuesKey(opts.Parameters, values); key != "" {
 			if _, dup := seenValues[key]; dup {
 				duplicateValueCases++

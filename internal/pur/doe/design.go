@@ -150,14 +150,13 @@ func ofat(params []Parameter) []designPoint {
 func latinHypercube(params []Parameter, n int, seed uint64) []designPoint {
 	rng := newRNG(seed)
 
-	// bins[i] is the bin assigned to sample i in dimension d.
 	coords := make([][]float64, n)
 	for i := range coords {
 		coords[i] = make([]float64, len(params))
 	}
 
 	for d := range params {
-		perm := rng.Perm(n)
+		perm := rng.Perm(n) // perm[i] is the bin of sample i in dimension d
 		for i := 0; i < n; i++ {
 			coords[i][d] = (float64(perm[i]) + rng.Float64()) / float64(n)
 		}

@@ -60,7 +60,8 @@ const (
 	MethodExplicit Method = "explicit"
 )
 
-// AllMethods lists every supported method, for CLI help and GUI menus.
+// AllMethods lists every supported method, for CLI help and validation. The GUI
+// menu is built from Methods.
 func AllMethods() []Method {
 	return []Method{
 		MethodFullFactorial,
@@ -213,7 +214,7 @@ func Generate(opts Options) Result {
 	result := Result{}
 
 	// Pre-flight checks on the options themselves, including the bidirectional
-	// parameter/token comparison and the projected case count.
+	// parameter/token comparison.
 	problems, warnings := validateOptions(opts)
 	result.Errors = append(result.Errors, problems...)
 	result.Warnings = append(result.Warnings, warnings...)

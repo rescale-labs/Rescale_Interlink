@@ -3,9 +3,8 @@ package doe
 // MethodInfo describes a method well enough for a caller to build a form for it:
 // which Options fields the method reads, and what it needs to be valid.
 //
-// This exists so the CLI help and the GUI method menu both describe a method the
-// same way, and so a UI can grey out the fields a method ignores rather than
-// offering a Samples box for a full factorial.
+// This exists so the GUI method menu can describe a method, and hide the fields
+// the method ignores rather than offering a Samples box for a full factorial.
 type MethodInfo struct {
 	Method      Method
 	Label       string
