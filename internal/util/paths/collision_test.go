@@ -105,6 +105,26 @@ func TestResolveCollisions(t *testing.T) {
 			wantCount: 2,
 			wantPaths: []string{"/dest/out_A_A.dat", "/dest/out_B.dat", "/dest/out_A.dat"},
 		},
+		{
+			// As the next listing, with one entry for it, names it.
+			name: "a file listed twice is one file and keeps its name",
+			files: []FileForDownload{
+				{FileID: "A", Name: "out.dat", LocalPath: "/dest/out.dat", Size: 100},
+				{FileID: "A", Name: "out.dat", LocalPath: "/dest/out.dat", Size: 100},
+			},
+			wantCount: 0,
+			wantPaths: []string{"/dest/out.dat", "/dest/out.dat"},
+		},
+		{
+			name: "a file listed twice beside another of its name",
+			files: []FileForDownload{
+				{FileID: "A", Name: "out.dat", LocalPath: "/dest/out.dat", Size: 100},
+				{FileID: "A", Name: "out.dat", LocalPath: "/dest/out.dat", Size: 100},
+				{FileID: "B", Name: "out.dat", LocalPath: "/dest/out.dat", Size: 200},
+			},
+			wantCount: 3,
+			wantPaths: []string{"/dest/out_A.dat", "/dest/out_A.dat", "/dest/out_B.dat"},
+		},
 	}
 
 	for _, tt := range tests {

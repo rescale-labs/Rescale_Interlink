@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/rescale/rescale-int/internal/validation"
@@ -40,7 +41,8 @@ func (f FileForDownload) LocalName() string {
 // When multiple files have the same LocalPath, each gets the FileID appended
 // before the extension to make it unique. On macOS and Windows, whose file
 // systems ignore case by default, paths that differ only in case are the same.
-// Refused files take no path.
+// Refused files take no path, and entries that all have one ID are one file,
+// which has its path to itself.
 //
 // Example: Two files named "output.zip" become:
 //   - output_ABC123.zip
@@ -73,7 +75,8 @@ func ResolveCollisions(files []FileForDownload) ([]FileForDownload, int) {
 	// Resolve collisions by appending FileID
 	collisionCount := 0
 	for _, indices := range pathToIndices {
-		if len(indices) <= 1 {
+		first := files[indices[0]].FileID
+		if !slices.ContainsFunc(indices, func(i int) bool { return files[i].FileID != first }) {
 			continue // No collision for this path
 		}
 

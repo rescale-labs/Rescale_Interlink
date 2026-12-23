@@ -255,19 +255,21 @@ func TestFolderDownloadSplitClashIsSettledTheSameWayEveryTime(t *testing.T) {
 // the split puts them, and the Input file that clashes with them is a failed
 // row as ever. Merging again takes a renamed file for the one it is, and never
 // the file an earlier version left under the plain name, whose size is right
-// but which may hold parts of both.
+// but which may hold parts of both. A file listed twice is one file: it has the
+// plain name, and is found under it.
 func TestFolderDownloadKeepsSameNamesApartAndFindsThemAgain(t *testing.T) {
 	a, eng := flattenApp(t, map[string][][]map[string]any{
 		"root": {{folderEntry("folder", "in", "Input"), folderEntry("folder", "out", "Output")}},
 		"in":   {{folderEntry("file", "fin", "shared.dat")}},
-		"out":  {{folderEntry("file", "f1", "shared.dat")}, {folderEntry("file", "f2", "shared.dat")}},
+		"out": {{folderEntry("file", "f1", "shared.dat"), folderEntry("file", "f3", "twice.dat")},
+			{folderEntry("file", "f2", "shared.dat"), folderEntry("file", "f3", "twice.dat")}},
 	}, nil)
 	dest := t.TempDir()
 	job := filepath.Join(dest, "JOB")
 	if err := os.MkdirAll(job, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"shared.dat", "shared_f1.dat"} { // both of the remote files' size
+	for _, name := range []string{"shared.dat", "shared_f1.dat", "twice.dat"} { // all of the remote files' size
 		if err := os.WriteFile(filepath.Join(job, name), []byte("1122"), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -290,7 +292,7 @@ func TestFolderDownloadKeepsSameNamesApartAndFindsThemAgain(t *testing.T) {
 		return slices.Equal(got, want)
 	})
 	if !slices.Equal(got, want) {
-		t.Errorf("rows %q, want %q and none for the file already there", got, want)
+		t.Errorf("rows %q, want %q and none for the files already there", got, want)
 	}
 	if content, _ := os.ReadFile(filepath.Join(job, "shared.dat")); string(content) != "1122" {
 		t.Errorf("shared.dat now holds %q, want it left alone", content)
