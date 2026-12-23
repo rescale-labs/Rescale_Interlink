@@ -349,7 +349,8 @@ type PipelineOptions struct {
 func NewPipeline(cfg *config.Config, apiClient *api.Client, jobs []models.JobSpec, opts PipelineOptions) (*Pipeline, error) {
 	// Normalize all job directories to absolute paths at ingress.
 	// This prevents CWD-dependent failures when paths were generated
-	// with a different working directory (especially GUI mode).
+	// with a different working directory (especially GUI mode). An empty one is
+	// left: resolving "" would adopt the working directory for a job that has none.
 	for i := range jobs {
 		if jobs[i].Directory != "" && !filepath.IsAbs(jobs[i].Directory) {
 			if abs, err := pathutil.ResolveAbsolutePath(jobs[i].Directory); err == nil {
@@ -1158,18 +1159,6 @@ func (p *Pipeline) tarWorker(ctx context.Context, wg *sync.WaitGroup) {
 			}
 
 			p.setActiveWorker("tar", 1)
-
-			// Belt-and-suspenders normalization for paths from legacy CSV/state
-			// files. Skipped when empty: a job reaching tar on its file list alone
-			// has no directory, and resolving "" would silently adopt the process
-			// working directory as one.
-			if item.jobSpec.Directory != "" && !filepath.IsAbs(item.jobSpec.Directory) {
-				if abs, err := pathutil.ResolveAbsolutePath(item.jobSpec.Directory); err == nil {
-					item.jobSpec.Directory = abs
-					p.logf("WARN", "tar", item.state.JobName,
-						"Normalized relative directory to absolute: %s", abs)
-				}
-			}
 
 			// Check if already tarred
 			if item.state.TarStatus == "success" {
