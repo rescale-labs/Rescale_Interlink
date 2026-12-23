@@ -140,30 +140,11 @@ func TestGetScopeConfigUnknown(t *testing.T) {
 	}
 }
 
-func TestAllScopes(t *testing.T) {
-	r := NewRegistry()
-	scopes := r.AllScopes()
-
-	if len(scopes) != 4 {
-		t.Fatalf("AllScopes() returned %d scopes, want 4", len(scopes))
-	}
-
-	found := make(map[Scope]bool)
-	for _, s := range scopes {
-		found[s] = true
-	}
-	for _, want := range []Scope{ScopeUser, ScopeJobSubmission, ScopeJobsUsage, ScopeCredentialAccess} {
-		if !found[want] {
-			t.Errorf("AllScopes() missing %q", want)
-		}
-	}
-}
-
 func TestScopeDisplayString(t *testing.T) {
 	r := NewRegistry()
 
 	// Should not panic and should contain scope name
-	for _, scope := range r.AllScopes() {
+	for _, scope := range []Scope{ScopeUser, ScopeJobSubmission, ScopeJobsUsage, ScopeCredentialAccess} {
 		s := r.ScopeDisplayString(scope)
 		if s == "" {
 			t.Errorf("ScopeDisplayString(%q) returned empty string", scope)

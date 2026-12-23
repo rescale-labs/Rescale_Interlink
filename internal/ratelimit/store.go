@@ -88,7 +88,6 @@ type LimiterStore struct {
 	// Coordinator state
 	coordMu          sync.Mutex
 	coordClient      CoordinatorClient
-	coordErr         error
 	coordAttempted   bool
 	coordLastAttempt time.Time
 	coordEnsurer     CoordinatorEnsurer
@@ -169,7 +168,6 @@ func NewTestStore() *LimiterStore {
 	// Override all scope configs with very high limits
 	for scope := range reg.scopeConfigs {
 		reg.scopeConfigs[scope] = ScopeConfig{
-			Scope:         scope,
 			HardLimitPerS: 10000,
 			TargetRate:    10000,
 			BurstCapacity: 100000,
@@ -282,16 +280,6 @@ func (s *LimiterStore) GetLimiter(baseURL, apiKey string, scope Scope) *RateLimi
 	return limiter
 }
 
-// GetLimiters returns all rate limiters for a given account as a map of scope → limiter.
-// Creates any missing limiters for configured scopes.
-func (s *LimiterStore) GetLimiters(baseURL, apiKey string) map[Scope]*RateLimiter {
-	result := make(map[Scope]*RateLimiter, len(s.registry.scopeConfigs))
-	for scope := range s.registry.scopeConfigs {
-		result[scope] = s.GetLimiter(baseURL, apiKey, scope)
-	}
-	return result
-}
-
 // tryCoordinator attempts to connect to the coordinator, with backoff.
 // Returns (client, true) if coordinator is configured and connected,
 // (nil, true) if configured but unreachable, or (nil, false) if not configured.
@@ -320,12 +308,10 @@ func (s *LimiterStore) tryCoordinator() (CoordinatorClient, bool) {
 
 	client, err := s.coordEnsurer()
 	if err != nil {
-		s.coordErr = err
 		return nil, true
 	}
 
 	s.coordClient = client
-	s.coordErr = nil
 	return client, true
 }
 

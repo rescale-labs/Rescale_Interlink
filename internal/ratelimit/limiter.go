@@ -164,17 +164,6 @@ func (rl *RateLimiter) SetNotifyFunc(fn func(level, message string)) {
 	rl.notifyFn = fn
 }
 
-// Utilization returns the current utilization as a fraction (0.0–1.0).
-// Utilization = refillRate / hardLimitPerS. Returns 0 if hardLimitPerS is not set.
-func (rl *RateLimiter) Utilization() float64 {
-	rl.mu.Lock()
-	defer rl.mu.Unlock()
-	if rl.hardLimitPerS <= 0 {
-		return 0
-	}
-	return rl.refillRate / rl.hardLimitPerS
-}
-
 // emitUtilizationNotice checks utilization thresholds with hysteresis and emits
 // a notification if appropriate. Called after a non-trivial wait completes.
 //

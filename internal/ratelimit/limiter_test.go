@@ -417,27 +417,6 @@ func TestTimeUntilNextTokenExported(t *testing.T) {
 
 // --- Visibility: Utilization-based notification tests ---
 
-// TestUtilizationCalculation verifies the utilization metric.
-func TestUtilizationCalculation(t *testing.T) {
-	rl := NewRateLimiter(1.7, 150)
-	rl.SetHardLimit(2.0)
-
-	util := rl.Utilization()
-	if util < 0.84 || util > 0.86 {
-		t.Errorf("Utilization() = %.4f, want ~0.85", util)
-	}
-}
-
-// TestUtilizationZeroWithoutHardLimit verifies Utilization returns 0 when hardLimit is not set.
-func TestUtilizationZeroWithoutHardLimit(t *testing.T) {
-	rl := NewRateLimiter(1.7, 150)
-
-	util := rl.Utilization()
-	if util != 0 {
-		t.Errorf("Utilization() = %v, want 0 when hardLimitPerS is unset", util)
-	}
-}
-
 // TestNotifyCallbackFires verifies callback fires when utilization is above warn threshold.
 func TestNotifyCallbackFires(t *testing.T) {
 	// 85% utilization (above 60% warn threshold)

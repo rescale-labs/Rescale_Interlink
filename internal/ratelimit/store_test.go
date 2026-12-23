@@ -78,23 +78,6 @@ func TestStoreLimiterHasCorrectConfig(t *testing.T) {
 	}
 }
 
-func TestStoreGetLimitersReturnsAllScopes(t *testing.T) {
-	ResetGlobalStore()
-	s := GlobalStore()
-
-	limiters := s.GetLimiters("https://platform.rescale.com", "key-abc")
-
-	if len(limiters) != 4 {
-		t.Fatalf("GetLimiters returned %d limiters, want 4", len(limiters))
-	}
-
-	for _, scope := range []Scope{ScopeUser, ScopeJobSubmission, ScopeJobsUsage, ScopeCredentialAccess} {
-		if _, ok := limiters[scope]; !ok {
-			t.Errorf("GetLimiters missing scope %q", scope)
-		}
-	}
-}
-
 func TestStoreSharedStateSurvivesNewClient(t *testing.T) {
 	ResetGlobalStore()
 	s := GlobalStore()

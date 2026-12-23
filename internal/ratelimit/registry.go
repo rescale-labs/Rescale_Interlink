@@ -27,7 +27,6 @@ const (
 
 // ScopeConfig holds the rate limit configuration for a single scope.
 type ScopeConfig struct {
-	Scope         Scope
 	HardLimitPerH float64 // Rescale's hard limit (requests per hour)
 	HardLimitPerS float64 // Rescale's hard limit (requests per second), derived
 	TargetRate    float64 // Our target rate (requests per second)
@@ -83,28 +82,24 @@ func NewRegistry() *Registry {
 		defaultScope: ScopeUser,
 		scopeConfigs: map[Scope]ScopeConfig{
 			ScopeUser: {
-				Scope:         ScopeUser,
 				HardLimitPerH: UserScopeLimitPerHour,
 				HardLimitPerS: float64(UserScopeLimitPerHour) / 3600.0,
 				TargetRate:    UserScopeRatePerSec,
 				BurstCapacity: UserScopeBurstCapacity,
 			},
 			ScopeJobSubmission: {
-				Scope:         ScopeJobSubmission,
 				HardLimitPerH: JobSubmissionLimitPerHour,
 				HardLimitPerS: float64(JobSubmissionLimitPerHour) / 3600.0,
 				TargetRate:    JobSubmissionRatePerSec,
 				BurstCapacity: JobSubmissionBurstCapacity,
 			},
 			ScopeJobsUsage: {
-				Scope:         ScopeJobsUsage,
 				HardLimitPerH: JobsUsageLimitPerHour,
 				HardLimitPerS: float64(JobsUsageLimitPerHour) / 3600.0,
 				TargetRate:    JobsUsageRatePerSec,
 				BurstCapacity: JobsUsageBurstCapacity,
 			},
 			ScopeCredentialAccess: {
-				Scope:         ScopeCredentialAccess,
 				HardLimitPerH: CredentialAccessLimitPerHour,
 				HardLimitPerS: float64(CredentialAccessLimitPerHour) / 3600.0,
 				TargetRate:    CredentialAccessRatePerSec,
@@ -174,15 +169,6 @@ func (r *Registry) GetScopeConfig(scope Scope) ScopeConfig {
 		return cfg
 	}
 	return r.scopeConfigs[r.defaultScope]
-}
-
-// AllScopes returns all configured scope names.
-func (r *Registry) AllScopes() []Scope {
-	scopes := make([]Scope, 0, len(r.scopeConfigs))
-	for s := range r.scopeConfigs {
-		scopes = append(scopes, s)
-	}
-	return scopes
 }
 
 // ScopeDisplayString returns a human-readable description of the scope for logging.
