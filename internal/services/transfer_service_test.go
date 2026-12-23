@@ -380,6 +380,9 @@ func TestRegisterEmptyBatchPlaceholder(t *testing.T) {
 			if found.Total != 1 || found.Completed != 1 {
 				t.Errorf("Total=%d Completed=%d, want 1/1 (single completed placeholder)", found.Total, found.Completed)
 			}
+			if task := &ts.queue.GetTasks()[0]; task.Type != tc.wantType {
+				t.Errorf("placeholder is a %q task, want %q", task.Type, tc.wantType)
+			}
 			if found.Skipped != 0 {
 				t.Errorf("Skipped = %d, want 0 (empty, not skipped)", found.Skipped)
 			}
