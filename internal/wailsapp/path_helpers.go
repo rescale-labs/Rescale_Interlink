@@ -1,12 +1,10 @@
 package wailsapp
 
 import (
-	"context"
 	"fmt"
 	"path/filepath"
 	"strings"
 
-	"github.com/rescale/rescale-int/internal/transfer/scan"
 	"github.com/rescale/rescale-int/internal/validation"
 )
 
@@ -72,42 +70,4 @@ func jobIOMove(relPath string) (string, string) {
 	}
 	first, _, _ := strings.Cut(filepath.ToSlash(relPath), "/")
 	return flat, jobIOSplit(first)
-}
-
-// holdSplitFiles passes a flattened download's scan events on in an order
-// that settles every clash the same way, whatever order the scan meets the
-// files in: a file that is not moved takes its path first, then an Output
-// file, then an Input file. The last two wait for the scan to end, since a
-// file that is not moved may still follow them.
-func holdSplitFiles(ctx context.Context, events <-chan scan.ScanEvent) <-chan scan.ScanEvent {
-	out := make(chan scan.ScanEvent)
-	go func() {
-		defer close(out)
-		send := func(event scan.ScanEvent) bool {
-			select {
-			case out <- event:
-				return true
-			case <-ctx.Done():
-				return false
-			}
-		}
-		held := map[string][]scan.ScanEvent{}
-		for event := range events {
-			split := ""
-			if event.File != nil {
-				_, split = jobIOMove(event.File.RelativePath)
-			}
-			if split != "" {
-				held[split] = append(held[split], event)
-			} else if !send(event) {
-				return
-			}
-		}
-		for _, event := range append(held["output"], held["input"]...) {
-			if !send(event) {
-				return
-			}
-		}
-	}()
-	return out
 }
