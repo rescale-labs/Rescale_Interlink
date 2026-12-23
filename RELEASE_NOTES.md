@@ -38,8 +38,9 @@ Most of this release is fixes, but some of them change what a script or a routin
 - **Exit codes.** These now exit 1 (most used to exit 0):
   - `folders upload-dir` and `pur run` when any item failed, and choosing Abort at a
     prompt, which now stops the batch; a local folder `folders upload-dir` cannot read
-    counts as failed, where it was left out without a word, so uploading a whole drive or
-    your home folder exits 1 when it holds a folder the system does not let you read;
+    counts as failed, where it was left out without a word, except a folder the system
+    keeps for itself on a volume, such as `lost+found` or `System Volume Information`,
+    which is named as skipped;
   - a cancelled `files download`, `jobs download`, `files upload`, `folders upload-dir`
     or `folders download-dir`, and a cancelled `pur run`, `pur resume` or
     `pur submit-existing --jobs-csv` (see [PUR pipeline fixes](#pur-pipeline-fixes));
@@ -78,6 +79,9 @@ Most of this release is fixes, but some of them change what a script or a routin
   - `pur run`, `pur resume` and a PUR run in the app refuse, before the run starts, two
     common input files that would be uploaded under one name, naming both; v4.9.8
     uploaded both;
+  - a Single Job with an **Add Folder** entry that is, or holds, a folder Interlink cannot
+    read fails before anything is uploaded, naming that folder; the job used to run without
+    the files in it;
   - `jobs submit --script`, compat mode's `submit` and loading an SGE script in the app
     refuse, naming its line, a directive Interlink cannot carry out and a value that does
     not fit, such as `#RESCALE_WALLTIME twelve`, a count of 0 or
@@ -127,7 +131,10 @@ Most of this release is fixes, but some of them change what a script or a routin
   `invalid core type "<name>"`. When the platform refuses the list of core types or of
   software, the error says `list core types failed` or `list analyses failed`, where it said
   `get core types failed` or `get analyses failed`. `pur scan-files --json` prints
-  `"Jobs": []` when it skipped every matched file, where it printed `"Jobs": null`.
+  `"Jobs": []` when it skipped every matched file, where it printed `"Jobs": null`. The
+  summary of `folders upload-dir` counts the links and other entries it left out as
+  `Entries skipped`, and the scan of `--sequential` as `Entries (skipped)`; they were
+  `Symlinks skipped` and `Symlinks (skipped)`, both with `--sequential` only.
 - **Interlink limits its own memory.** The CLI, the app and auto-download aim to stay within
   about 3 GB on macOS and Linux, and on Windows within the physical memory that is free when
   they start. A process that needs more still gets it, and spends more processor time. To
@@ -281,9 +288,10 @@ paths and `id:<fileId>` references. `pur run` and `pur resume` take a folder in
   attached to every job, and `--decompress-common` applies to it as to any listed file.
 - The entries are checked before the run starts, before anything is created or
   uploaded, and by `--dry-run` too: a path whose file information cannot be read, a
-  special file, an empty folder, an `id:` with no file ID, and two files that would be
-  uploaded under one name are refused, naming them. A folder used to fail the run after
-  it had started, with `cannot upload a directory`.
+  special file, an empty folder, a folder that is, or holds, one Interlink cannot read, an
+  `id:` with no file ID, and two files that would be uploaded under one name are refused,
+  naming them. A folder used to fail the run after it had started, with
+  `cannot upload a directory`.
 - A folder given as a link is followed, in Single Job's **Add Folder** too, which used to
   fail it with `cannot upload a directory`.
 
@@ -438,14 +446,17 @@ removed.
   every failed file of that job, as its tooltip says. A cancelled one has no **Retry**.
 - When a **Retry** cannot be carried out, the tab says why above the list; it did nothing
   you could see. That covers a row with no file behind it, such as one left by a scan
-  cancelled early.
+  cancelled early. For an auto-download it adds how to start auto-download, and that a job
+  is held after five failed attempts until you run `rescale-int daemon retry --all`.
 - **Cancel All** cancels the app's own transfers first, then auto-download's. When one
   cannot be cancelled, for example because auto-download does not answer, the others still
   are, and the tab says above the list which could not and why, as it does for **Cancel** on
   one row. **Cancel All** used to stop there, and neither said a word.
 - Names in the Transfers tab are cut to fit their column and keep their end, where files and
-  folders of one name have their IDs; the end used to be cut off. An auto-download's row
-  shows the job's name alone, with the **Daemon** badge on the line below.
+  folders of one name have their IDs; the end used to be cut off. A name with letters
+  written from right to left, as in Arabic and Hebrew, is still cut at its end. An
+  auto-download's row shows the job's name alone, with the **Daemon** badge on the line
+  below.
 
 ### GUI responsiveness and correctness
 
@@ -481,9 +492,26 @@ removed.
   go for a Single Job and a queued run too.
 - When a PUR run or Single Job cannot be started, the tab stays on its step with your jobs
   and says why, so you can start it again. It used to show an error page, whose one button
-  discarded them. A queued run that is refused when its turn comes is kept too: the PUR and
-  Single Job tabs show the reason, with **Start Again** and **Discard**. It used to be
-  dropped.
+  discarded them.
+- A queued run is shown above the steps of the PUR and Single Job tabs until it has
+  started, with **Discard** while it waits. One that is refused when its turn comes is kept
+  there, with the reason, **Start Again** and **Discard**; it used to be dropped. One run
+  can be queued at a time: **Queue Job** is greyed out while a run is queued or kept, where
+  it used to put its job in the place of the queued run.
+- **Cancel Pipeline** cancels the run on screen and no other. It also cancelled a queued run
+  that started within five seconds of it.
+- A run that ends without the app learning how its jobs ended is shown as
+  `Pipeline Ended without a Result`, or `Job Ended without a Result`, with where to look,
+  and as `interrupted` in the run history. It was shown as completed, and a run queued
+  behind it did not start.
+- A PUR run whose upload folder cannot be found or created, or whose common input files
+  cannot be uploaded, ends as failed, each of its jobs with the reason. A run whose common
+  input files could not be uploaded was shown as completed.
+- The Single Job tab shows the run of the job it has just submitted. After a queued job had
+  run, the next one was called submitted at once, even when it then failed.
+- When a single job fails, its page shows the reason, and **Try Again** returns to the
+  review step with the job as it was submitted. For a job that failed after its start the
+  page gave no reason, and **Try Again** discarded the job.
 - A run takes one consistent set of the app's settings: a change made as it starts applies
   whole or not at all. After **Remove saved key**, later changes of the settings reach the
   runs, where they reached none until the API key or the proxy changed or the app
@@ -492,7 +520,8 @@ removed.
   refused until the new settings are in use, which takes a moment, and longer with a proxy
   warm-up: `the connection settings were changed and the new ones are not in use yet:
   wait a moment and start again, or apply them again in the Setup tab`. Such a run used to
-  go out with the earlier account or proxy.
+  go out with the earlier account or proxy. A Single Job whose files are still uploading
+  when the new settings come into use ends as failed with the same message.
 - When a connection with changed settings cannot be made, for example because the warm-up of
   a proxy failed, the Activity tab says that the new settings are not in use yet, and
   applying them again tries again. The app went on with the earlier ones without a word, and
@@ -521,7 +550,8 @@ removed.
 - A refused folder no longer holds back the rest of an upload: the other folders and the
   files selected with it are uploaded, the dialog lists each refused folder with its reason,
   and the File Browser's status line says how many folders were not uploaded. The upload used
-  to end there.
+  to end there. When it is the destination that is refused, the upload does end, and the
+  dialog says so once. A selection of which nothing was uploaded stays selected.
 - An upload into a folder that is already on Rescale names that folder in the status line,
   where it said "Merged 0 files".
 - **Save logs to file** also records transfer and engine messages, the same entries the
@@ -971,7 +1001,12 @@ disk or a used-up quota in any display language, are classified as disk-full.
 - A folder upload fails for a local folder it cannot read, or for a file in a folder it
   cannot enter, instead of leaving it out silently. `folders upload-dir` names it among the
   failed files with the reason, uploads the rest and exits 1; the app shows it as a failed
-  row and in the Activity tab.
+  row, and names the first ten such folders in the Activity tab. A folder the system keeps
+  for itself on a volume, such as `lost+found` or `System Volume Information`, is no
+  failure when it cannot be read: it is named as skipped, with the reason.
+- Answering **Overwrite** in `folders upload-dir` keeps the file on Rescale when the local
+  one cannot be read, and lists the file as failed with the reason. The file on Rescale used
+  to be deleted before the upload failed.
 - A folder upload no longer keeps a CPU core busy while the last remote folders are
   created.
 - An S3 response that lacks expected fields (for example behind a proxy that strips
@@ -1250,6 +1285,10 @@ The **Cores** control now steps through the core counts the selected coretype ac
 - A negative worker count typed in the PUR tab is not saved, nor is any other setting while
   it stands there, and the tab does not say so. Starting a run or a Single Job is then
   refused with a message that says where to correct it.
+- In the app, let a run finish before you change the API key, the platform or the proxy. A
+  run creates its jobs with the settings it started with, but the input files it uploads
+  after the change go out with the new ones, so a job and its files can end up in different
+  accounts.
 - In a folder download, a file-conflict prompt that is waiting for your answer stays open
   after another file's failure has stopped the download; answer it to finish.
 - The single-request download for a network that changes the Range header covers only
