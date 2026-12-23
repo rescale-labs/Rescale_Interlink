@@ -3,6 +3,8 @@ package wailsapp
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	goruntime "runtime"
 	"strconv"
 	"strings"
@@ -236,6 +238,23 @@ func TestUpdateConfig_ClearsCatalogCacheWhenTheAPIKeyChanges(t *testing.T) {
 					gotCached, tt.wantCached, app.cachedCoreTypes, app.cachedAnalyses)
 			}
 		})
+	}
+}
+
+// A config file holds neither the API key nor the proxy password, so loading one
+// leaves the session's as they are.
+func TestLoadConfigFromPath_KeepsTheAPIKeyAndTheProxyPassword(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.csv")
+	if err := os.WriteFile(path, []byte("key,value\napi_base_url,https://not-a-platform.invalid\nproxy_host,from-the-file\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app := appWithSettings(t, config.Config{APIKey: "session-key", ProxyHost: "from-the-session", ProxyPassword: "session-password"})
+	if err := app.LoadConfigFromPath(path); err != nil {
+		t.Fatal(err)
+	}
+	if cfg := app.settings(); cfg.ProxyHost != "from-the-file" || cfg.APIKey != "session-key" || cfg.ProxyPassword != "session-password" {
+		t.Errorf("after the load: proxy host %q, API key %q, proxy password %q; want the file's host and the session's key and password",
+			cfg.ProxyHost, cfg.APIKey, cfg.ProxyPassword)
 	}
 }
 

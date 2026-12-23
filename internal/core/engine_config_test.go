@@ -152,4 +152,5 @@ func TestSettingsAskForAClientUntilTheyHaveOne(t *testing.T) {
 	engine.useAPIClient(client)
 	asks("the same settings after a refresh that succeeded", false, withoutWarmup)
 	asks("another worker count after it", false, otherWorkers)
+	asks("the warm-up alone", true, func(cfg *config.Config) { cfg.ProxyWarmup = true })
 }
