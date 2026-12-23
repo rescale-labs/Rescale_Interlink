@@ -381,7 +381,7 @@ Priority: flags > environment > config file > defaults`,
 				return fmt.Errorf("failed to load config: %w", err)
 			}
 
-			cfg.MergeWithFlagsAndTokenFile(apiKey, tokenFile, apiBaseURL, "", "", 0)
+			cfg.MergeWithFlagsAndTokenFile(apiKey, tokenFile, apiBaseURL)
 
 			fmt.Println("Current Configuration")
 			fmt.Println("=====================")
@@ -468,7 +468,7 @@ Use this to verify your API key and network connectivity.`,
 				return fmt.Errorf("failed to load config: %w", err)
 			}
 
-			cfg.MergeWithFlagsAndTokenFile(apiKey, tokenFile, apiBaseURL, "", "", 0)
+			cfg.MergeWithFlagsAndTokenFile(apiKey, tokenFile, apiBaseURL)
 
 			if err := cfg.Validate(); err != nil {
 				return reporting.UsageError(fmt.Errorf("invalid configuration: %w", err))

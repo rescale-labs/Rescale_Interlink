@@ -1193,7 +1193,7 @@ func loadConfig() (*config.Config, error) {
 
 	// Merge with environment variables, token file, and flags. For the API key:
 	// --api-key > RESCALE_API_KEY > --token-file > default token file
-	cfg.MergeWithFlagsAndTokenFile(apiKey, tokenFile, apiBaseURL, "", "", 0)
+	cfg.MergeWithFlagsAndTokenFile(apiKey, tokenFile, apiBaseURL)
 
 	// Validate required fields
 	if cfg.APIKey == "" {

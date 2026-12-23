@@ -415,7 +415,7 @@ func sameKey(values ...string) bool {
 //  4. Default token file (~/.config/rescale-int/token)
 //
 // Warning: If multiple sources are set, only the highest priority source is used.
-func (c *Config) MergeWithFlagsAndTokenFile(apiKey, tokenFilePath, apiBaseURL, proxyMode, proxyHost string, proxyPort int) {
+func (c *Config) MergeWithFlagsAndTokenFile(apiKey, tokenFilePath, apiBaseURL string) {
 	// Track API key sources for warning messages
 	var apiKeySources []string
 
@@ -482,19 +482,10 @@ func (c *Config) MergeWithFlagsAndTokenFile(apiKey, tokenFilePath, apiBaseURL, p
 		c.parseProxyURL(envProxy)
 	}
 
-	// Command-line flags (highest priority)
+	// Command-line flag (highest priority)
 	if apiBaseURL != "" {
 		c.APIBaseURL = apiBaseURL
 		c.TenantURL = apiBaseURL
-	}
-	if proxyMode != "" {
-		c.ProxyMode = proxyMode
-	}
-	if proxyHost != "" {
-		c.ProxyHost = proxyHost
-	}
-	if proxyPort > 0 {
-		c.ProxyPort = proxyPort
 	}
 
 	// Ensure HTTPS scheme

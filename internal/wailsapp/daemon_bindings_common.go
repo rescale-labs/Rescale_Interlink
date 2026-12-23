@@ -158,7 +158,7 @@ func (a *App) ValidateAutoDownloadPreFlight(downloadFolder string) PreFlightResu
 	result := PreFlightResultDTO{}
 
 	// Check API key
-	apiKey := config.ResolveAPIKey("")
+	apiKey := config.ResolveAPIKey()
 	if apiKey != "" {
 		result.APIKeyOK = true
 	} else {

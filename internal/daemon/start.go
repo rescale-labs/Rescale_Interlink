@@ -43,7 +43,7 @@ func Start(conf *config.DaemonConfig) error {
 	if err := os.MkdirAll(folder, 0755); err != nil {
 		return fmt.Errorf("cannot create download folder: %w", err)
 	}
-	if config.ResolveAPIKey("") == "" {
+	if config.ResolveAPIKey() == "" {
 		return errNoAPIKey
 	}
 	cli, err := cliPath()

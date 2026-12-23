@@ -17,14 +17,10 @@ func warnLegacyAPIKeyOnce() {
 	})
 }
 
-// ResolveAPIKey returns the API key from, in order: apiKey (such as the
-// --api-key flag), the token file that 'config init' and the app write, the
-// api_key an older version kept in apiconfig, and RESCALE_API_KEY. It returns
-// "" when none has one.
-func ResolveAPIKey(apiKey string) string {
-	if apiKey != "" {
-		return apiKey
-	}
+// ResolveAPIKey returns the API key from, in order: the token file that
+// 'config init' and the app write, the api_key an older version kept in
+// apiconfig, and RESCALE_API_KEY. It returns "" when none has one.
+func ResolveAPIKey() string {
 	if tokenPath := GetDefaultTokenPath(); tokenPath != "" {
 		if key, err := ReadTokenFile(tokenPath); err == nil && key != "" {
 			return key

@@ -107,16 +107,15 @@ func TestLoadConfigCSV(t *testing.T) {
 }
 
 // API-key precedence is TestMergeWithFlagsAndTokenFile's job; this covers the
-// flag application for URL and proxy settings. APIKey is only asserted where
-// the --api-key flag is set, because it is the one source that outranks a
-// default token file sitting in the developer's real config dir.
+// flag application for the URL. APIKey is only asserted where the --api-key flag
+// is set, because it is the one source that outranks a default token file
+// sitting in the developer's real config dir.
 func TestMergeWithFlags(t *testing.T) {
 	tests := []struct {
-		name                                 string
-		config                               Config
-		apiKey, apiURL, proxyMode, proxyHost string
-		proxyPort                            int
-		want                                 Config
+		name           string
+		config         Config
+		apiKey, apiURL string
+		want           Config
 	}{
 		{
 			name:   "flags override config",
@@ -129,12 +128,6 @@ func TestMergeWithFlags(t *testing.T) {
 			config: Config{APIKey: "config_key", APIBaseURL: "https://config.com"},
 			want:   Config{APIBaseURL: "https://config.com"},
 		},
-		{
-			name:      "proxy settings merge",
-			config:    Config{ProxyMode: "no-proxy"},
-			proxyMode: "ntlm", proxyHost: "proxy.example.com", proxyPort: 8080,
-			want: Config{ProxyMode: "ntlm", ProxyHost: "proxy.example.com", ProxyPort: 8080},
-		},
 	}
 
 	for _, tt := range tests {
@@ -145,7 +138,7 @@ func TestMergeWithFlags(t *testing.T) {
 			t.Setenv("HTTPS_PROXY", "")
 
 			cfg := tt.config
-			cfg.MergeWithFlagsAndTokenFile(tt.apiKey, "", tt.apiURL, tt.proxyMode, tt.proxyHost, tt.proxyPort)
+			cfg.MergeWithFlagsAndTokenFile(tt.apiKey, "", tt.apiURL)
 
 			if tt.apiKey != "" && cfg.APIKey != tt.want.APIKey {
 				t.Errorf("APIKey = %q, want %q", cfg.APIKey, tt.want.APIKey)
@@ -155,15 +148,6 @@ func TestMergeWithFlags(t *testing.T) {
 			}
 			if tt.want.TenantURL != "" && cfg.TenantURL != tt.want.TenantURL {
 				t.Errorf("TenantURL = %q, want %q", cfg.TenantURL, tt.want.TenantURL)
-			}
-			if cfg.ProxyMode != tt.want.ProxyMode {
-				t.Errorf("ProxyMode = %q, want %q", cfg.ProxyMode, tt.want.ProxyMode)
-			}
-			if cfg.ProxyHost != tt.want.ProxyHost {
-				t.Errorf("ProxyHost = %q, want %q", cfg.ProxyHost, tt.want.ProxyHost)
-			}
-			if cfg.ProxyPort != tt.want.ProxyPort {
-				t.Errorf("ProxyPort = %d, want %d", cfg.ProxyPort, tt.want.ProxyPort)
 			}
 		})
 	}
@@ -201,7 +185,7 @@ func TestEnvironmentVariables(t *testing.T) {
 	t.Setenv("RESCALE_API_URL", "https://env.com")
 
 	cfg := &Config{}
-	cfg.MergeWithFlagsAndTokenFile("", "", "", "", "", 0)
+	cfg.MergeWithFlagsAndTokenFile("", "", "")
 
 	if cfg.APIKey != "env_key" {
 		t.Errorf("APIKey from env = %q, want %q", cfg.APIKey, "env_key")
@@ -211,7 +195,7 @@ func TestEnvironmentVariables(t *testing.T) {
 	}
 
 	// Flags should override env
-	cfg.MergeWithFlagsAndTokenFile("flag_key", "", "", "", "", 0)
+	cfg.MergeWithFlagsAndTokenFile("flag_key", "", "")
 	if cfg.APIKey != "flag_key" {
 		t.Errorf("APIKey with flag = %q, want %q", cfg.APIKey, "flag_key")
 	}
@@ -256,7 +240,7 @@ func TestEnvVarOverridesDefault(t *testing.T) {
 	}
 
 	// Merge with env vars - this should override the default with kr.rescale.com
-	cfg.MergeWithFlagsAndTokenFile("", "", "", "", "", 0)
+	cfg.MergeWithFlagsAndTokenFile("", "", "")
 
 	// Verify env var overrode the default
 	if cfg.APIBaseURL != "https://kr.rescale.com" {
@@ -492,7 +476,7 @@ func TestMergeWithFlagsAndTokenFile(t *testing.T) {
 	t.Run("flag overrides env", func(t *testing.T) {
 		os.Setenv("RESCALE_API_KEY", "env-key")
 		cfg := &Config{}
-		cfg.MergeWithFlagsAndTokenFile("flag-key", tokenFile, "", "", "", 0)
+		cfg.MergeWithFlagsAndTokenFile("flag-key", tokenFile, "")
 		if cfg.APIKey != "flag-key" {
 			t.Errorf("APIKey = %q, want 'flag-key'", cfg.APIKey)
 		}
@@ -501,7 +485,7 @@ func TestMergeWithFlagsAndTokenFile(t *testing.T) {
 	t.Run("env overrides token file", func(t *testing.T) {
 		os.Setenv("RESCALE_API_KEY", "env-key")
 		cfg := &Config{}
-		cfg.MergeWithFlagsAndTokenFile("", tokenFile, "", "", "", 0)
+		cfg.MergeWithFlagsAndTokenFile("", tokenFile, "")
 		if cfg.APIKey != "env-key" {
 			t.Errorf("APIKey = %q, want 'env-key' (env takes priority over token file)", cfg.APIKey)
 		}
@@ -510,7 +494,7 @@ func TestMergeWithFlagsAndTokenFile(t *testing.T) {
 	t.Run("token file used when no flag or env", func(t *testing.T) {
 		os.Unsetenv("RESCALE_API_KEY")
 		cfg := &Config{}
-		cfg.MergeWithFlagsAndTokenFile("", tokenFile, "", "", "", 0)
+		cfg.MergeWithFlagsAndTokenFile("", tokenFile, "")
 		if cfg.APIKey != "token-from-file" {
 			t.Errorf("APIKey = %q, want 'token-from-file'", cfg.APIKey)
 		}
@@ -519,7 +503,7 @@ func TestMergeWithFlagsAndTokenFile(t *testing.T) {
 	t.Run("invalid token file uses env", func(t *testing.T) {
 		os.Setenv("RESCALE_API_KEY", "env-key")
 		cfg := &Config{}
-		cfg.MergeWithFlagsAndTokenFile("", "/non/existent/token.txt", "", "", "", 0)
+		cfg.MergeWithFlagsAndTokenFile("", "/non/existent/token.txt", "")
 		if cfg.APIKey != "env-key" {
 			t.Errorf("APIKey = %q, want 'env-key'", cfg.APIKey)
 		}
@@ -552,7 +536,7 @@ func TestProxyAddressFromEnvironment(t *testing.T) {
 	} {
 		t.Setenv("HTTPS_PROXY", tt.address)
 		cfg := &Config{ProxyMode: "no-proxy"}
-		said := captureStderr(t, func() { cfg.MergeWithFlagsAndTokenFile("", "", "", "", "", 0) })
+		said := captureStderr(t, func() { cfg.MergeWithFlagsAndTokenFile("", "", "") })
 		if cfg.ProxyHost != tt.host || cfg.ProxyPort != tt.port || cfg.ProxyMode != "system" {
 			t.Errorf("%s: host %q, port %d, mode %q; want %q, %d, system", tt.address, cfg.ProxyHost, cfg.ProxyPort, cfg.ProxyMode, tt.host, tt.port)
 		}
