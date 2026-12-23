@@ -1,5 +1,5 @@
-// Package paths gives the files of a download paths that do not collide, and
-// replaces files atomically.
+// Package paths decides where the files of a download go and what is done about
+// what is already there, and replaces files atomically.
 package paths
 
 import (
@@ -10,19 +10,23 @@ import (
 )
 
 // FileForDownload represents a file to be downloaded with source and destination
-// info. The CLI's file and job downloads resolve name collisions with it; the
-// app does not.
+// info.
 type FileForDownload struct {
 	FileID    string // Unique file identifier from Rescale
 	Name      string // Original filename
 	LocalPath string // Full local destination path
 	Size      int64  // File size in bytes
+
+	// Refused is why the file is not downloaded; its caller sets it for a name
+	// that gives no safe path.
+	Refused error
 }
 
 // ResolveCollisions takes a list of files and ensures all LocalPaths are unique.
 // When multiple files have the same LocalPath, each gets the FileID appended
 // before the extension to make it unique. On macOS and Windows, whose file
 // systems ignore case by default, paths that differ only in case are the same.
+// Refused files take no path.
 //
 // Example: Two files named "output.zip" become:
 //   - output_ABC123.zip
@@ -46,7 +50,9 @@ func ResolveCollisions(files []FileForDownload) ([]FileForDownload, int) {
 	// Group files by their LocalPath
 	pathToIndices := make(map[string][]int)
 	for i, f := range files {
-		pathToIndices[key(f.LocalPath)] = append(pathToIndices[key(f.LocalPath)], i)
+		if f.Refused == nil {
+			pathToIndices[key(f.LocalPath)] = append(pathToIndices[key(f.LocalPath)], i)
+		}
 	}
 
 	// Resolve collisions by appending FileID
@@ -68,4 +74,9 @@ func ResolveCollisions(files []FileForDownload) ([]FileForDownload, int) {
 	}
 
 	return files, collisionCount
+}
+
+// CollisionNotice says what ResolveCollisions did, for the user to find the files.
+func CollisionNotice(count int) string {
+	return fmt.Sprintf("Found %d files with duplicate names. File IDs will be appended to ensure unique downloads.", count)
 }

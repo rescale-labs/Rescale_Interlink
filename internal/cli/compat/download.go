@@ -19,6 +19,7 @@ import (
 	"github.com/rescale/rescale-int/internal/progress"
 	"github.com/rescale/rescale-int/internal/resources"
 	"github.com/rescale/rescale-int/internal/transfer"
+	"github.com/rescale/rescale-int/internal/util/paths"
 	"github.com/rescale/rescale-int/internal/validation"
 )
 
@@ -346,23 +347,6 @@ func compatDownloadByRunFiles(ctx context.Context, jobID, runID string, opts com
 	}, apiClient, cc)
 }
 
-// existingFileIsComplete reports whether a file already on disk can stand in for
-// the download. Existence alone is not proof: an interrupted or checksum-failed
-// earlier attempt leaves a file at the same path, and skipping it would report
-// success over bad data. Size is the same evidence the native CLI's
-// existingFileIsComplete and the auto-download daemon use — kept here as a
-// deliberate copy: by layering policy this package takes no dependency on
-// internal/cli (no import cycle forces it). The two bodies are intentionally
-// character-identical. When
-// the expected size is unknown (metadata omitted it) existence is all there is
-// to go on.
-func existingFileIsComplete(info os.FileInfo, expectedSize int64) bool {
-	if expectedSize <= 0 {
-		return true
-	}
-	return info.Size() == expectedSize
-}
-
 // runCompatDownloadBatch downloads items concurrently and prints the compat
 // CLI's summary lines. cloudFileFor supplies the download metadata for an
 // item's index, which the two callers obtain differently.
@@ -387,41 +371,49 @@ func runCompatDownloadBatch(ctx context.Context, items []compatDownloadItem, lab
 		defer downloadUI.Wait()
 	}
 
-	batchResult := transfer.RunBatch(ctx, items, cfg, func(ctx context.Context, item compatDownloadItem) error {
+	files := make([]paths.FileForDownload, len(items))
+	for i, item := range items {
+		files[i] = paths.FileForDownload{FileID: item.fileID, Name: item.name, LocalPath: item.localPath, Size: item.size}
 		// A file without a relative path is placed by its server-supplied
 		// name, so the name must be a plain filename or the API could place a
 		// file anywhere on disk. Checked here rather than at the two call sites
 		// so both the job and run download paths are covered once.
 		if err := validation.ValidateFilename(item.name); err != nil {
-			return fmt.Errorf("invalid filename from API for file %s: %w", validation.QuoteUnsafe(item.fileID), err)
+			files[i].Refused = fmt.Errorf("invalid filename from API for file %s: %w", validation.QuoteUnsafe(item.fileID), err)
+		} else if item.pathErr != nil {
+			files[i].Refused = fmt.Errorf("invalid path from API for file %s: %w", validation.QuoteUnsafe(item.fileID), item.pathErr)
 		}
-		if item.pathErr != nil {
-			return fmt.Errorf("invalid path from API for file %s: %w", validation.QuoteUnsafe(item.fileID), item.pathErr)
-		}
+	}
+	paths.Compat.Place(files)
 
-		outputPath := item.localPath
+	batchResult := transfer.RunBatch(ctx, items, cfg, func(ctx context.Context, item compatDownloadItem) error {
+		file := files[item.idx]
+		if file.Refused != nil {
+			return file.Refused
+		}
 
 		// Ensure directory exists for relative paths
-		if err := os.MkdirAll(filepath.Dir(outputPath), 0755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(file.LocalPath), 0755); err != nil {
 			return fmt.Errorf("failed to create directory for %s: %w", item.name, err)
 		}
 
-		// Before any conflict handling, which would remove or keep it.
-		if err := validation.ValidateDownloadTarget(outputPath); err != nil {
+		place, err := paths.Compat.Decide(file)
+		if err != nil {
 			return err
 		}
-		if info, err := os.Stat(outputPath); err == nil && !info.IsDir() {
-			if existingFileIsComplete(info, item.size) {
-				cc.Printf("Skipping existing: %s\n", item.name)
-				return nil
-			}
+		outputPath := place.Path
+		if place.Keep {
+			cc.Printf("Skipping existing: %s\n", item.name)
+			return nil
+		}
+		if place.There != nil {
 			// Wrong size: a leftover from an interrupted attempt, not the file
 			// the caller asked for. Reporting it as skipped is silent data loss,
 			// so clear it and download again.
 			// ASCII only: every other line this layer prints to stdout is, and
 			// scripts written against rescale-cli parse it.
 			cc.Printf("Existing file %s is %d bytes, expected %d - re-downloading\n",
-				item.name, info.Size(), item.size)
+				item.name, place.There.Size(), item.size)
 			if rmErr := os.Remove(outputPath); rmErr != nil {
 				return fmt.Errorf("failed to remove incomplete existing file %s: %w", item.name, rmErr)
 			}

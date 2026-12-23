@@ -30,6 +30,7 @@ import (
 	"github.com/rescale/rescale-int/internal/reporting"
 	"github.com/rescale/rescale-int/internal/services"
 	"github.com/rescale/rescale-int/internal/transfer"
+	"github.com/rescale/rescale-int/internal/util/paths"
 	"github.com/rescale/rescale-int/internal/validation"
 )
 
@@ -1078,6 +1079,7 @@ func (d *Daemon) downloadJob(ctx context.Context, job *CompletedJob, baseDir str
 				continue
 			}
 
+			var place paths.Decision
 			localPath, err := validation.DownloadPath(outputDir, f.Name, f.RelativePath)
 			if err != nil {
 				err = fmt.Errorf("invalid path from API for file %s: %w", validation.QuoteUnsafe(f.ID), err)
@@ -1086,7 +1088,7 @@ func (d *Daemon) downloadJob(ctx context.Context, job *CompletedJob, baseDir str
 			} else if err = os.MkdirAll(filepath.Dir(localPath), 0755); err == nil {
 				// Before the presence check: a link of the right size is not
 				// the file, and is refused and left alone.
-				err = validation.ValidateDownloadTarget(localPath)
+				place, err = paths.AutoDownload.Decide(paths.FileForDownload{Name: f.Name, LocalPath: localPath, Size: f.DecryptedSize})
 			}
 			if err != nil {
 				d.logger.Warn().Err(err).Str("file_id", f.ID).Msg("Skipping file")
@@ -1094,7 +1096,7 @@ func (d *Daemon) downloadJob(ctx context.Context, job *CompletedJob, baseDir str
 				continue
 			}
 
-			if d.alreadyDownloaded(localPath, f) {
+			if place.There != nil && d.alreadyDownloaded(localPath, f) {
 				alreadyPresent++
 				continue
 			}

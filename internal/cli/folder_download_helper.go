@@ -20,6 +20,7 @@ import (
 	"github.com/rescale/rescale-int/internal/resources"
 	"github.com/rescale/rescale-int/internal/transfer"
 	"github.com/rescale/rescale-int/internal/transfer/scan"
+	"github.com/rescale/rescale-int/internal/util/paths"
 	"github.com/rescale/rescale-int/internal/validation"
 )
 
@@ -339,7 +340,8 @@ func DownloadFolderRecursive(
 		}
 
 		wanted := filepath.Join(rootOutputDir, task.RelativePath)
-		localPath, info, err := downloadTarget(wanted)
+		place, err := paths.CLI.Decide(paths.FileForDownload{Name: task.Name, LocalPath: wanted, Size: task.Size})
+		localPath := place.Path
 		if localPath != wanted {
 			logger.Warn().
 				Str("original_path", wanted).
@@ -351,7 +353,7 @@ func DownloadFolderRecursive(
 			return fail(false)
 		}
 
-		if info != nil {
+		if place.There != nil {
 			// A conflict it cannot settle has no bar to say why it failed.
 			conflictFailed := func(err error, abort bool) error {
 				fail(abort) // stop before a write that can block
@@ -394,14 +396,14 @@ func DownloadFolderRecursive(
 				// skipped hands the user a truncated result while reporting
 				// success. Same size gate as resolveDownloadConflict and the
 				// auto-download daemon.
-				if !existingFileIsComplete(info, task.Size) {
+				if !paths.SameSize(place.There, task.Size) {
 					if stopped, rmErr := replace(ctx, localPath); stopped {
 						return nil
 					} else if rmErr != nil {
 						return conflictFailed(fmt.Errorf("failed to remove incomplete existing file: %w", rmErr), false)
 					}
 					fmt.Fprintf(downloadUI.Writer(), "⚠️  Existing file %s is %d bytes, expected %d — re-downloading\n",
-						task.Name, info.Size(), task.Size)
+						task.Name, place.There.Size(), task.Size)
 					break // leave the switch and download the file
 				}
 				downloadMutex.Lock()

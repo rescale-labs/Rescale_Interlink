@@ -23,6 +23,7 @@ import (
 	"github.com/rescale/rescale-int/internal/services"
 	"github.com/rescale/rescale-int/internal/transfer/folder"
 	"github.com/rescale/rescale-int/internal/transfer/scan"
+	"github.com/rescale/rescale-int/internal/util/paths"
 	"github.com/rescale/rescale-int/internal/validation"
 )
 
@@ -698,7 +699,10 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 		}
 	}
 
-	mergeMode := conflictMode == "merge" || conflictMode == ""
+	policy := paths.AppFolder
+	if conflictMode != "merge" && conflictMode != "" {
+		policy.File = paths.Replace
+	}
 
 	if err := os.MkdirAll(rootOutputDir, 0755); err != nil {
 		scanCancel() // Release context resources on early return
@@ -821,11 +825,12 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 				// the file: a failed row with the reason, and no transfer. A
 				// name is the user's to fix on the platform, never a report.
 				refusal := event.File.Err
+				var place paths.Decision
 				if refusal != nil {
 					localPath, pathErr = rootOutputDir, nil
 					refusal = reporting.UsageError(refusal)
 				} else if pathErr == nil {
-					refusal = validation.ValidateDownloadTarget(localPath)
+					place, refusal = policy.Decide(paths.FileForDownload{Name: event.File.Name, LocalPath: localPath, Size: event.File.Size})
 				}
 				if pathErr != nil {
 					emitLog(events.WarnLevel, fmt.Sprintf("Skipping file with invalid path %q: %s", relPath, pathErr.Error()))
@@ -857,10 +862,8 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 				// remote file's size, as the CLI does: a shorter one is what an
 				// interrupted download leaves, and a longer one is another file.
 				// With no size known, being there is all there is to go on.
-				if mergeMode {
-					if info, err := os.Stat(localPath); err == nil && (event.File.Size <= 0 || info.Size() == event.File.Size) {
-						continue
-					}
+				if place.Keep {
+					continue
 				}
 				req := services.TransferRequest{
 					Type:       services.TransferTypeDownload,

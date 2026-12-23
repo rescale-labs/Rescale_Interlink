@@ -311,43 +311,6 @@ func TestDownloadsNameEachSkippedFile(t *testing.T) {
 	}
 }
 
-// --- skip-existing size gate ---
-
-// TestExistingFileIsComplete covers the gate that stops --skip and jobs watch
-// from accepting a partial or corrupt leftover as an already-downloaded file.
-func TestExistingFileIsComplete(t *testing.T) {
-	tests := []struct {
-		name         string
-		onDisk       int64
-		expectedSize int64
-		want         bool
-	}{
-		{"size matches metadata", 1024, 1024, true},
-		{"truncated leftover", 512, 1024, false},
-		{"oversized leftover", 2048, 1024, false},
-		{"empty leftover", 0, 1024, false},
-		{"expected size unknown falls back to existence", 512, 0, true},
-	}
-
-	dir := t.TempDir()
-	for i, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			path := filepath.Join(dir, fmt.Sprintf("case%d.dat", i))
-			if err := os.WriteFile(path, make([]byte, tt.onDisk), 0o644); err != nil {
-				t.Fatalf("seed file: %v", err)
-			}
-			info, err := os.Stat(path)
-			if err != nil {
-				t.Fatalf("stat: %v", err)
-			}
-			if got := existingFileIsComplete(info, tt.expectedSize); got != tt.want {
-				t.Errorf("existingFileIsComplete(%d bytes on disk, expected %d) = %v, want %v",
-					tt.onDisk, tt.expectedSize, got, tt.want)
-			}
-		})
-	}
-}
-
 // --- server-supplied filename validation ---
 
 // TestFilterValidJobFiles covers the guard on the Name fallback used to build

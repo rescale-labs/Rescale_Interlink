@@ -27,6 +27,7 @@ import (
 	"github.com/rescale/rescale-int/internal/reporting"
 	"github.com/rescale/rescale-int/internal/resources"
 	"github.com/rescale/rescale-int/internal/transfer"
+	"github.com/rescale/rescale-int/internal/util/paths"
 	"github.com/rescale/rescale-int/internal/util/tags"
 	"github.com/rescale/rescale-int/internal/validation"
 )
@@ -854,28 +855,27 @@ func (ts *TransferService) runDownload(x taskExecution) {
 		return
 	}
 
-	// Ensure dest is a file path, not a directory. Lstat: a link to a
-	// directory is not the folder the user chose.
-	localPath := x.req.Dest
-	if info, err := os.Lstat(localPath); err == nil && info.IsDir() {
-		localPath = filepath.Join(localPath, x.fileName)
+	place, err := paths.AppFile.Decide(paths.FileForDownload{Name: x.fileName, LocalPath: x.req.Dest, Size: x.req.Size})
+	localPath := place.Path
+	if filepath.Base(localPath) != x.fileName {
+		x.attempt.Fail(fmt.Errorf("download destination %s does not end in the file's name %s", validation.Quote(localPath), validation.Quote(x.fileName)))
+		return
+	}
+	if err != nil {
+		x.attempt.Fail(err)
+		return
+	}
+	if localPath != x.req.Dest {
 		ts.logger.Debug().
 			Str("original_dest", x.req.Dest).
 			Str("corrected_path", localPath).
 			Msg("Dest was a directory, appending filename")
-	} else if filepath.Base(localPath) != x.fileName {
-		x.attempt.Fail(fmt.Errorf("download destination %s does not end in the file's name %s", validation.Quote(localPath), validation.Quote(x.fileName)))
-		return
-	}
-	if err := validation.ValidateDownloadTarget(localPath); err != nil {
-		x.attempt.Fail(err)
-		return
 	}
 
 	// Execute download with progress callback.
 	// Pass pre-fetched FileInfo to skip GetFileInfo() API call when available.
 	log.Printf("[TIMING] DOWNLOAD %s: DownloadFile() entered, provider init starting", x.fileName)
-	err := download.DownloadFile(x.taskCtx, download.DownloadParams{
+	err = download.DownloadFile(x.taskCtx, download.DownloadParams{
 		FileID:    x.req.Source,
 		FileInfo:  x.req.FileInfo,
 		LocalPath: localPath,

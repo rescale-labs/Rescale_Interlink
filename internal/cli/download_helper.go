@@ -70,9 +70,9 @@ func (d cliDownloadItem) storageType() string {
 }
 
 // executeFileDownload - Common download logic for both files download and download shortcut.
-// Fetches all file metadata first, resolves collisions using shared
-// paths.ResolveCollisions(), then downloads. This ensures multiple files with
-// the same name don't corrupt each other.
+// Fetches all file metadata first, gives each file a path of its own, then
+// downloads. This ensures multiple files with the same name don't corrupt each
+// other.
 func executeFileDownload(
 	ctx context.Context,
 	fileIDs []string,
@@ -188,10 +188,8 @@ func executeFileDownload(
 		}
 	}
 
-	// Resolve filename collisions
-	downloadFiles, collisionCount := paths.ResolveCollisions(downloadFiles)
-	if collisionCount > 0 {
-		fmt.Printf("⚠️  Found %d files with duplicate names. File IDs will be appended to ensure unique downloads.\n", collisionCount)
+	if renamed := paths.CLI.Place(downloadFiles); renamed > 0 {
+		fmt.Printf("⚠️  %s\n", paths.CollisionNotice(renamed))
 	}
 
 	fmt.Printf("Downloading %d file(s) to: %s\n\n", len(validFiles), outputDir)
@@ -323,10 +321,8 @@ func executeJobDownload(
 		return fmt.Errorf("no valid files to download: %w", runDownloadBatch(ctx, nil, downloadBatchOptions{label: "JOB-DOWNLOAD", refused: nameErrs, logger: logger}))
 	}
 
-	// Resolve filename collisions
-	downloadFiles, collisionCount := paths.ResolveCollisions(downloadFiles)
-	if collisionCount > 0 {
-		fmt.Printf("⚠️  Found %d files with duplicate names. File IDs will be appended to ensure unique downloads.\n", collisionCount)
+	if renamed := paths.CLI.Place(downloadFiles); renamed > 0 {
+		fmt.Printf("⚠️  %s\n", paths.CollisionNotice(renamed))
 	}
 
 	logger.Info().
@@ -423,26 +419,6 @@ func initialDownloadConflictMode(overwriteAll, skipAll, resumeAll bool) Download
 	return DownloadSkipOnce
 }
 
-// downloadTarget returns the path a file meant for path is written to, and the
-// file already there, if any; both download loops take their target from it.
-// A folder at path stays, and the file arrives beside it as <path>.file. The
-// target is checked before it is returned, so the conflict handling that
-// follows, which may remove, follow or keep what is there, only meets a target
-// that is safe to write.
-func downloadTarget(path string) (string, os.FileInfo, error) {
-	target := path
-	if info, err := os.Lstat(path); err == nil && info.IsDir() {
-		target += ".file"
-	}
-	if err := validation.ValidateDownloadTarget(target); err != nil {
-		return target, nil, err
-	}
-	if info, err := os.Stat(target); err == nil && !info.IsDir() {
-		return target, info, nil
-	}
-	return target, nil, nil
-}
-
 // resolveDownloadConflict decides what to do about a file already sitting at
 // outputPath and carries out whatever that decision needs before the transfer
 // starts: dropping a file that is to be replaced, clearing a leftover of the
@@ -471,7 +447,7 @@ func resolveDownloadConflict(
 
 	switch action {
 	case DownloadSkipOnce, DownloadSkipAll:
-		if !existingFileIsComplete(info, item.size) {
+		if !paths.SameSize(info, item.size) {
 			fmt.Fprintf(w, "⚠️  Existing file %s is %d bytes, expected %d — re-downloading\n",
 				item.name, info.Size(), item.size)
 			if rmErr := os.Remove(outputPath); rmErr != nil {
@@ -548,16 +524,15 @@ func runDownloadBatch(ctx context.Context, items []cliDownloadItem, opts downloa
 
 	// Download each file concurrently via BatchExecutor
 	batchResult := transfer.RunBatch(ctx, items, cfg, func(ctx context.Context, item cliDownloadItem) error {
-		outputPath := item.localPath
-
 		if opts.makeParentDirs {
 			// Ensure directory exists
-			if err := os.MkdirAll(filepath.Dir(outputPath), 0755); err != nil {
+			if err := os.MkdirAll(filepath.Dir(item.localPath), 0755); err != nil {
 				return fmt.Errorf("failed to create directory for %s: %w", item.name, err)
 			}
 		}
 
-		outputPath, existing, err := downloadTarget(outputPath)
+		place, err := paths.CLI.Decide(paths.FileForDownload{Name: item.name, LocalPath: item.localPath, Size: item.size})
+		outputPath := place.Path
 		if outputPath != item.localPath {
 			fmt.Fprintf(downloadUI.Writer(), "⚠️  File '%s' conflicts with directory, downloading as '%s'\n",
 				filepath.Base(item.localPath), filepath.Base(outputPath))
@@ -565,8 +540,8 @@ func runDownloadBatch(ctx context.Context, items []cliDownloadItem, opts downloa
 		if err != nil {
 			return err
 		}
-		if existing != nil {
-			skip, err := resolveDownloadConflict(conflictResolver, item, outputPath, existing, opts, downloadUI.Writer())
+		if place.There != nil {
+			skip, err := resolveDownloadConflict(conflictResolver, item, outputPath, place.There, opts, downloadUI.Writer())
 			if err != nil {
 				return err
 			}
@@ -692,19 +667,6 @@ func timingWriter(ui *progress.DownloadUI) io.Writer {
 		return ui.Writer()
 	}
 	return nil
-}
-
-// existingFileIsComplete reports whether a file already on disk can stand in for
-// the download. Existence alone is not proof: an interrupted or checksum-failed
-// earlier attempt leaves a file at the same path, and skipping it would hand the
-// user bad data while reporting success. Size is the same evidence the
-// auto-download daemon uses. When the expected size is unknown (metadata omitted
-// it) existence is all there is to go on.
-func existingFileIsComplete(info os.FileInfo, expectedSize int64) bool {
-	if expectedSize <= 0 {
-		return true
-	}
-	return info.Size() == expectedSize
 }
 
 // namesDirectory reports whether path is an existing directory or ends in a
