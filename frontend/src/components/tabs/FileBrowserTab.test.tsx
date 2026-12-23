@@ -201,18 +201,19 @@ describe('FileBrowserTab upload destination', () => {
 })
 
 describe('FileBrowserTab folder upload', () => {
-  // A folder and a file selected for upload to My Library.
-  beforeEach(() => {
+  // Folders and a file selected for upload to My Library.
+  const select = (...folderNames: string[]) => {
     seedStore({ currentFolderId: 'lib-folder-123', breadcrumb: [{ id: 'lib-folder-123', name: 'My Library' }] })
-    const folder = { ...fileItem('/home/user/runs', 'runs'), isFolder: true }
+    const items = [...folderNames.map(name => ({ ...fileItem(`/home/user/${name}`, name), isFolder: true })), LOCAL_FILE]
     useFileBrowserStore.setState(state => ({
-      local: { ...state.local, items: [folder, LOCAL_FILE], selection: { selectedIds: new Set([folder.id, LOCAL_FILE.id]), lastSelectedId: null } },
+      local: { ...state.local, items, selection: { selectedIds: new Set(items.map(item => item.id)), lastSelectedId: null } },
     }))
-  })
+  }
+  beforeEach(() => select('runs'))
 
   // The upload moves to Transfers and leaves a "Checking destination" row there.
   it.each([
-    ['the folder is refused', 'Upload Failed: runs', 'FAKE: folder names are the same', () =>
+    ['the folder is refused', 'Folder Upload Failed', 'runs: FAKE: folder names are the same', () =>
       vi.mocked(App.StartFolderUpload).mockResolvedValueOnce(
         wailsapp.FolderUploadResultDTO.createFrom({ error: 'FAKE: folder names are the same' }))],
     ['the destination is gone', 'Invalid Destination', /no longer accessible/, () =>
@@ -229,6 +230,32 @@ describe('FileBrowserTab folder upload', () => {
     expect(switchToTab).toHaveBeenLastCalledWith('File Browser')
     expect(useTransferStore.getState().folderCheckStatus).toBeNull()
     expect(screen.queryByText(/^Uploading/)).toBeNull()
+  })
+
+  it('goes on after a refused folder, and says what was and was not uploaded', async () => {
+    select('a', 'b', 'c')
+    vi.mocked(App.StartFolderUpload).mockImplementation(async (path) =>
+      wailsapp.FolderUploadResultDTO.createFrom(path === '/home/user/b' ? { error: 'FAKE: no access' } : {}))
+
+    render(<FileBrowserTab />)
+    fireEvent.click(uploadButton())
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Upload' })) })
+
+    expect(await screen.findByText('Upload started: 2 folder(s) and 1 file(s). Not uploaded: 1 folder(s).')).toBeInTheDocument()
+    expect(screen.getByText('b: FAKE: no access')).toBeInTheDocument()
+    expect(vi.mocked(App.StartFolderUpload).mock.calls.map(([path]) => path)).toEqual(['/home/user/a', '/home/user/b', '/home/user/c'])
+    expect(App.StartTransfers).toHaveBeenCalledTimes(1)
+    expect(switchToTab).toHaveBeenLastCalledWith('File Browser')
+  })
+
+  it('uploads nothing to a destination that is gone', async () => {
+    vi.mocked(App.ValidateRemoteFolder).mockRejectedValueOnce(new Error('404'))
+    render(<FileBrowserTab />)
+    fireEvent.click(uploadButton())
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Upload' })) })
+
+    expect(await screen.findByText('Invalid Destination')).toBeInTheDocument()
+    expect(App.StartFolderUpload).not.toHaveBeenCalled()
     expect(App.StartTransfers).not.toHaveBeenCalled()
   })
 

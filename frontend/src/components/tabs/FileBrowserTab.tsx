@@ -314,8 +314,10 @@ export function FileBrowserTab() {
       }
 
       // Upload folders first using StartFolderUpload. It returns before it has
-      // looked for files, so there is no file count to report here.
+      // looked for files, so there is no file count to report here. A refused
+      // folder does not hold back the rest.
       const mergedInto: string[] = []
+      const refused: string[] = []
       for (const folder of folders) {
         setStatus(`Uploading folder: ${folder.name}...`)
         console.log(`[FileBrowserTab] Starting folder upload: ${folder.name} (id: ${folder.id}) to ${destFolderId}`)
@@ -323,15 +325,17 @@ export function FileBrowserTab() {
         console.log(`[FileBrowserTab] Folder upload result:`, result)
         if (result.error) {
           console.error(`Folder upload error for ${folder.name}:`, result.error)
-          showUploadError(`Upload Failed: ${folder.name}`, result.error)
-          setStatus(`Error uploading ${folder.name}`)
-          return
+          refused.push(`${folder.name}: ${result.error}`)
         } else if (result.mergedInto) {
           console.log(`[FileBrowserTab] Merged into existing folder: ${result.mergedInto}`)
           mergedInto.push(result.mergedInto)
         } else {
           console.log(`[FileBrowserTab] Folder upload success: ${result.foldersCreated} folders, ${result.filesQueued} files queued`)
         }
+      }
+
+      if (refused.length > 0) {
+        showUploadError('Folder Upload Failed', refused.join('\n\n'))
       }
 
       // Upload individual files using transfer queue.
@@ -355,13 +359,16 @@ export function FileBrowserTab() {
 
       clearLocalSelection()
 
+      const startedParts = []
+      if (folders.length > refused.length) startedParts.push(`${folders.length - refused.length} folder(s)`)
+      if (files.length > 0) startedParts.push(`${files.length} file(s)`)
       const statusParts = []
-      if (folders.length > 0) statusParts.push(`${folders.length} folder(s)`)
-      if (files.length > 0) statusParts.push(`${files.length} file(s)`)
-      const mergeNote = mergedInto.length > 0 ? ` Merging into existing folder(s): ${mergedInto.join(', ')}.` : ''
-      setStatus(`Upload started: ${statusParts.join(' and ')}.${mergeNote}`)
+      if (startedParts.length > 0) statusParts.push(`Upload started: ${startedParts.join(' and ')}.`)
+      if (mergedInto.length > 0) statusParts.push(`Merging into existing folder(s): ${mergedInto.join(', ')}.`)
+      if (refused.length > 0) statusParts.push(`Not uploaded: ${refused.length} folder(s).`)
+      setStatus(statusParts.join(' '))
 
-      if (files.length > 0 || folders.length > 0) {
+      if (refused.length === 0) {
         switchToTab('Transfers')
       }
 
