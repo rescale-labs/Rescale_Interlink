@@ -401,7 +401,7 @@ Reports then apply these rules as well:
 - A value assigned with `=` to `bearer`, `token`, `key` or `authorization`, or a credential-length run of non-space characters after them and `:` or a space → the keyword is preserved and the value becomes `[REDACTED]` (e.g., `token=<value>` → `token=[REDACTED]`)
 - Home directory prefixes (`/Users/<name>`, `/home/<name>`, `C:\Users\<name>`) → `[HOME]`
 
-A report made in the GUI also includes a **timeline snapshot** of the last 20 events. State-change and job-progress entries name the job as `job-N`, and a transfer entry keeps only the last component of a file path. Log and error messages in it are redacted as above. A batch-progress entry carries the batch's name as the Transfers tab shows it.
+A report made in the GUI also includes a **timeline snapshot** of the last 20 events. State-change entries name the job as `job-N`, and a transfer entry keeps only the last component of a file path. Log and error messages in it are redacted as above. A batch-progress entry carries the batch's name as the Transfers tab shows it.
 
 **Source:** `internal/reporting/redactor.go`
 
