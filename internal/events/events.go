@@ -11,7 +11,6 @@ import (
 type EventType string
 
 const (
-	EventProgress    EventType = "progress"
 	EventLog         EventType = "log"
 	EventStateChange EventType = "state_change"
 	EventComplete    EventType = "complete"
@@ -82,19 +81,6 @@ type BaseEvent struct {
 func (e BaseEvent) Type() EventType      { return e.EventType }
 func (e BaseEvent) Timestamp() time.Time { return e.Time }
 
-// ProgressEvent represents progress updates
-type ProgressEvent struct {
-	BaseEvent
-	JobName      string
-	Stage        string  // "tar", "upload", "create", "submit", "overall"
-	Progress     float64 // 0.0 to 1.0
-	BytesCurrent int64
-	BytesTotal   int64
-	Message      string
-	Rate         float64 // bytes/sec
-	ETA          time.Duration
-}
-
 // LogEvent represents log messages
 type LogEvent struct {
 	BaseEvent
@@ -118,14 +104,6 @@ type StateChangeEvent struct {
 	JobID          string
 	ErrorMessage   string
 	UploadProgress float64 // 0.0 to 1.0, only used for upload stage
-}
-
-// ErrorEvent represents error conditions
-type ErrorEvent struct {
-	BaseEvent
-	JobName string
-	Stage   string
-	Error   error
 }
 
 // CompleteEvent represents pipeline completion
@@ -204,7 +182,7 @@ type ScanProgressEvent struct {
 // Defined in the events package (not reporting) to avoid import cycles.
 type SanitizedTimelineEntry struct {
 	Timestamp string `json:"timestamp"` // ISO 8601
-	Type      string `json:"type"`      // "log", "state_change", "error", "transfer", etc.
+	Type      string `json:"type"`      // "log", "state_change", "transfer", etc.
 	Summary   string `json:"summary"`   // Redacted one-liner
 }
 

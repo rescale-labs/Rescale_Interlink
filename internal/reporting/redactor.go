@@ -203,13 +203,6 @@ func RedactTimelineEntry(event events.Event, jobIndex int) events.SanitizedTimel
 	case *events.LogEvent:
 		entry.Type = "log"
 		entry.Summary = fmt.Sprintf("[%s] %s", e.Level.String(), RedactError(e.Message))
-	case *events.ErrorEvent:
-		entry.Type = "error"
-		msg := ""
-		if e.Error != nil {
-			msg = RedactError(e.Error.Error())
-		}
-		entry.Summary = fmt.Sprintf("error in %s: %s", e.Stage, msg)
 	case *events.StateChangeEvent:
 		entry.Type = "state_change"
 		entry.Summary = fmt.Sprintf("job-%d: %s → %s (%s)", jobIndex, e.OldStatus, e.NewStatus, e.Stage)
@@ -222,9 +215,6 @@ func RedactTimelineEntry(event events.Event, jobIndex int) events.SanitizedTimel
 		if e.Error != nil {
 			entry.Summary += " error: " + RedactError(e.Error.Error())
 		}
-	case *events.ProgressEvent:
-		entry.Type = "progress"
-		entry.Summary = fmt.Sprintf("job-%d %s: %.0f%%", jobIndex, e.Stage, e.Progress*100)
 	case *events.BatchProgressEvent:
 		entry.Type = "batch_progress"
 		entry.Summary = fmt.Sprintf("batch %s/%s: %d/%d (%.0f%%)", e.Direction, e.Label, e.Completed, e.Total, e.Progress*100)
@@ -279,11 +269,7 @@ func extractJobName(event events.Event) string {
 	switch e := event.(type) {
 	case *events.LogEvent:
 		return e.JobName
-	case *events.ErrorEvent:
-		return e.JobName
 	case *events.StateChangeEvent:
-		return e.JobName
-	case *events.ProgressEvent:
 		return e.JobName
 	default:
 		return ""

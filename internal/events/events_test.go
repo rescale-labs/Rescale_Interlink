@@ -9,19 +9,17 @@ func TestEventBus_PublishSubscribe(t *testing.T) {
 	bus := NewEventBus(10)
 	defer bus.Close()
 
-	// Subscribe to progress events
-	ch := bus.Subscribe(EventProgress)
+	// Subscribe to batch progress events
+	ch := bus.Subscribe(EventBatchProgress)
 
-	// Publish a progress event
-	testEvent := &ProgressEvent{
+	// Publish a batch progress event
+	testEvent := &BatchProgressEvent{
 		BaseEvent: BaseEvent{
-			EventType: EventProgress,
+			EventType: EventBatchProgress,
 			Time:      time.Now(),
 		},
-		JobName:  "test-job",
-		Stage:    "tar",
+		Label:    "test-batch",
 		Progress: 0.5,
-		Message:  "Test message",
 	}
 
 	bus.Publish(testEvent)
@@ -29,12 +27,12 @@ func TestEventBus_PublishSubscribe(t *testing.T) {
 	// Receive the event
 	select {
 	case received := <-ch:
-		progress, ok := received.(*ProgressEvent)
+		progress, ok := received.(*BatchProgressEvent)
 		if !ok {
-			t.Fatal("Expected ProgressEvent")
+			t.Fatal("Expected BatchProgressEvent")
 		}
-		if progress.JobName != "test-job" {
-			t.Errorf("Expected job name 'test-job', got '%s'", progress.JobName)
+		if progress.Label != "test-batch" {
+			t.Errorf("Expected label 'test-batch', got '%s'", progress.Label)
 		}
 		if progress.Progress != 0.5 {
 			t.Errorf("Expected progress 0.5, got %f", progress.Progress)
@@ -91,13 +89,13 @@ func TestEventBus_DifferentEventTypes(t *testing.T) {
 	defer bus.Close()
 
 	// Subscribe to different event types
-	progressCh := bus.Subscribe(EventProgress)
+	progressCh := bus.Subscribe(EventBatchProgress)
 	logCh := bus.Subscribe(EventLog)
 
 	// Publish progress event
-	bus.Publish(&ProgressEvent{
-		BaseEvent: BaseEvent{EventType: EventProgress, Time: time.Now()},
-		JobName:   "test",
+	bus.Publish(&BatchProgressEvent{
+		BaseEvent: BaseEvent{EventType: EventBatchProgress, Time: time.Now()},
+		Label:     "test",
 	})
 
 	// Only progress subscriber should receive it
@@ -125,8 +123,8 @@ func TestEventBus_SubscribeAll(t *testing.T) {
 	allCh := bus.SubscribeAll()
 
 	// Publish different event types
-	bus.Publish(&ProgressEvent{
-		BaseEvent: BaseEvent{EventType: EventProgress, Time: time.Now()},
+	bus.Publish(&BatchProgressEvent{
+		BaseEvent: BaseEvent{EventType: EventBatchProgress, Time: time.Now()},
 	})
 
 	bus.Publish(&LogEvent{
@@ -153,13 +151,13 @@ func TestEventBus_NonBlocking(t *testing.T) {
 	bus := NewEventBus(2) // Small buffer
 	defer bus.Close()
 
-	ch := bus.Subscribe(EventProgress)
+	ch := bus.Subscribe(EventBatchProgress)
 
 	// Fill the buffer
 	for i := 0; i < 10; i++ {
-		bus.Publish(&ProgressEvent{
-			BaseEvent: BaseEvent{EventType: EventProgress, Time: time.Now()},
-			JobName:   "test",
+		bus.Publish(&BatchProgressEvent{
+			BaseEvent: BaseEvent{EventType: EventBatchProgress, Time: time.Now()},
+			Label:     "test",
 		})
 	}
 
@@ -186,7 +184,7 @@ done:
 func TestEventBus_Close(t *testing.T) {
 	bus := NewEventBus(10)
 
-	ch := bus.Subscribe(EventProgress)
+	ch := bus.Subscribe(EventBatchProgress)
 
 	bus.Close()
 
@@ -197,8 +195,8 @@ func TestEventBus_Close(t *testing.T) {
 	}
 
 	// Publishing after close should not panic
-	bus.Publish(&ProgressEvent{
-		BaseEvent: BaseEvent{EventType: EventProgress, Time: time.Now()},
+	bus.Publish(&BatchProgressEvent{
+		BaseEvent: BaseEvent{EventType: EventBatchProgress, Time: time.Now()},
 	})
 }
 

@@ -58,9 +58,6 @@ type SyncUploadParams struct {
 	Tags                  []string               // Applied after upload (non-fatal on failure)
 }
 
-// ProgressCallback is called when job progress updates
-type ProgressCallback func(completed, total int, stage string, jobName string)
-
 // LogCallback is called when a log message is generated
 type LogCallback func(level string, message string, stage string, jobName string)
 
@@ -132,7 +129,6 @@ type Pipeline struct {
 	explicitFilesNoticeOnce sync.Once
 
 	// Callbacks (optional)
-	onProgress    ProgressCallback
 	onLog         LogCallback
 	onStateChange StateChangeCallback
 
@@ -476,11 +472,6 @@ func CheckStateMatchesJobs(stateMgr *state.Manager, statePath string, jobs []mod
 		"pur submit-existing and --state <a new file>. If it is this batch's CSV with rows renamed, moved, "+
 		"added or removed, put the rows back as they were and run again: a new state file would create the "+
 		"jobs this one records a second time", statePath, row, saved, jobs[row-1].JobName, differ, len(jobs)))
-}
-
-// SetProgressCallback sets the progress callback function
-func (p *Pipeline) SetProgressCallback(callback ProgressCallback) {
-	p.onProgress = callback
 }
 
 // SetLogCallback sets the log callback function
