@@ -101,8 +101,8 @@ type JobLister func(ctx context.Context, referenceJobID string) ([]JobInfo, erro
 type DownloadFuncFactory func(jobID string) DownloadFunc
 
 // WatchJob polls a single job until it reaches a terminal status, running a
-// download pass after each status check. Returns nil for Completed, or an
-// error for failure/cancellation.
+// download pass after each status check. Returns nil for Completed with a last
+// download pass that succeeded, or an error for failure/cancellation.
 func WatchJob(ctx context.Context, jobID string, cfg Config, statusFn StatusFunc, downloadFn DownloadFunc, cb *Callbacks) error {
 	cfg.applyDefaults()
 
@@ -128,7 +128,7 @@ func WatchJob(ctx context.Context, jobID string, cfg Config, statusFn StatusFunc
 
 		if TerminalStatuses[lastStatus] {
 			cb.terminal(jobID, lastStatus)
-			return terminalError(lastStatus)
+			return terminalError(jobID, lastStatus, dlErr)
 		}
 	}
 
@@ -161,7 +161,7 @@ func WatchJob(ctx context.Context, jobID string, cfg Config, statusFn StatusFunc
 				dlErr := downloadFn(ctx, jobID)
 				cb.downloadPass(jobID, dlErr)
 				cb.terminal(jobID, lastStatus)
-				return terminalError(lastStatus)
+				return terminalError(jobID, lastStatus, dlErr)
 			}
 
 			// Non-terminal: incremental download
@@ -173,6 +173,7 @@ func WatchJob(ctx context.Context, jobID string, cfg Config, statusFn StatusFunc
 
 // WatchNewerThan discovers all jobs newer than referenceJobID and watches them
 // until all reach terminal status (and no new jobs appear on re-discovery).
+// Returns an error when the last download pass of any of them failed.
 func WatchNewerThan(ctx context.Context, refJobID string, cfg Config, lister JobLister, statusFn StatusFunc, dlFactory DownloadFuncFactory, cb *Callbacks) error {
 	cfg.applyDefaults()
 
@@ -180,6 +181,7 @@ func WatchNewerThan(ctx context.Context, refJobID string, cfg Config, lister Job
 	jobStatus := make(map[string]string)         // last known status
 	jobTerminal := make(map[string]bool)         // reached terminal?
 	jobDownload := make(map[string]DownloadFunc) // cached download closures
+	lastPass := make(map[string]error)           // result of the last download pass
 
 	// Initial discovery
 	jobs, err := lister(ctx, refJobID)
@@ -196,11 +198,11 @@ func WatchNewerThan(ctx context.Context, refJobID string, cfg Config, lister Job
 	}
 
 	// Process all known jobs once immediately
-	processJobs(ctx, jobStatus, jobTerminal, jobDownload, statusFn, cb)
+	processJobs(ctx, jobStatus, jobTerminal, jobDownload, lastPass, statusFn, cb)
 
 	// If all terminal after first pass, exit
 	if allTerminal(jobTerminal, jobStatus) {
-		return nil
+		return lastPassError(lastPass)
 	}
 
 	ticker := time.NewTicker(cfg.Interval)
@@ -226,18 +228,18 @@ func WatchNewerThan(ctx context.Context, refJobID string, cfg Config, lister Job
 			}
 
 			// Process all non-terminal jobs
-			processJobs(ctx, jobStatus, jobTerminal, jobDownload, statusFn, cb)
+			processJobs(ctx, jobStatus, jobTerminal, jobDownload, lastPass, statusFn, cb)
 
 			// Exit once every job, including any discovered this tick, is terminal
 			if allTerminal(jobTerminal, jobStatus) {
-				return nil
+				return lastPassError(lastPass)
 			}
 		}
 	}
 }
 
 // processJobs iterates non-terminal jobs: status check, download pass.
-func processJobs(ctx context.Context, statuses map[string]string, terminal map[string]bool, downloads map[string]DownloadFunc, statusFn StatusFunc, cb *Callbacks) {
+func processJobs(ctx context.Context, statuses map[string]string, terminal map[string]bool, downloads map[string]DownloadFunc, lastPass map[string]error, statusFn StatusFunc, cb *Callbacks) {
 	for jobID := range statuses {
 		if terminal[jobID] {
 			continue
@@ -256,6 +258,7 @@ func processJobs(ctx context.Context, statuses map[string]string, terminal map[s
 		}
 
 		dlErr := downloads[jobID](ctx, jobID)
+		lastPass[jobID] = dlErr
 		cb.downloadPass(jobID, dlErr)
 
 		if TerminalStatuses[status] {
@@ -282,10 +285,24 @@ func checkStatus(ctx context.Context, jobID string, fn StatusFunc) (string, erro
 	return fn(reqCtx, jobID)
 }
 
-// terminalError returns nil for Completed, error for anything else.
-func terminalError(status string) error {
-	if status == StatusCompleted {
-		return nil
+// terminalError is a finished job's result: nil only for Completed with a last
+// download pass that succeeded.
+func terminalError(jobID, status string, dlErr error) error {
+	if status != StatusCompleted {
+		return fmt.Errorf("job reached terminal status: %s", status)
 	}
-	return fmt.Errorf("job reached terminal status: %s", status)
+	return lastPassError(map[string]error{jobID: dlErr})
+}
+
+// lastPassError returns an error when a job's last download pass failed. That
+// pass is the one that counts: a job that completed while its results failed to
+// download, or while the user cancelled that download, was not watched to a
+// good end.
+func lastPassError(lastPass map[string]error) error {
+	for jobID, err := range lastPass {
+		if err != nil {
+			return fmt.Errorf("job %s: last download pass failed: %w", jobID, err)
+		}
+	}
+	return nil
 }

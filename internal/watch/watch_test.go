@@ -54,6 +54,18 @@ func errorDownload(_ context.Context, _ string) error {
 	return fmt.Errorf("download failed")
 }
 
+// failFirstDownload returns an error on the first download pass only.
+func failFirstDownload() DownloadFunc {
+	failed := false
+	return func(context.Context, string) error {
+		if !failed {
+			failed = true
+			return fmt.Errorf("download failed")
+		}
+		return nil
+	}
+}
+
 // countingDownload counts how many times it was called.
 func countingDownload(counter *int) DownloadFunc {
 	var mu sync.Mutex
@@ -230,15 +242,23 @@ func TestWatchJob(t *testing.T) {
 		},
 		{
 			// Download always fails, but the loop should continue until terminal.
-			name:     "download error continues",
-			status:   mockStatusSequence("Running", "Completed"),
-			download: errorDownload,
+			// The job completed, and its results are not here.
+			name:       "download error continues",
+			status:     mockStatusSequence("Running", "Completed"),
+			download:   errorDownload,
+			wantAnyErr: true,
 			check: func(t *testing.T, log *callbackLog, _ int) {
 				// Should have recorded download errors via callback
 				if len(log.DownloadPasses) < 2 {
 					t.Errorf("expected at least 2 download passes, got %d", len(log.DownloadPasses))
 				}
 			},
+		},
+		{
+			// Only the last pass counts: it fetches what an earlier one did not.
+			name:     "earlier download error made good",
+			status:   mockStatusSequence("Running", "Completed"),
+			download: failFirstDownload(),
 		},
 		{
 			// Verifies a nil Callbacks pointer doesn't panic.
@@ -311,6 +331,7 @@ func TestWatchNewerThan(t *testing.T) {
 		download DownloadFunc // nil: countingDownload(&dlCount)
 		nilCB    bool
 		timeout  time.Duration
+		wantErr  string // the whole error; "" for none
 		check    func(t *testing.T, log *callbackLog, dlCount int)
 	}{
 		{
@@ -387,6 +408,30 @@ func TestWatchNewerThan(t *testing.T) {
 			nilCB:    true,
 			timeout:  500 * time.Millisecond,
 		},
+		{
+			// Every job is still watched to its end.
+			name:   "last download pass of one job failed",
+			lister: mockLister(JobInfo{ID: "j1", Name: "Job1"}, JobInfo{ID: "j2", Name: "Job2"}),
+			status: mockStatusSequence("Completed"),
+			download: func(ctx context.Context, jobID string) error {
+				if jobID == "j1" {
+					return errorDownload(ctx, jobID)
+				}
+				return nil
+			},
+			wantErr: "job j1: last download pass failed: download failed",
+			check: func(t *testing.T, log *callbackLog, _ int) {
+				if len(log.Terminals) != 2 {
+					t.Errorf("expected 2 terminal callbacks, got %d", len(log.Terminals))
+				}
+			},
+		},
+		{
+			name:     "earlier download error made good",
+			lister:   mockLister(JobInfo{ID: "j1", Name: "Job1"}),
+			status:   completeOnCall(2),
+			download: failFirstDownload(),
+		},
 	}
 
 	for _, tc := range tests {
@@ -411,8 +456,8 @@ func TestWatchNewerThan(t *testing.T) {
 
 			err := WatchNewerThan(ctx, "ref1", shortConfig(), tc.lister, tc.status,
 				simpleFactory(download), cb)
-			if err != nil {
-				t.Fatalf("expected nil, got: %v", err)
+			if got := fmt.Sprint(err); err != nil && got != tc.wantErr || err == nil && tc.wantErr != "" {
+				t.Fatalf("got error %v, want %q", err, tc.wantErr)
 			}
 			if tc.check != nil {
 				tc.check(t, &log, dlCount)
