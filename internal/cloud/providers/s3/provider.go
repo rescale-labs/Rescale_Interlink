@@ -3,7 +3,6 @@
 package s3
 
 import (
-	"context"
 	"fmt"
 	"sync"
 
@@ -83,7 +82,7 @@ func (p *Provider) SetRetryObserver(obs cloud.RetryObserver) {
 // The client is cached for reuse across operations.
 // Uses stored fileInfo for cross-storage credential fetching if available.
 // Thread-safe: uses mutex protection.
-func (p *Provider) getOrCreateS3Client(ctx context.Context) (*S3Client, error) {
+func (p *Provider) getOrCreateS3Client() (*S3Client, error) {
 	p.s3ClientMu.Lock()
 	defer p.s3ClientMu.Unlock()
 
@@ -104,10 +103,10 @@ func (p *Provider) getOrCreateS3Client(ctx context.Context) (*S3Client, error) {
 // getOrCreateS3ClientForFile returns an S3 client with file-specific credentials.
 // This is used for downloads where we need credentials for the file's storage,
 // which may be different from the user's default storage (e.g., job outputs).
-func (p *Provider) getOrCreateS3ClientForFile(ctx context.Context, fileInfo *models.CloudFile) (*S3Client, error) {
+func (p *Provider) getOrCreateS3ClientForFile(fileInfo *models.CloudFile) (*S3Client, error) {
 	// If no fileInfo provided, fall back to default client
 	if fileInfo == nil {
-		return p.getOrCreateS3Client(ctx)
+		return p.getOrCreateS3Client()
 	}
 
 	// Create a client with file-specific credentials

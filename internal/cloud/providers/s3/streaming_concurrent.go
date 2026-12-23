@@ -46,7 +46,7 @@ func (p *Provider) UploadLimits() resources.UploadLimits {
 // Metadata stores `iv` (base64) for Rescale decryption compatibility.
 func (p *Provider) InitStreamingUpload(ctx context.Context, params transfer.StreamingUploadInitParams) (*transfer.StreamingUpload, error) {
 	// Get or create S3 client
-	s3Client, err := p.getOrCreateS3Client(ctx)
+	s3Client, err := p.getOrCreateS3Client()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get S3 client: %w", err)
 	}
@@ -277,7 +277,7 @@ func (p *Provider) AbortUploadByID(ctx context.Context, uploadID, storagePath st
 		return nil
 	}
 
-	s3Client, err := p.getOrCreateS3Client(ctx)
+	s3Client, err := p.getOrCreateS3Client()
 	if err != nil {
 		return fmt.Errorf("failed to get S3 client: %w", err)
 	}
@@ -292,7 +292,7 @@ func (p *Provider) AbortUploadByID(ctx context.Context, uploadID, storagePath st
 // Uses CBC chaining with InitialIV and CurrentIV for resume support.
 func (p *Provider) InitStreamingUploadFromState(ctx context.Context, params transfer.StreamingUploadResumeParams) (*transfer.StreamingUpload, error) {
 	// Get or create S3 client
-	s3Client, err := p.getOrCreateS3Client(ctx)
+	s3Client, err := p.getOrCreateS3Client()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get S3 client: %w", err)
 	}
@@ -340,7 +340,7 @@ func (p *Provider) InitStreamingUploadFromState(ctx context.Context, params tran
 // Returns (exists, error) where exists=false means upload expired and should start fresh.
 func (p *Provider) ValidateStreamingUploadExists(ctx context.Context, uploadID, storagePath string) (bool, error) {
 	// Get or create S3 client
-	s3Client, err := p.getOrCreateS3Client(ctx)
+	s3Client, err := p.getOrCreateS3Client()
 	if err != nil {
 		return false, fmt.Errorf("failed to get S3 client: %w", err)
 	}
@@ -386,7 +386,7 @@ func isNoSuchUpload(err error) bool {
 // Returns: formatVersion (0=legacy, 1=HKDF streaming, 2=CBC streaming), fileId (base64), partSize, iv, error
 // Both new uploads (IV/CBC) and old uploads (HKDF) are supported for download.
 func (p *Provider) DetectFormat(ctx context.Context, remotePath string) (int, string, int64, []byte, error) {
-	s3Client, err := p.getOrCreateS3Client(ctx)
+	s3Client, err := p.getOrCreateS3Client()
 	if err != nil {
 		return 0, "", 0, nil, fmt.Errorf("failed to get S3 client: %w", err)
 	}
@@ -407,7 +407,7 @@ func (p *Provider) DetectFormat(ctx context.Context, remotePath string) (int, st
 // This is for backward compatibility with files uploaded before v3.2.0.
 // Format metadata (fileId, partSize) is read from S3 object metadata.
 func (p *Provider) DownloadStreaming(ctx context.Context, remotePath, localPath string, masterKey []byte, progressCallback cloud.ProgressCallback) error {
-	s3Client, err := p.getOrCreateS3Client(ctx)
+	s3Client, err := p.getOrCreateS3Client()
 	if err != nil {
 		return fmt.Errorf("failed to get S3 client: %w", err)
 	}
@@ -454,7 +454,7 @@ func (p *Provider) DownloadStreaming(ctx context.Context, remotePath, localPath 
 // This is used by the concurrent download orchestrator to calculate the number of parts.
 func (p *Provider) GetEncryptedSize(ctx context.Context, remotePath string) (int64, string, error) {
 	// Get or create S3 client
-	s3Client, err := p.getOrCreateS3Client(ctx)
+	s3Client, err := p.getOrCreateS3Client()
 	if err != nil {
 		return 0, "", fmt.Errorf("failed to get S3 client: %w", err)
 	}
@@ -514,7 +514,7 @@ func versionFromFirstByte(ctx context.Context, s3Client *S3Client, remotePath st
 // Wraps request+read+close in single retry with progress rollback on failure.
 func (p *Provider) DownloadEncryptedRange(ctx context.Context, remotePath string, offset, length int64, version string, progressCallback func(int64)) ([]byte, string, error) {
 	// Get or create S3 client
-	s3Client, err := p.getOrCreateS3Client(ctx)
+	s3Client, err := p.getOrCreateS3Client()
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to get S3 client: %w", err)
 	}

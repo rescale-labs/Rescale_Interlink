@@ -42,7 +42,7 @@ var _ transfer.LegacyDownloader = (*Provider)(nil)
 // Uses S3Client with file-specific credentials for cross-storage downloads.
 func (p *Provider) DownloadEncryptedFile(ctx context.Context, params transfer.LegacyDownloadParams) error {
 	// Get or create S3 client with file-specific credentials (for cross-storage downloads)
-	s3Client, err := p.getOrCreateS3ClientForFile(ctx, params.FileInfo)
+	s3Client, err := p.getOrCreateS3ClientForFile(params.FileInfo)
 	if err != nil {
 		return fmt.Errorf("failed to get S3 client: %w", err)
 	}

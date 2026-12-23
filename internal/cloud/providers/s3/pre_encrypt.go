@@ -38,7 +38,7 @@ var _ transfer.PreEncryptUploader = (*Provider)(nil)
 // Uses S3Client directly instead of wrapping state.S3Uploader.
 func (p *Provider) UploadEncryptedFile(ctx context.Context, params transfer.EncryptedFileUploadParams) (*cloud.UploadResult, error) {
 	// Get or create S3 client
-	s3Client, err := p.getOrCreateS3Client(ctx)
+	s3Client, err := p.getOrCreateS3Client()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get S3 client: %w", err)
 	}
