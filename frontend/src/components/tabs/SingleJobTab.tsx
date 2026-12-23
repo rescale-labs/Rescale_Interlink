@@ -21,7 +21,7 @@ import { useJobStore, useConfigStore } from '../../stores'
 import type { JobSpec } from '../../stores'
 import { useSingleJobStore } from '../../stores/singleJobStore'
 import { useRunStore } from '../../stores/runStore'
-import { isTerminalRunState } from '../../types/run'
+import { isTerminalRunState, NO_RESULT } from '../../types/run'
 import { TemplateBuilder, RefusedQueuedRun, RemoteFilePicker, JobsTable, SelectedFilesList } from '../widgets'
 import { normalizeJobSpec } from '../../utils/jobs'
 import * as App from '../../../wailsjs/go/wailsapp/App'
@@ -118,11 +118,7 @@ export function SingleJobTab() {
     if (runStatus && isTerminalRunState(runStatus) && state === 'executing') {
       // An unconfirmed creation ends the workflow like a completion does; it is
       // the results view, not the step, that says the job may not exist.
-      if (runStatus === 'failed' || runStatus === 'cancelled') {
-        setState('failed')
-      } else {
-        setState('completed')
-      }
+      setState(runStatus === 'completed' || runStatus === 'unconfirmed' ? 'completed' : 'failed')
     }
   }, [runStatus, state, setState])
 
@@ -957,15 +953,17 @@ export function SingleJobTab() {
       )
     }
 
-    // Failed
+    // Failed, or over with nothing to say how
     if (state === 'failed') {
+      const noResult = runStatus === 'interrupted'
+      const reason = noResult ? NO_RESULT : error
       return (
         <div className="flex flex-col items-center justify-center h-full">
           <XCircleIcon className="w-16 h-16 text-red-500 mb-4" />
-          <h3 className="text-lg font-semibold text-red-600 mb-2">Job Submission Failed</h3>
-          {error && (
+          <h3 className="text-lg font-semibold text-red-600 mb-2">{noResult ? 'Job Ended without a Result' : 'Job Submission Failed'}</h3>
+          {reason && (
             <div className="max-w-md mb-6 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded text-red-700 dark:text-red-400 text-sm">
-              {error}
+              {reason}
             </div>
           )}
           <button

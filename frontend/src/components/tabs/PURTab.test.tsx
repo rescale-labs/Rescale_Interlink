@@ -345,6 +345,17 @@ describe('PURTab results for unconfirmed creations', () => {
   })
 })
 
+it.each(['auto', 'monitor'] as const)('PURTab does not call a run without a result complete (%s view)', (purViewMode) => {
+  useRunStore.getState().registerRun('run_1', 'pur', 1, [{ ...doneRow('Run_1'), submitStatus: 'pending', jobId: '' }])
+  useRunStore.setState((s) => ({ activeRun: { ...s.activeRun!, status: 'interrupted' }, purViewMode }))
+
+  render(<PURTab />)
+
+  expect(screen.getByText('Pipeline Ended without a Result')).toBeInTheDocument()
+  if (purViewMode === 'monitor') fireEvent.click(screen.getByRole('button', { name: 'View Results' }))
+  expect(screen.getByText(/^The run ended without reporting a result\. Check Activity Logs/)).toBeInTheDocument()
+})
+
 it('PURTab stays on the step with its jobs when the backend refuses a start, and says why', async () => {
   app.StartBulkRunWithOptions.mockRejectedValueOnce('FAKE: the new connection settings are not in use yet')
   useJobStore.setState({ workflowState: 'jobsValidated', scannedJobs: [{ ...DEFAULT_JOB_TEMPLATE }] })

@@ -116,6 +116,15 @@ describe('SingleJobTab with an unconfirmed creation', () => {
     expect(screen.queryByText(/could not be confirmed as created/)).toBeNull()
   })
 
+  it('says that a run ended without a result, and does not call it submitted', () => {
+    singleRun('interrupted', [row({ submitStatus: 'pending', status: 'pending', jobId: '' })])
+
+    render(<SingleJobTab />)
+
+    expect(screen.getByText('Job Ended without a Result')).toBeInTheDocument()
+    expect(screen.getByText(/^The run ended without reporting a result\. Check Activity Logs/)).toBeInTheDocument()
+  })
+
   it('leaves an ordinary completed single job alone', () => {
     singleRun('completed', [row()])
 

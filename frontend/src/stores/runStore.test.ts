@@ -315,6 +315,35 @@ describe('runStore finalization: completion event', () => {
   })
 })
 
+// A run that never began, or that stopped on the way, leaves jobs pending.
+describe('runStore finalization: jobs the backend gives no end for', () => {
+  const pending = [baseRow({ jobName: 'job_1' }), baseRow({ jobName: 'job_2' })]
+
+  it.each([
+    ['whose jobs are still pending', { totalJobs: 2, successJobs: 0 }],
+    ['with one job of two done', { totalJobs: 2, successJobs: 1 }],
+    ['it knows nothing about', { totalJobs: 0, successJobs: 0 }],
+  ])('does not call an idle poll of a run %s a completion', async (_, counts) => {
+    app.GetJobRows.mockResolvedValue(pending)
+    app.GetRunStatus.mockResolvedValue({ state: 'idle', failedJobs: 0, unconfirmedJobs: 0, ...counts })
+
+    useRunStore.getState().registerRun('run_i', 'pur', 2, pending)
+    useRunStore.getState().startPolling(60_000)
+
+    await vi.waitFor(() => expect(useRunStore.getState().completedRuns).toHaveLength(1))
+    expect(useRunStore.getState().completedRuns[0].finalStatus).toBe('interrupted')
+    expect(useRunStore.getState().activeRun?.status).toBe('interrupted')
+  })
+
+  it('nor a completion event that leaves them out', () => {
+    useRunStore.getState().setupEventListeners()
+    useRunStore.getState().registerRun('run_i', 'pur', 2, pending)
+    runtime.handlers.get('interlink:complete')!(completeEvent({ totalJobs: 2 }))
+
+    expect(useRunStore.getState().completedRuns[0].finalStatus).toBe('interrupted')
+  })
+})
+
 describe('runStore finalization: polling fallback', () => {
   it('records an unconfirmed run when the completion event never arrives', async () => {
     const rows = [unconfirmedRow('job_1'), unconfirmedRow('job_2')]

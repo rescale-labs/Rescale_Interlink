@@ -249,7 +249,7 @@ export const useRunStore = create<RunStore>((set, get) => ({
   setPurViewMode: (mode) => set({ purViewMode: mode }),
 
   cancelRun: async () => {
-    const { activeRun, stopPolling } = get()
+    const { activeRun } = get()
     if (!activeRun || activeRun.status !== 'active') return
 
     // Set cancelled at once, before the backend confirms it
@@ -270,32 +270,11 @@ export const useRunStore = create<RunStore>((set, get) => ({
     // Give the interlink:complete event 5s to reconcile
     await sleep(5000)
 
-    // If still in cancelled state (complete event didn't override), force-finalize
-    const current = get().activeRun
-    if (current && current.status === 'cancelled') {
-      stopPolling()
-      const { completed: completedCount, failed: failedCount, unconfirmed } = countRows(current.jobRows)
-
-      const completedRun: CompletedRun = {
-        runId: current.runId,
-        runType: current.runType,
-        startTime: current.startTime,
-        totalJobs: current.totalJobs,
-        completedJobs: completedCount,
-        failedJobs: failedCount,
-        unconfirmedJobs: unconfirmed,
-        durationMs: Date.now() - current.startTime,
-        jobRows: [...current.jobRows],
-        finalStatus: 'cancelled',
-      }
-
-      set((prev) => ({
-        activeRun: { ...current, status: 'cancelled' as RunState, completedJobs: completedCount, failedJobs: failedCount },
-        completedRuns: [completedRun, ...prev.completedRuns].slice(0, MAX_COMPLETED_RUNS),
-      }))
-
-      try { localStorage.removeItem(ACTIVE_RUN_KEY) } catch { /* ignore */ }
-    }
+    if (get().activeRun?.runId !== activeRun.runId) return
+    finishRun(null)
+    // A pipeline that is still stopping will send its completion event, which
+    // starts the queued run. One that never began sends none.
+    if (get().queuedJob && (await App.GetRunStatus()).state !== 'running') startQueued()
   },
 
   setupEventListeners: () => {
@@ -371,63 +350,8 @@ export const useRunStore = create<RunStore>((set, get) => ({
     })
 
     const unsubComplete = EventsOn(EVENT_NAMES.COMPLETE, (data: CompleteEventDTO) => {
-      const { activeRun, queuedJob, queueStatus, stopPolling } = get()
-      if (!activeRun) return
-
-      stopPolling()
-
-      const {
-        completed: completedCount,
-        failed: failedCount,
-        unconfirmed: unconfirmedCount,
-      } = terminalCounts(data, activeRun.jobRows)
-
-      // Determine final status — respect if already set to 'cancelled'
-      let finalStatus: CompletedRun['finalStatus']
-      if (activeRun.status === 'cancelled') {
-        finalStatus = 'cancelled'
-      } else if (failedCount > 0) {
-        finalStatus = 'failed'
-      } else if (unconfirmedCount > 0) {
-        // Nothing failed, but the platform may hold jobs this run cannot
-        // account for: not a completion.
-        finalStatus = 'unconfirmed'
-      } else {
-        finalStatus = 'completed'
-      }
-
-      const completedRun: CompletedRun = {
-        runId: activeRun.runId,
-        runType: activeRun.runType,
-        startTime: activeRun.startTime,
-        totalJobs: activeRun.totalJobs,
-        completedJobs: completedCount,
-        failedJobs: failedCount,
-        unconfirmedJobs: unconfirmedCount,
-        durationMs: Date.now() - activeRun.startTime,
-        jobRows: [...activeRun.jobRows],
-        finalStatus,
-      }
-
-      set((prev) => ({
-        activeRun: prev.activeRun ? {
-          ...prev.activeRun,
-          status: finalStatus as RunState,
-          completedJobs: completedCount,
-          failedJobs: failedCount,
-          unconfirmedJobs: unconfirmedCount,
-          durationMs: Date.now() - prev.activeRun.startTime,
-        } : null,
-        completedRuns: [completedRun, ...prev.completedRuns].slice(0, MAX_COMPLETED_RUNS),
-      }))
-
-      try { localStorage.removeItem(ACTIVE_RUN_KEY) } catch { /* ignore */ }
-
-      // Auto-start the queued job, retrying with backoff. A refused one waits
-      // for the user.
-      if (queuedJob && !queueStatus?.startsWith('failed')) {
-        startQueuedJobWithRetry()
-      }
+      finishRun(data)
+      startQueued()
     })
 
     set({ _eventListenersSetup: true })
@@ -604,59 +528,11 @@ export const useRunStore = create<RunStore>((set, get) => ({
           }
         })
 
-        // Check for terminal state — finalize if complete event hasn't already
+        // The run is over, and its completion event may never come
         if (status.state === 'completed' || status.state === 'failed' ||
             status.state === 'unconfirmed' || status.state === 'idle') {
-          const currentRun = get().activeRun
-          if (currentRun && currentRun.status === 'active') {
-            // Poll detected completion — finalize the run
-            const { stopPolling } = get()
-            stopPolling()
-
-            const jobRows = currentRun.jobRows
-            const {
-              completed: completedCount,
-              failed: failedCount,
-              unconfirmed: unconfirmedCount,
-            } = terminalCounts(status, jobRows)
-
-            let finalStatus: CompletedRun['finalStatus']
-            if (failedCount > 0) {
-              finalStatus = 'failed'
-            } else if (unconfirmedCount > 0) {
-              // An idle poll over unresolved creations is not a completion.
-              finalStatus = 'unconfirmed'
-            } else {
-              finalStatus = 'completed'
-            }
-
-            const completedRun: CompletedRun = {
-              runId: currentRun.runId,
-              runType: currentRun.runType,
-              startTime: currentRun.startTime,
-              totalJobs: currentRun.totalJobs,
-              completedJobs: completedCount,
-              failedJobs: failedCount,
-              unconfirmedJobs: unconfirmedCount,
-              durationMs: Date.now() - currentRun.startTime,
-              jobRows: [...jobRows],
-              finalStatus,
-            }
-
-            set((prev) => ({
-              activeRun: prev.activeRun ? {
-                ...prev.activeRun,
-                status: finalStatus as RunState,
-                completedJobs: completedCount,
-                failedJobs: failedCount,
-                unconfirmedJobs: unconfirmedCount,
-                durationMs: Date.now() - prev.activeRun.startTime,
-              } : null,
-              completedRuns: [completedRun, ...prev.completedRuns].slice(0, MAX_COMPLETED_RUNS),
-            }))
-
-            try { localStorage.removeItem(ACTIVE_RUN_KEY) } catch { /* ignore */ }
-          }
+          finishRun(status)
+          startQueued()
         }
       } catch (err) {
         console.error('runStore: poll failed:', err)
@@ -678,6 +554,51 @@ export const useRunStore = create<RunStore>((set, get) => ({
     }
   },
 }))
+
+// Ends the active run with the counts of the backend's report, or of the rows
+// where there is none.
+function finishRun(report: Parameters<typeof terminalCounts>[0]) {
+  const { activeRun, completedRuns, stopPolling } = useRunStore.getState()
+  // Once per run: its completion event can come after a poll or a cancel ended it.
+  if (!activeRun || completedRuns.some((r) => r.runId === activeRun.runId)) return
+  stopPolling()
+
+  const { runId, runType, startTime, totalJobs, jobRows } = activeRun
+  const { completed, failed, unconfirmed } = terminalCounts(report, jobRows)
+  let finalStatus: CompletedRun['finalStatus'] = 'completed'
+  if (activeRun.status === 'cancelled') {
+    finalStatus = 'cancelled'
+  } else if (failed > 0) {
+    finalStatus = 'failed'
+  } else if (unconfirmed > 0) {
+    // Nothing failed, but the platform may hold jobs this run cannot account
+    // for: not a completion.
+    finalStatus = 'unconfirmed'
+  } else if (completed < totalJobs) {
+    // Over with jobs nobody has heard the end of
+    finalStatus = 'interrupted'
+  }
+
+  const outcome = {
+    completedJobs: completed,
+    failedJobs: failed,
+    unconfirmedJobs: unconfirmed,
+    durationMs: Date.now() - startTime,
+  }
+  useRunStore.setState({
+    activeRun: { ...activeRun, ...outcome, status: finalStatus },
+    completedRuns: [{ runId, runType, startTime, totalJobs, jobRows, ...outcome, finalStatus }, ...completedRuns]
+      .slice(0, MAX_COMPLETED_RUNS),
+  })
+  try { localStorage.removeItem(ACTIVE_RUN_KEY) } catch { /* ignore */ }
+}
+
+// Starts the queued run once the one before it is over. A refused one waits for
+// the user.
+function startQueued() {
+  const { queuedJob, queueStatus } = useRunStore.getState()
+  if (queuedJob && queueStatus !== 'starting' && !queueStatus?.startsWith('failed')) void startQueuedJobWithRetry()
+}
 
 // Auto-start of the queued job, retrying with backoff
 async function startQueuedJobWithRetry(maxAttempts = 5) {

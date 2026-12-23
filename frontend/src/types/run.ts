@@ -6,11 +6,16 @@ import type { wailsapp } from '../../wailsjs/go/models'
 export type RunType = 'pur' | 'single'
 // 'unconfirmed': the run is over and nothing failed, but the platform never
 // confirmed one or more job creations. It is terminal, and it is not a success.
+// 'interrupted': the run is over, and nothing says how one or more jobs ended.
 export type RunState = 'active' | 'completed' | 'failed' | 'cancelled' | 'interrupted' | 'unconfirmed'
 
 export function isTerminalRunState(status: RunState): boolean {
-  return status === 'completed' || status === 'failed' || status === 'cancelled' || status === 'unconfirmed'
+  return status !== 'active'
 }
+
+// What a tab says of a run that ended 'interrupted'
+export const NO_RESULT =
+  'The run ended without reporting a result. Check Activity Logs, and the platform for its jobs, before starting it again.'
 
 export interface ActiveRun {
   runId: string

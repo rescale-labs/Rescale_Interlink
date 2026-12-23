@@ -21,7 +21,7 @@ import {
 import clsx from 'clsx'
 import { useJobStore, useConfigStore, useRunStore, isUnconfirmedRow, isFailedRow, isCompletedRow, DEFAULT_JOB_TEMPLATE } from '../../stores'
 import type { JobRow, PipelineLogEntry, PipelineStageStats, WorkflowState } from '../../types/jobs'
-import { isTerminalRunState, type RunState } from '../../types/run'
+import { isTerminalRunState, NO_RESULT, type RunState } from '../../types/run'
 import { wailsapp } from '../../../wailsjs/go/models'
 import { TemplateBuilder, DOEBuilder, JobsTable, StatsBar, PipelineStageSummary, PipelineLogPanel, ErrorSummary, RefusedQueuedRun, RemoteFilePicker, SelectedFilesList } from '../widgets'
 import { formatDuration } from '../../utils/formatDuration'
@@ -594,6 +594,7 @@ export function PURTab() {
                 : status === 'failed' ? 'Pipeline Failed'
                 : status === 'cancelled' ? 'Pipeline Cancelled'
                 : status === 'unconfirmed' ? 'Pipeline Finished with Unconfirmed Creations'
+                : status === 'interrupted' ? 'Pipeline Ended without a Result'
                 : 'Pipeline Status'}
             </h3>
             <p className="text-sm text-gray-500">
@@ -663,24 +664,27 @@ export function PURTab() {
   // standalone Run Results view. cancelledCount is null on the surfaces that do
   // not report a cancelled tally at all, which is not the same as reporting zero.
   const renderPipelineResultsView = ({
-    rows, completedCount, failedCount, unconfirmedCount, wasCancelled, cancelledCount, logs,
+    rows, completedCount, failedCount, unconfirmedCount, noResult, wasCancelled, cancelledCount, logs,
   }: {
     rows: JobRow[]
     completedCount: number
     failedCount: number
     unconfirmedCount: number
+    noResult: boolean
     wasCancelled: boolean
     cancelledCount: number | null
     logs: PipelineLogEntry[]
   }) => {
-    const allSuccess = failedCount === 0 && unconfirmedCount === 0
+    const allSuccess = failedCount === 0 && unconfirmedCount === 0 && !noResult
     const headline = wasCancelled
       ? 'Pipeline Cancelled'
       : allSuccess
         ? 'Pipeline Complete!'
         : failedCount > 0
           ? 'Pipeline Complete with Errors'
-          : 'Pipeline Finished with Unconfirmed Creations'
+          : noResult
+            ? 'Pipeline Ended without a Result'
+            : 'Pipeline Finished with Unconfirmed Creations'
 
     return (
       <div className="p-6">
@@ -699,6 +703,12 @@ export function PURTab() {
             {cancelledCount !== null && `, ${cancelledCount} cancelled`}
           </p>
         </div>
+
+        {noResult && (
+          <div className="mb-6 p-4 rounded border border-yellow-300 bg-yellow-50 dark:border-yellow-800 dark:bg-yellow-900/20 text-sm text-yellow-800 dark:text-yellow-300">
+            {NO_RESULT}
+          </div>
+        )}
 
         {unconfirmedCount > 0 && (
           <div className="mb-6 p-4 rounded border border-yellow-300 bg-yellow-50 dark:border-yellow-800 dark:bg-yellow-900/20 text-sm text-yellow-800 dark:text-yellow-300">
@@ -1636,6 +1646,7 @@ export function PURTab() {
         completedCount,
         failedCount,
         unconfirmedCount,
+        noResult: runData?.status === 'interrupted',
         wasCancelled,
         cancelledCount: wasCancelled
           ? displayRows.length - completedCount - failedCount - unconfirmedCount
@@ -1708,6 +1719,7 @@ export function PURTab() {
       completedCount: activeRun.completedJobs,
       failedCount: activeRun.failedJobs,
       unconfirmedCount: activeRun.unconfirmedJobs,
+      noResult: activeRun.status === 'interrupted',
       wasCancelled: activeRun.status === 'cancelled',
       cancelledCount: null,
       logs: activeRun.pipelineLogs,

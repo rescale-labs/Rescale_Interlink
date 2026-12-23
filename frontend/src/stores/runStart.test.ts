@@ -24,6 +24,7 @@ const app = vi.hoisted(() => ({
   StartSingleJob: vi.fn(() => Promise.resolve('single_1')),
   GetRunStatus: vi.fn(() => Promise.resolve({ state: 'idle' })),
   GetJobRows: vi.fn(() => Promise.resolve([])),
+  CancelRun: vi.fn(() => Promise.resolve()),
 }))
 vi.mock('../../wailsjs/go/wailsapp/App', () => app)
 
@@ -255,6 +256,47 @@ it.each(starts)('$name rejected by the backend keeps its jobs and can be made ag
   expect(s.call.mock.calls[1]).toEqual(s.call.mock.calls[0])
   expect(useRunStore.getState().activeRun?.runId).toBe(await s.call.mock.results[1].value)
   expect(useRunStore.getState().queuedJob).toBeNull()
+})
+
+describe('a queued run starts when the run before it ends', () => {
+  const run0 = () => {
+    useRunStore.getState().setupEventListeners()
+    useRunStore.getState().registerRun('run_0', 'pur', 1, [])
+    useRunStore.setState({
+      queuedJob: { runType: 'pur', source: [], input: { jobs: [job], opts: {} as wailsapp.PURRunOptionsDTO } }, queueStatus: 'queued',
+    })
+  }
+
+  it('without a completion event', async () => {
+    run0()
+    useRunStore.getState().startPolling(3000) // GetRunStatus says idle
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(app.StartBulkRunWithOptions).toHaveBeenCalledTimes(1)
+    expect(useRunStore.getState().activeRun?.runId).toBe('run_1')
+  })
+
+  it('cancelled before its pipeline began', async () => {
+    run0()
+    void useRunStore.getState().cancelRun()
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(app.StartBulkRunWithOptions).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancelled, however long its pipeline takes to stop, and is listed once', async () => {
+    app.GetRunStatus.mockResolvedValue({ state: 'running' })
+    run0()
+    void useRunStore.getState().cancelRun()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(useRunStore.getState().queueStatus).toBe('queued')
+
+    app.GetRunStatus.mockResolvedValue({ state: 'idle' })
+    runtime.handlers.get('interlink:complete')!({ totalJobs: 1, successJobs: 0, failedJobs: 0, unconfirmedJobs: 0 })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(app.StartBulkRunWithOptions).toHaveBeenCalledTimes(1)
+    expect(useRunStore.getState().completedRuns.filter((r) => r.runId === 'run_0')).toHaveLength(1)
+  })
 })
 
 describe('a queued run that was refused', () => {
