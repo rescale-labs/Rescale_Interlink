@@ -114,6 +114,45 @@ func TestRefreshHoldsNoLockWhileItBuildsTheClient(t *testing.T) {
 	}
 }
 
+// A wrong proxy can take many seconds to answer, and the user corrects it
+// meanwhile. The failure is then of settings nobody uses, and is not reported:
+// the refresh of the correction answers for the ones in use.
+func TestAFailedRefreshOfReplacedSettingsIsNoError(t *testing.T) {
+	engine, err := NewEngine(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replace := func() {}
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		replace()
+		w.WriteHeader(http.StatusProxyAuthRequired)
+	}))
+	defer proxy.Close()
+	throughProxy := func(password string) {
+		engine.ChangeConfig(func(cfg *config.Config) {
+			cfg.ProxyMode, cfg.ProxyHost = "basic", "127.0.0.1"
+			cfg.ProxyPort = proxy.Listener.Addr().(*net.TCPAddr).Port
+			cfg.ProxyUser, cfg.ProxyPassword, cfg.ProxyWarmup = "user", password, true
+		})
+	}
+
+	throughProxy("wrong")
+	replace = func() { engine.ChangeConfig(func(cfg *config.Config) { cfg.ProxyMode = "no-proxy" }) }
+	if err := engine.RefreshAPIClient(); err != nil {
+		t.Errorf("the settings were replaced before their proxy refused them: %v, want no error", err)
+	}
+
+	// Another wrong proxy setting is no correction, but its own refresh says so.
+	throughProxy("wrong")
+	replace = func() { throughProxy("wrong too") }
+	if err := engine.RefreshAPIClient(); err != nil {
+		t.Errorf("the refresh of the first wrong password: %v, want no error", err)
+	}
+	if err := engine.RefreshAPIClient(); err == nil {
+		t.Error("the refresh of the second wrong password, which is still set, reports no error")
+	}
+}
+
 // A refresh that fails leaves the engine with the client of the earlier
 // settings, so applying the same settings again asks for a client again; once
 // one was built, they do not. Neither does any other setting, from the first

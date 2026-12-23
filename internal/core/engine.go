@@ -198,9 +198,17 @@ func (e *Engine) ClientServes(cfg *config.Config) error {
 // the engine to it. No lock is held while it is built: api.NewClient can take 15
 // seconds or more as a proxy warms up, and everything that calls GetConfig or
 // API would freeze for as long.
+//
+// Settings can be replaced while their client is built. It is then of no use
+// and dropped, and that it could not be built is no error: the settings that
+// replaced them have a refresh of their own, or their client is still in use.
 func (e *Engine) RefreshAPIClient() error {
-	apiClient, err := api.NewClient(e.GetConfig())
+	cfg := e.GetConfig()
+	apiClient, err := api.NewClient(cfg)
 	if err != nil {
+		if !sameAPIClient(cfg, e.GetConfig()) {
+			return nil
+		}
 		return fmt.Errorf("failed to create API client: %w", err)
 	}
 	if !e.useAPIClient(apiClient) {
