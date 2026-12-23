@@ -1,4 +1,4 @@
-package mesainit
+package launch
 
 import (
 	"os"
@@ -7,8 +7,8 @@ import (
 )
 
 // The GUI opens for --gui wherever it is, or for no arguments, and never
-// for --cli; any other argument runs the CLI, so Mesa is loaded exactly when
-// main.go opens the GUI.
+// for --cli; any other argument runs the CLI. Only on Linux do no arguments
+// need a display, X11 or Wayland.
 func TestGUIMode(t *testing.T) {
 	t.Setenv("DISPLAY", ":0")
 	orig := os.Args
@@ -31,12 +31,18 @@ func TestGUIMode(t *testing.T) {
 			t.Errorf("GUIMode() with %q = %v, want %v", tc.args, got, tc.want)
 		}
 	}
-	if runtime.GOOS == "linux" {
-		t.Setenv("DISPLAY", "")
-		t.Setenv("WAYLAND_DISPLAY", "")
-		os.Args = []string{"rescale-int"}
-		if GUIMode() {
-			t.Error("GUIMode() with no arguments and no display = true, want the CLI")
+	os.Args = []string{"rescale-int"}
+	t.Setenv("DISPLAY", "")
+	for _, tc := range []struct {
+		wayland string
+		want    bool
+	}{
+		{"", runtime.GOOS != "linux"},
+		{"wayland-0", true},
+	} {
+		t.Setenv("WAYLAND_DISPLAY", tc.wayland)
+		if got := GUIMode(); got != tc.want {
+			t.Errorf("GUIMode() with no arguments, no DISPLAY and WAYLAND_DISPLAY=%q = %v, want %v", tc.wayland, got, tc.want)
 		}
 	}
 }

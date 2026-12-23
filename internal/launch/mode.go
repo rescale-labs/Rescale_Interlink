@@ -1,4 +1,6 @@
-package mesainit
+// Package launch decides from the command line whether the app opens its
+// window or runs the CLI.
+package launch
 
 import (
 	"os"

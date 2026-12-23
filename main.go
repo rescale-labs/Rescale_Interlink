@@ -18,18 +18,11 @@ import (
 	"runtime"
 	"slices"
 
-	// CRITICAL: mesainit MUST be imported FIRST (before any OpenGL packages)
-	// Go runs init() functions in import order. By importing mesainit first,
-	// its init() runs before any OpenGL usage, allowing us to preload Mesa's
-	// opengl32.dll before Windows loads System32's version.
-	"github.com/rescale/rescale-int/internal/mesainit"
-
 	"github.com/rescale/rescale-int/internal/cli"
 	"github.com/rescale/rescale-int/internal/cli/compat"
 	"github.com/rescale/rescale-int/internal/config"
 	intfips "github.com/rescale/rescale-int/internal/fips"
-	"github.com/rescale/rescale-int/internal/mesa"
-	"github.com/rescale/rescale-int/internal/version"
+	"github.com/rescale/rescale-int/internal/launch"
 	"github.com/rescale/rescale-int/internal/wailsapp"
 )
 
@@ -75,13 +68,6 @@ func init() {
 }
 
 func main() {
-	// Check for diagnostic modes before GUI/CLI
-	if slices.Contains(os.Args, "--mesa-doctor") {
-		fmt.Printf("Rescale Interlink %s\n\n", version.Version)
-		mesa.Doctor()
-		return
-	}
-
 	// Enable timing output (works with both GUI and CLI)
 	if slices.Contains(os.Args, "--timing") {
 		os.Setenv("RESCALE_TIMING", "1")
@@ -97,7 +83,7 @@ func main() {
 		return
 	}
 
-	if !mesainit.GUIMode() {
+	if !launch.GUIMode() {
 		// CLI mode - use the proper CLI root command with all persistent flags
 		if err := cli.Execute(); err != nil {
 			os.Exit(1)
