@@ -562,8 +562,10 @@ func (e *Engine) failWaitingJobs(st *state.Manager, jobs []models.JobSpec, err e
 
 // runPipeline sets the run up and runs it to its end.
 func (e *Engine) runPipeline(ctx context.Context, st *state.Manager, jobs []models.JobSpec, opts RunOptions) error {
-	// One client from the check to the last job: the settings can change while
-	// the run is set up, and a client read again would be the new account's.
+	// The upload folder and the jobs go through the client that is checked here:
+	// the settings can change meanwhile, and a client read again would be the new
+	// account's. Uploads, of archives and of common input files, do not: the
+	// transfer service sends each through the client in use when it starts.
 	e.mu.RLock()
 	cfg, apiClient := opts.Config, e.apiClient
 	if cfg == nil {
