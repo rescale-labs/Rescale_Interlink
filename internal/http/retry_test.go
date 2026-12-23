@@ -3,8 +3,10 @@ package http
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"net"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -145,6 +147,14 @@ func TestClassifyError(t *testing.T) {
 			&azcore.ResponseError{StatusCode: 404, ErrorCode: "BlobNotFound"}), ErrorTypeFatal},
 		{"local error under Run_503/", fmt.Errorf("open /sweep/Run_503/in.dat: permission denied"), ErrorTypeFatal},
 		{"local error under case_403/", fmt.Errorf("read /sweep/case_403/in.dat: input/output error"), ErrorTypeFatal},
+
+		// A local file's error is told by its type, never by the words of its path.
+		{"local error under geoffrey/", fmt.Errorf("failed to create file: %w",
+			&fs.PathError{Op: "open", Path: "/sweep/geoffrey/in.dat", Err: syscall.EACCES}), ErrorTypeFatal},
+		{"local error under timeout_study/", fmt.Errorf("failed to write file: %w",
+			&fs.PathError{Op: "write", Path: "/sweep/timeout_study/in.dat", Err: syscall.ENOSPC}), ErrorTypeFatal},
+		{"local error under expired/", &fs.PathError{Op: "open", Path: "/sweep/expired/in.dat", Err: syscall.ENOENT}, ErrorTypeFatal},
+		{"network drive that timed out", &fs.PathError{Op: "read", Path: "/mnt/nfs/in.dat", Err: syscall.ETIMEDOUT}, ErrorTypeNetwork},
 
 		// nil
 		{"nil error", nil, ErrorTypeSuccess},

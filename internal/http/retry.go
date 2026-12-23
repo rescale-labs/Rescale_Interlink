@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"math/rand"
 	"net"
@@ -81,6 +82,14 @@ func ClassifyError(err error) ErrorType {
 	var dnsErr *net.DNSError
 	if errors.As(err, &dnsErr) {
 		return ErrorTypeNetwork
+	}
+	// A local file or folder that refuses a read or write refuses it again on a
+	// retry, and its message holds a path, where "geoffrey" is no EOF and
+	// "timeout_study" no timeout. A network drive that timed out says so by its
+	// error number, which the timeout check above has read.
+	var fileErr *fs.PathError
+	if errors.As(err, &fileErr) {
+		return ErrorTypeFatal
 	}
 
 	errStr := strings.ToLower(err.Error())
