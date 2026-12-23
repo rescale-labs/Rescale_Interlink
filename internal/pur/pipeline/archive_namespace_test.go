@@ -67,7 +67,7 @@ func tarBatch(t *testing.T, p *Pipeline) map[string]string {
 
 	var wg sync.WaitGroup
 	wg.Add(1)
-	go p.tarWorker(context.Background(), &wg, 0)
+	go p.tarWorker(context.Background(), &wg)
 	wg.Wait()
 
 	paths := make(map[string]string, len(p.jobs))

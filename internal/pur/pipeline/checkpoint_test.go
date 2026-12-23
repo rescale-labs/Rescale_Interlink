@@ -60,7 +60,7 @@ func runUploadStage(t *testing.T, p *Pipeline, item *workItem) []*workItem {
 
 	var wg sync.WaitGroup
 	wg.Add(1)
-	go p.uploadWorker(context.Background(), &wg, 0)
+	go p.uploadWorker(context.Background(), &wg)
 	wg.Wait()
 
 	var handed []*workItem
@@ -192,7 +192,7 @@ func TestJobCheckpointFailureStopsBeforeSubmission(t *testing.T) {
 
 	var wg sync.WaitGroup
 	wg.Add(1)
-	go p.jobWorker(context.Background(), &wg, 0)
+	go p.jobWorker(context.Background(), &wg)
 	wg.Wait()
 
 	mu.Lock()
@@ -290,7 +290,7 @@ func TestSubmitCheckpointFailureIsReportedAndNotCounted(t *testing.T) {
 
 	var wg sync.WaitGroup
 	wg.Add(1)
-	go p.jobWorker(context.Background(), &wg, 0)
+	go p.jobWorker(context.Background(), &wg)
 	wg.Wait()
 
 	mu.Lock()

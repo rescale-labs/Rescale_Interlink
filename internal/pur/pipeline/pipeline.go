@@ -708,17 +708,17 @@ func (p *Pipeline) Run(ctx context.Context) error {
 	p.logf("INFO", "pipeline", "", "Workers started at %v after pipeline entry", time.Since(p.pipelineStart))
 	for i := 0; i < p.tarWorkers; i++ {
 		wg.Add(1)
-		go p.tarWorker(ctx, &wg, i)
+		go p.tarWorker(ctx, &wg)
 	}
 
 	for i := 0; i < p.uploadWorkers; i++ {
 		wg.Add(1)
-		go p.uploadWorker(ctx, &wg, i)
+		go p.uploadWorker(ctx, &wg)
 	}
 
 	for i := 0; i < p.jobWorkers; i++ {
 		wg.Add(1)
-		go p.jobWorker(ctx, &wg, i)
+		go p.jobWorker(ctx, &wg)
 	}
 
 	// Start progress reporter
@@ -1145,7 +1145,7 @@ func (p *Pipeline) retryLogger(stage, jobName string) func(cloud.RetryEvent) {
 }
 
 // tarWorker processes tar operations.
-func (p *Pipeline) tarWorker(ctx context.Context, wg *sync.WaitGroup, workerID int) {
+func (p *Pipeline) tarWorker(ctx context.Context, wg *sync.WaitGroup) {
 	defer wg.Done()
 
 	for {
@@ -1342,7 +1342,7 @@ func (p *Pipeline) directoryArchiver(item *workItem) (tarPath string, createArch
 }
 
 // uploadWorker processes upload operations.
-func (p *Pipeline) uploadWorker(ctx context.Context, wg *sync.WaitGroup, workerID int) {
+func (p *Pipeline) uploadWorker(ctx context.Context, wg *sync.WaitGroup) {
 	defer wg.Done()
 
 	for {
@@ -1621,7 +1621,7 @@ func (p *Pipeline) safeRemoveTar(tarPath, jobName string) error {
 }
 
 // jobWorker processes job creation and submission
-func (p *Pipeline) jobWorker(ctx context.Context, wg *sync.WaitGroup, workerID int) {
+func (p *Pipeline) jobWorker(ctx context.Context, wg *sync.WaitGroup) {
 	defer wg.Done()
 
 	for {

@@ -49,7 +49,7 @@ func runTarWorker(t *testing.T, cfg *config.Config, tempDir string, jobs []model
 
 	var wg sync.WaitGroup
 	wg.Add(1)
-	go p.tarWorker(context.Background(), &wg, 0)
+	go p.tarWorker(context.Background(), &wg)
 	wg.Wait()
 
 	var done []*workItem
