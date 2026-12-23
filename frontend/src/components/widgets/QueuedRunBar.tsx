@@ -10,7 +10,7 @@ const BAR_COLORS = {
 
 // The queued run, from Queue Run or Queue Job until it has started. It belongs
 // to no step, since its tab may be preparing another run by then, so it is shown
-// above the steps of both job tabs. One that was refused when its turn came is
+// at the top of both job tabs, whatever they show. One that was refused when its turn came is
 // kept with its jobs until the user decides.
 export function QueuedRunBar() {
   const queuedJob = useRunStore((s) => s.queuedJob)

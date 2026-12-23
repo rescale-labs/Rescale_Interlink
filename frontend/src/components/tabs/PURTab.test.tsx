@@ -450,7 +450,7 @@ it('PURTab cancels one run, not the queued one that follows it', async () => {
   }
 })
 
-describe('PURTab with a queued run that was refused', () => {
+describe('PURTab with a queued run', () => {
   const jobs = ['Run_1', 'Run_2'].map((jobName) => ({ ...DEFAULT_JOB_TEMPLATE, jobName }))
   // The run before it has finished, and its results are on screen.
   const refused = () => {
@@ -499,6 +499,22 @@ describe('PURTab with a queued run that was refused', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
     expect(screen.queryByText(/2 queued jobs/)).toBeNull()
     expect(useRunStore.getState().queuedJob).toBeNull()
+  })
+
+  it.each([
+    ['PUR Pipeline In Progress', 'active', 'auto'],
+    ['Run Monitor', 'active', 'monitor'],
+    ['Run Results', 'completed', 'auto'],
+  ] as const)('is on the %s page as well', (page, status, purViewMode) => {
+    useRunStore.getState().registerRun('run_0', 'pur', 1, [])
+    useRunStore.setState((s) => ({
+      activeRun: { ...s.activeRun!, status }, purViewMode, queueStatus: 'queued',
+      queuedJob: { runType: 'pur', source: jobs, input: { jobs, opts: initialPURRunOptions as wailsapp.PURRunOptionsDTO } },
+    }))
+    render(<PURTab />)
+
+    expect(screen.getByText(page)).toBeInTheDocument()
+    expect(screen.getByText('The 2 queued jobs will start when the current run ends.')).toBeInTheDocument()
   })
 
   it.each([

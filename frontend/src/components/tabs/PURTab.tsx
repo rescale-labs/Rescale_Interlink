@@ -1741,6 +1741,7 @@ export function PURTab() {
   if (effectiveView === 'choice') {
     return (
       <div className="h-full flex flex-col">
+        <QueuedRunBar />
         {renderChoiceScreen()}
       </div>
     )
@@ -1749,6 +1750,7 @@ export function PURTab() {
   if (effectiveView === 'monitor') {
     return (
       <div className="h-full flex flex-col">
+        <QueuedRunBar />
         <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
           <p className="text-xs text-gray-500 dark:text-gray-400 uppercase tracking-wide">
             Run Monitor
@@ -1762,6 +1764,7 @@ export function PURTab() {
   if (effectiveView === 'results') {
     return (
       <div className="h-full flex flex-col">
+        <QueuedRunBar />
         <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
           <p className="text-xs text-gray-500 dark:text-gray-400 uppercase tracking-wide">
             Run Results
