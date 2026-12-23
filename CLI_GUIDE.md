@@ -251,8 +251,9 @@ proxy_user,username
   them, and the other two modes take the user name from `proxy_user`. Percent-encode
   special characters in the password (`%25` for `%`, `%2F` for `/`, `%23` for `#`).
   Spaces around the address are ignored. Where the address cannot be read, a line on
-  standard error says so, `proxy_host` stays empty, and connections may fail or go out
-  without the proxy
+  standard error says so, and connections may fail or go out without the proxy.
+  `proxy_host` then stays empty, unless the address holds no login and only its port cannot
+  be read: `basic` and `ntlm` mode then connect to its host at the configured `proxy_port`
 - `basic` and `ntlm` fall back to a direct connection when `proxy_host` is empty, with a
   warning in the diagnostic log (visible with `--verbose`)
 - A configured `proxy_user` with no password makes non-interactive commands fail
@@ -449,7 +450,8 @@ Use rescale-int-gui for the graphical interface.
 and exits `1`. The app's own program, `rescale-int-gui`, opens the window when started
 with `--gui` or, where there is a display, with no arguments, and runs a CLI command
 otherwise. With `--gui` it runs no command: one given beside it is ignored. `--cli` makes
-it run the CLI in any case: `rescale-int-gui --cli jobs list`.
+it run the CLI in any case: `rescale-int-gui --cli jobs list`. Both flags are read only
+before a `--`; what follows it is an argument, such as a file's name.
 
 To get debug output in the GUI, set `RESCALE_DEBUG` before launching it:
 ```bash
@@ -479,8 +481,9 @@ failure:
   the count when every file had started; when a file had already failed or been refused, the error is `upload
   cancelled after an earlier failure:` (or `download cancelled …`) followed by that
   failure.
-- `folders upload-dir` fails when a file could not be uploaded, a remote folder could
-  not be created or a local folder could not be read, and when you cancel it before
+- `folders upload-dir` fails when a file could not be uploaded, the remote file it
+  replaces could not be deleted, a remote folder could not be created, or a local folder
+  could not be read or is gone when the scan starts, and when you cancel it before
   every file was uploaded. A cancel ends as `files upload`'s does, without the count
   while the command is still looking for files or creating folders; after an earlier
   failure the error is `upload cancelled after an earlier failure: N file(s) failed to
@@ -1166,7 +1169,8 @@ such metadata at all.
   old. A legacy file of 100MB or less
   comes in one request: when the connection drops while it is arriving, the request
   is sent again and the file is written again from its first byte, so the progress
-  shown for it can step back.
+  shown for it can step back. A file of your own called `<file>.encrypted` in that folder is
+  overwritten, and removed once `<file>` is written.
 - **Files in the current CBC-streaming format** — anything a default streaming
   upload produced; `--pre-encrypt` writes the legacy format instead — restart
   from zero. This path keeps no resume state, so there is nothing to continue from,
@@ -1434,13 +1438,14 @@ rescale-int folders upload-dir <directory> [flags]
 - `--continue-on-error` - Continue uploading on errors without prompting. Only `--sequential` asks: the default mode records each file that fails and goes on
 - `-S, --skip-folder-conflicts` - Skip folders that already exist on Rescale
 - `-m, --merge-folder-conflicts` - Merge into existing folders (skip existing files)
-- `--check-conflicts` - Check for existing files before upload (slower but shows conflicts upfront). It matters with `--sequential`, which otherwise finds a conflict only when the platform refuses the uploaded file; the default mode always checks first
+- `--check-conflicts` - Check for existing files before upload (slower but shows conflicts upfront). It matters with `--sequential`: there a file that exists is uploaded again beside the first, unless this flag or `-m` is given or **Merge (for all)** is the answer for the root folder. The default mode always checks first
 - `--skip-existing` - Hidden, deprecated alias for `--merge-folder-conflicts`. Still parses, and prints no deprecation warning of its own; it participates in the exclusivity check below, whose error names all three
 
 **Conflict Handling Modes:**
 - **Skip** (`-S`): Skip subfolders that already exist on Rescale. The root folder cannot be skipped — if it already exists, the upload is cancelled with an error
 - **Merge** (`-m`): Use existing folders and skip files that already exist
-- **Interactive mode (no flags)**: Prompts for conflict handling mode when a folder exists. Choosing to overwrite a file deletes the one on Rescale before the upload; when the local file cannot be read, the one on Rescale is kept and the file is listed as failed. When the upload fails after the one on Rescale was deleted, the file's line ends with `(the existing remote file is already deleted, so upload this one again)`
+- **Interactive mode (no flags)**: Prompts for conflict handling mode when a folder exists and, where files are checked, for each file that exists, one question at a time. **Merge (for all)** as the answer for the root folder skips existing files without a question, as `-m` does. An answer "for all" is the last question of its kind, and **Abort** is the last of all; the summary then lists every file that failed, with its reason
+- **Overwriting a file** uploads yours first and then deletes the one on Rescale. When yours cannot be read or its upload fails, the one on Rescale is kept and the file is listed as failed. When yours is uploaded and the other cannot be deleted, both are there: the file's line says `uploaded, but the remote file it replaces could not be deleted, so both are there:` with the reason, and the command exits `1`. Where the remote folder holds two files of that name, one of them is replaced and the other stays. Only with `--sequential` and without `--check-conflicts`, when the platform refuses the upload because of its name, is the one on Rescale deleted first; when the upload then fails, the file's line ends with `(the existing remote file is already deleted, so upload this one again)`
 - **Non-interactive**: With no terminal to prompt on, an upload into a folder that already exists fails and names `--skip-folder-conflicts` / `--merge-folder-conflicts`; one that creates its folder needs neither
 
 Only one of `--skip-folder-conflicts`, `--merge-folder-conflicts` and
@@ -1537,7 +1542,7 @@ The folder's contents go into a folder named after its ID under `--outdir`:
 - `--max-concurrent int` - Maximum concurrent downloads, 1-20. Left unset, the cap is raised to 20 so adaptive concurrency can scale up for small files; set it explicitly to pin a fixed cap
 - `-S, --skip` - Skip existing files/folders without prompting
 - `-w, --overwrite` - Overwrite existing files without prompting
-- `-m, --merge` - Merge into existing folders, skip existing files
+- `-m, --merge` - Merge into existing folders: keep an existing file of the same size, replace one of another size
 - `--dry-run` - Preview what would be downloaded without actually downloading
 - `--continue-on-error` - Continue downloading other files if one fails
 - `--skip-checksum` - Do not fail on a checksum mismatch (not recommended); verification still runs and a mismatch becomes a warning. The file-size check is unaffected
@@ -1545,8 +1550,8 @@ The folder's contents go into a folder named after its ID under `--outdir`:
 **Conflict Handling Modes:**
 - **Skip** (`-S`): Skip the entire folder if it already exists locally
 - **Overwrite** (`-w`): Download into existing folders, overwrite existing files
-- **Merge** (`-m`): Download into existing folders, skip existing files
-- **Interactive mode (no flags)**: Prompts for conflict handling mode when folder exists
+- **Merge** (`-m`): Download into existing folders, keep an existing file that has the size of the one on Rescale, and replace one of another size, such as one you edited
+- **Interactive mode (no flags)**: Prompts for conflict handling mode when folder exists. Skip for a subfolder leaves out everything that is in it, and its files count under `Files skipped`. Where several remote folders of one name share the local folder, the question is asked once and the answer goes for all of them. Skip for a file still replaces a local file of another size, as Merge does
 - **Non-interactive mode**: with no terminal to prompt on, a destination that already
   holds files needs `--skip`, `--overwrite` or `--merge`; a new or empty destination is
   downloaded as with `--merge`, and `--dry-run` needs none
@@ -1555,6 +1560,11 @@ Files that would land on one local path, for their names or, on macOS and Window
 names that differ only in letter case, each get their file ID in the name, as in
 [jobs download](#jobs-download). A notice on standard error says so, `--dry-run` counts
 by the same names, and a later `--merge` finds the files under them.
+
+`--dry-run` decides about each file as the download would. With `--merge`, a local file of
+another size counts under `Would overwrite: … (already exist with another size)`, and a file
+the download would refuse, for its name or for a link in its place, under `Would fail`. The
+preview itself exits `0`.
 
 `--overwrite` replaces an existing file even when its size already matches. A
 file conflict that cannot be resolved counts as a failed file and prints its
@@ -1589,7 +1599,7 @@ rescale-int folders download-dir abc123
 # Download to specific directory
 rescale-int folders download-dir abc123 -o ./downloads
 
-# Download with merge (skip existing files)
+# Download with merge (keep existing files of the same size)
 rescale-int folders download-dir abc123 --merge -o ./data
 
 # Download with overwrite (replace existing files)
@@ -2955,6 +2965,23 @@ are not told apart. Add new work at the end of the file, and keep the rows a sta
 was written against exactly where they were. Give each batch a state file of its own,
 and run one command on it at a time.
 
+Where the state file records jobs as done, `pur run`, `pur resume` and `pur submit-existing`
+say so on standard error before they start:
+
+```
+1 of 1 job(s) are recorded as done in state.csv and will not be created again. If this is a new batch, give it a --state file of its own.
+```
+
+A file that is not a state file is refused and left as it is, with exit code `1` and no error
+report. That covers the jobs CSV given for `--state` by mistake, and a state file that a
+spreadsheet program saved with semicolons:
+
+```
+jobs.csv does not start with a state file's header (Index,JobName,Directory,...) and was left as it is: give the state a file of its own or, if another program changed this one, restore it or save it with commas
+```
+
+An empty file is taken as a new state file.
+
 #### pur make-dirs-csv
 Generate jobs CSV from directory pattern
 
@@ -3247,11 +3274,12 @@ after its CSV: `--output sweep.csv` gives `--state sweep.state`. When that file 
 already there, it adds:
 
 ```
-Note: sweep.state already exists. If it is the state file of an earlier run of this sweep, a run with it skips every case it records as done; if it is anything else, a run can write over it. Give another --state unless you mean to continue that run.
+Note: sweep.state already exists. A run with it skips every case it records as done, also where a sweep with other values and the same case names wrote it. Give another --state unless you mean to continue that run.
 ```
 
 A sweep generated again under the same name has the same case names, so a run with the
 earlier sweep's state file is not refused, and skips the cases that file records as done.
+A file that is not a state file is refused.
 
 **Examples:**
 ```bash
@@ -3633,7 +3661,7 @@ Skips tar and upload phases. Use when files are already uploaded to Rescale.
 **Flags:**
 - `--jobs-csv string` - Jobs CSV file with extrainputfileids column (default `"jobs.csv"`)
 - `--state string` - State file (default `"submit_existing_state.csv"`). Passing it explicitly empty (`--state ""`) keeps the run's state in memory, as a `pur run` without `--state` does; this command prints no notice when you do. The default is the same file for every batch run from one folder, so name one for each batch
-- `--ids string` - Comma-separated IDs of jobs that already exist, to submit directly (mutually exclusive with `--jobs-csv`)
+- `--ids string` - Comma-separated IDs of jobs that already exist, to submit directly (mutually exclusive with `--jobs-csv`). A list that names no job, as an unset script variable gives, is refused: `--ids names no job; give the IDs of the jobs to submit, as in --ids XxYyZz,AaBbCc`. With `--jobs-csv` given too, an empty `--ids` is ignored
 - `--recreate-indeterminate` - Create again every job in the batch whose creation a previous run could not confirm. Use it only after checking the platform for each of them: the flag is batch-wide, and any job that already exists is created a second time
 
 Two different things share this command. With `--jobs-csv` it creates jobs from
@@ -3960,8 +3988,9 @@ rescale-cli download-file --file-id FILE_ID [-o OUTPUT] [-e]
 rescale-cli download-file -j JOB_ID -r RUN_ID [-f FILENAME] [-o OUTPUT]
 ```
 `-e` takes `--file-id`, not `-j`. With `-j` and neither `-f` nor `-r` the command asks for
-a file name and exits `0` without downloading. A job's file already on disk at its
-expected size is skipped; one of another size is downloaded again.
+a file name and exits `0` without downloading. A file named with `-f` that the job, or the
+run, does not have exits `33`, also when there are no files at all. A job's file already on
+disk at its expected size is skipped; one of another size is downloaded again.
 
 **`submit`** — Parse SGE script, upload inputs, create and submit job
 ```
@@ -4004,7 +4033,7 @@ use `sync` for a job that has ended.
 **`sync`** — Download job output files with optional polling
 ```
 rescale-cli sync -j JOB_ID [-d INTERVAL] [-o DIR] [-f GLOB] [--exclude TERM] [-s SEARCH]
-rescale-cli sync -n NEWER_THAN_JOB_ID [-d INTERVAL] [-o DIR]
+rescale-cli sync -n NEWER_THAN_JOB_ID [-d INTERVAL] [-o DIR] [-f GLOB] [--exclude TERM] [-s SEARCH]
 ```
 `sync` decides what to re-download from what is already on disk, rather than from
 the `.rescale` metadata directory rescale-cli keeps, and writes no metadata
