@@ -95,8 +95,6 @@ type Pipeline struct {
 	// PipelineOptions.RecreateIndeterminate.
 	recreateIndeterminate bool
 
-	// Resource and transfer management
-	resourceMgr *resources.Manager
 	transferMgr *transfer.Manager
 
 	// Worker pools
@@ -409,12 +407,10 @@ func NewPipeline(cfg *config.Config, apiClient *api.Client, jobs []models.JobSpe
 		return nil, fmt.Errorf("failed to access tarball directory: %w", err)
 	}
 
-	// Initialize resource and transfer managers for efficient upload management
-	resourceMgr := resources.NewManager(resources.Config{
+	transferMgr := transfer.NewManager(resources.NewManager(resources.Config{
 		MaxThreads: 0, // Auto-detect
 		AutoScale:  true,
-	})
-	transferMgr := transfer.NewManager(resourceMgr)
+	}))
 
 	return &Pipeline{
 		cfg:              cfg,
@@ -430,7 +426,6 @@ func NewPipeline(cfg *config.Config, apiClient *api.Client, jobs []models.JobSpe
 		uploadFolderID:   opts.UploadFolderID,
 		fileTags:         tags.NormalizeTags(opts.FileTags),
 		rmTarOnSuccess:   opts.RmTarOnSuccess,
-		resourceMgr:      resourceMgr,
 		transferMgr:      transferMgr,
 		feederDone:       make(chan struct{}),
 		versionsResolved: make(chan struct{}),
