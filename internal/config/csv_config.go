@@ -17,6 +17,7 @@ import (
 
 	"github.com/rescale/rescale-int/internal/ipc"
 	"github.com/rescale/rescale-int/internal/util/paths"
+	"github.com/rescale/rescale-int/internal/validation"
 )
 
 // Config represents the application configuration for Rescale Interlink.
@@ -359,9 +360,7 @@ func replaceCSV(path string, records [][]string) error {
 	perm := os.FileMode(0o666)
 	info, statErr := os.Stat(path)
 	if statErr == nil {
-		// A device or a pipe takes the data itself: a file renamed over it would
-		// stand in its place.
-		if !info.Mode().IsRegular() {
+		if writtenInPlace(info.Mode()) {
 			f, err := os.OpenFile(path, os.O_WRONLY, 0)
 			if err != nil {
 				return err
@@ -384,6 +383,13 @@ func replaceCSV(path string, records [][]string) error {
 	}
 	return nil
 }
+
+// writtenInPlace reports whether a save writes into what has this mode: a
+// device or a pipe takes the data itself, where a file renamed over it would
+// stand in its place. (A folder refuses the write.) Everything that holds data
+// is replaced instead, so no old rows stay behind a shorter save: Windows
+// reports some files, such as cloud-synced ones, as irregular.
+func writtenInPlace(mode os.FileMode) bool { return !validation.IsFile(mode) }
 
 // saveMu serializes SaveConfigCSV and SaveJobsCSV within this process.
 var saveMu sync.Mutex

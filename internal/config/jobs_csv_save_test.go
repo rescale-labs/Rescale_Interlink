@@ -272,3 +272,23 @@ func TestSaveJobsCSV_WritesToADevice(t *testing.T) {
 		t.Errorf("%s is a regular file after the save (%v)", os.DevNull, err)
 	}
 }
+
+// Only what takes the data itself is written in place, without being emptied
+// first. A file Windows reports as irregular holds data, so it is replaced like
+// any other.
+func TestOnlyWhatHoldsNoDataIsWrittenInPlace(t *testing.T) {
+	for mode, want := range map[os.FileMode]bool{
+		0o644:                                 false,
+		os.ModeIrregular | 0o666:              false,
+		os.ModeDevice | 0o666:                 true,
+		os.ModeDevice | os.ModeCharDevice:     true,
+		os.ModeNamedPipe | 0o600:              true,
+		os.ModeSocket | 0o600:                 true,
+		os.ModeDir | 0o755:                    true,
+		os.ModeDir | os.ModeIrregular | 0o777: true,
+	} {
+		if got := writtenInPlace(mode); got != want {
+			t.Errorf("writtenInPlace(%v) = %v, want %v", mode, got, want)
+		}
+	}
+}
