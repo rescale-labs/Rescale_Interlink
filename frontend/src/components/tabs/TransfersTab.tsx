@@ -668,11 +668,11 @@ const TransferRow = memo(function TransferRow({ task, onCancel, onRetry, indent 
               task.state === 'cancelled' ? 'bg-gray-400' :
               'bg-blue-500'
             )}
-            style={{ width: `${task.displayProgress * 100}%` }}
+            style={{ width: `${task.progress * 100}%` }}
           />
         </div>
         <div className="flex justify-between mt-1 text-xs text-gray-500">
-          <span>{Math.round(task.displayProgress * 100)}%</span>
+          <span>{Math.round(task.progress * 100)}%</span>
           {task.speedFormatted && <span>{task.speedFormatted}</span>}
           {task.etaFormatted && <span>ETA: {task.etaFormatted}</span>}
         </div>

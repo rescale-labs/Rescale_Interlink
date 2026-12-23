@@ -4,7 +4,7 @@ export { useLogStore } from './logStore';
 export { useFileBrowserStore, selectRemoteDestination } from './fileBrowserStore';
 export type { BrowseMode, SelectionState, BreadcrumbEntry, RemoteBrowserState, RemoteDestination } from './fileBrowserStore';
 export { useTransferStore, classifyError, extractDiskSpaceInfo, formatSpeed, formatETA, BATCH_PAGE_SIZE } from './transferStore';
-export type { TransferTask, TransferBatch, TransferState, TransferStats, TransferErrorType, Enumeration } from './transferStore';
+export type { TransferTask, TransferBatch, TransferStats, TransferErrorType, Enumeration } from './transferStore';
 export { useJobStore, DEFAULT_JOB_TEMPLATE } from './jobStore';
 export type {
   WorkflowState,

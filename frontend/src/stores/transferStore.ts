@@ -4,9 +4,6 @@ import { wailsapp } from '../../wailsjs/go/models'
 import { EventsOn } from '../../wailsjs/runtime/runtime'
 import { TransferEventDTO, EnumerationEventDTO, BatchProgressEventDTO, EVENT_NAMES } from '../types/events'
 
-// Transfer task state
-export type TransferState = 'queued' | 'initializing' | 'active' | 'completed' | 'failed' | 'cancelled' | 'paused'
-
 export type TransferErrorType = 'disk_space' | 'generic'
 
 export function classifyError(error: string | undefined): TransferErrorType {
@@ -77,7 +74,6 @@ export interface TransferBatch {
 // Extended transfer task with UI state
 export interface TransferTask extends wailsapp.TransferTaskDTO {
   // UI state
-  displayProgress: number // Smoothed progress for display
   speedFormatted: string // Formatted speed string
   etaFormatted: string // Formatted ETA string
   errorType?: TransferErrorType
@@ -102,13 +98,9 @@ interface TransferStore {
   batchEpochs: Map<string, number> // Epoch counter per batch for stale-response protection
   batchStatusFilter: Map<string, string> // Per-batch status filter ("" = all, "active", "completed", "failed", "cancelled")
   folderCheckStatus: { folderName: string; message?: string } | null
-  isLoading: boolean
-  error: string | null
   isPolling: boolean
-  lastUpdate: number
 
   // Actions
-  fetchTasks: () => Promise<void>
   fetchStats: () => Promise<void>
   // refreshExpanded also re-fetches the first page of every expanded batch.
   // Defaults to true; the poll loop passes false on most ticks (see startPolling).
@@ -136,9 +128,6 @@ interface TransferStore {
 
   // Internal
   _pollStop: (() => void) | null
-  _unsubscribeTransfer: (() => void) | null
-  _unsubscribeEnumeration: (() => void) | null
-  _unsubscribeBatchProgress: (() => void) | null
   _appEventListenersSetup: boolean
 }
 
@@ -172,7 +161,6 @@ export function formatETA(etaMs: number): string {
 function enhanceTask(dto: wailsapp.TransferTaskDTO): TransferTask {
   return {
     ...dto,
-    displayProgress: dto.progress,
     speedFormatted: formatSpeed(dto.speed),
     etaFormatted: dto.speed > 0 && dto.size > 0
       ? formatETA(((dto.size * (1 - dto.progress)) / dto.speed) * 1000)
@@ -214,14 +202,8 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
   batchEpochs: new Map<string, number>(), // Epoch counter per batch for stale-response protection
   batchStatusFilter: new Map<string, string>(),
   folderCheckStatus: null,
-  isLoading: false,
-  error: null,
   isPolling: false,
-  lastUpdate: 0,
   _pollStop: null,
-  _unsubscribeTransfer: null,
-  _unsubscribeEnumeration: null,
-  _unsubscribeBatchProgress: null,
   _appEventListenersSetup: false,
 
   // Fetch only ungrouped tasks (no batchID) -- lightweight for large batches
@@ -237,11 +219,9 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
         // Same order fetchDaemonSnapshot writes (local rows first), so a tick
         // doesn't reshuffle the list.
         tasks: [...local, ...state.tasks.filter(t => t.sourceLabel === 'Daemon')],
-        lastUpdate: Date.now(),
-        error: null,
       }))
-    } catch (error) {
-      set({ error: error instanceof Error ? error.message : String(error) })
+    } catch {
+      // Silent fail — the next poll tick asks again.
     }
   },
 
@@ -438,19 +418,6 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
       })
     } catch (error) {
       console.error('Failed to fetch batch tasks:', error)
-    }
-  },
-
-  fetchTasks: async () => {
-    try {
-      const tasks = await App.GetTransferTasks()
-      set({
-        tasks: (tasks || []).map(enhanceTask),
-        lastUpdate: Date.now(),
-        error: null,
-      })
-    } catch (error) {
-      set({ error: error instanceof Error ? error.message : String(error) })
     }
   },
 
@@ -720,7 +687,6 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
 
       // Update progress from transfer event
       task.progress = event.progress
-      task.displayProgress = event.progress
       task.speed = event.speed
       task.speedFormatted = formatSpeed(event.speed)
       // Calculate ETA: remaining bytes / speed
@@ -738,7 +704,7 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
       }
 
       updatedTasks[taskIndex] = task
-      return { tasks: updatedTasks, lastUpdate: Date.now() }
+      return { tasks: updatedTasks }
     })
   },
 
@@ -771,7 +737,7 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
           skipped: event.skipped ?? 0,
           cancelRequested: event.cancelRequested ?? false,
         }
-        return { batches: [...state.batches, newBatch], lastUpdate: Date.now(), folderCheckStatus: null }
+        return { batches: [...state.batches, newBatch], folderCheckStatus: null }
       }
 
       const updatedBatches = [...state.batches]
@@ -796,7 +762,7 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
         discoveredBytes: event.discoveredBytes ?? 0,
         skipped: event.skipped ?? 0,
       }
-      return { batches: updatedBatches, lastUpdate: Date.now() }
+      return { batches: updatedBatches }
     })
   },
 

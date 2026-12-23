@@ -7,7 +7,6 @@ import { useTransferStore, classifyError, BATCH_PAGE_SIZE, type Enumeration } fr
 vi.mock('../../wailsjs/go/wailsapp/App', () => ({
   GetTransferBatches: vi.fn(() => Promise.resolve([])),
   GetUngroupedTransferTasks: vi.fn(() => Promise.resolve([])),
-  GetTransferTasks: vi.fn(() => Promise.resolve([])),
   GetBatchTasks: vi.fn(() => Promise.resolve([])),
   GetDaemonTransferSnapshot: vi.fn(() => Promise.resolve(null)),
   GetTransferStats: vi.fn(() => Promise.resolve({
@@ -103,7 +102,6 @@ function reset() {
     batchTasks: new Map(),
     batchEpochs: new Map(),
     batchStatusFilter: new Map(),
-    error: null,
   })
 }
 
@@ -113,7 +111,6 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(App.GetTransferBatches).mockResolvedValue([])
   vi.mocked(App.GetUngroupedTransferTasks).mockResolvedValue([])
-  vi.mocked(App.GetTransferTasks).mockResolvedValue([])
   vi.mocked(App.GetBatchTasks).mockResolvedValue([])
   vi.mocked(App.GetDaemonTransferSnapshot).mockResolvedValue(
     null as unknown as wailsapp.DaemonTransferSnapshotDTO
@@ -214,7 +211,6 @@ describe('transferStore fetch namespaces', () => {
     useTransferStore.setState({
       tasks: [{
         ...taskDTO({ id: 'daemon-task', sourceLabel: 'Daemon' }),
-        displayProgress: 0,
         speedFormatted: '',
         etaFormatted: '',
       }],

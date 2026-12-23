@@ -130,7 +130,6 @@ vi.mock('../../wailsjs/go/wailsapp/App', () => ({
     cancelled: 0,
     total: 0,
   })),
-  GetTransferTasks: vi.fn(() => Promise.resolve([])),
   ClearCompletedTransfers: vi.fn(() => Promise.resolve()),
 
   // Template bindings (TemplateBuilder)
