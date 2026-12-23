@@ -183,13 +183,18 @@ func TestRefusingArgumentsLeavesFlagsAlone(t *testing.T) {
 			t.Errorf("%s: ran %v, error %v; want it to run", line, ran, err)
 		}
 	}
+	// What a script's unset variable leaves, as in: daemon status "$EXTRA"
+	if ran, _, err := runCommandLine("daemon", "status", ""); !ran || err != nil {
+		t.Errorf("daemon status with an empty argument: ran %v, error %v; want it to run", ran, err)
+	}
 	for line, stray := range map[string]string{
-		"jobs download --overwrite false --job-id JOB1": "false", // an on/off flag takes its value only after =
-		"jobs download --job-id JOB1 -- --overwrite":    "--overwrite",
-		"jobs download FILE1 --job-id JOB1":             "FILE1",
+		"jobs download --overwrite false --job-id JOB1": `"false": a flag that is on or off takes its value only after '=', as in --overwrite=false`,
+		"jobs download --job-id JOB1 EXTRA --":          `"EXTRA"`,
+		"jobs download --job-id JOB1 -- --overwrite":    `"--overwrite"`,
+		"jobs download FILE1 --job-id JOB1":             `"FILE1"`,
 	} {
-		if ran, _, err := runCommandLine(strings.Fields(line)...); ran || err == nil || !strings.HasPrefix(err.Error(), `unexpected argument "`+stray+`"`) {
-			t.Errorf("%s: ran %v, error %v; want %q refused", line, ran, err, stray)
+		if ran, _, err := runCommandLine(strings.Fields(line)...); ran || err == nil || !strings.HasPrefix(err.Error(), "unexpected argument "+stray) {
+			t.Errorf("%s: ran %v, error %v; want %s refused", line, ran, err, stray)
 		}
 	}
 	for line, want := range map[string]string{

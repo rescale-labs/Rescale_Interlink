@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -422,11 +423,17 @@ func refuseUnknownSubcommand(group *cobra.Command) {
 // noArguments refuses a command line that carries an argument the command
 // does not read, with advice on how to give what it was meant for. A flag
 // takes one value, so a second name after a space is such an argument: the
-// shell makes several of an unquoted pattern.
+// shell makes several of an unquoted pattern. An empty argument is not one:
+// it is what a script's unset variable leaves ("$EXTRA").
 func noArguments(advice string) cobra.PositionalArgs {
 	return func(_ *cobra.Command, args []string) error {
+		args = slices.DeleteFunc(slices.Clone(args), func(arg string) bool { return arg == "" })
 		if len(args) == 0 {
 			return nil
+		}
+		if args[0] == "true" || args[0] == "false" {
+			return reporting.UsageError(fmt.Errorf("unexpected argument %q: a flag that is on or off takes its value only after '=', as in --overwrite=%s",
+				args[0], args[0]))
 		}
 		return reporting.UsageError(fmt.Errorf("unexpected argument %q: the command reads only flags; %s", args[0], advice))
 	}
