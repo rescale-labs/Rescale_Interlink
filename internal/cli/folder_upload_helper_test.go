@@ -5,16 +5,20 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/rescale/rescale-int/internal/api"
 	"github.com/rescale/rescale-int/internal/cloud/upload"
 	"github.com/rescale/rescale-int/internal/config"
 	"github.com/rescale/rescale-int/internal/localfs"
+	"github.com/rescale/rescale-int/internal/logging"
 	"github.com/rescale/rescale-int/internal/models"
 	"github.com/rescale/rescale-int/internal/progress"
 	"github.com/rescale/rescale-int/internal/resources"
@@ -293,5 +297,123 @@ func TestReportableErrorsDropsCancellations(t *testing.T) {
 	var nilResult *UploadResult
 	if nilResult.reportableErrors() != nil {
 		t.Error("nil result must yield no errors")
+	}
+}
+
+// Folders, files and failed uploads each have their own question, and several
+// workers come to one at the same time. They are asked one after another, so an
+// answer goes to the question that shows, and after Abort none is asked. The
+// summary lists the uploads that failed, never the Abort or what it cut off.
+func TestUploadDirAsksOneQuestionAtATime(t *testing.T) {
+	overwriteEverything(t)
+	folderPrompt, errorPrompt, log := promptFolderConflictFn, promptUploadErrorFn, logger
+	t.Cleanup(func() { promptFolderConflictFn, promptUploadErrorFn, logger = folderPrompt, errorPrompt, log })
+	logger = logging.NewLoggerWithWriter(io.Discard) // an abort leaves workers behind; see transferRun.uploadDir
+	uploadFileFn = func(context.Context, upload.UploadParams) (*models.CloudFile, error) {
+		return nil, errors.New("refused")
+	}
+	sequential := []string{"--sequential", "--check-conflicts"}
+	for _, c := range []struct {
+		flags   []string
+		abortAt int32 // the question answered with Abort; 0 for none
+		asked   int32
+		wantErr string
+	}{
+		{nil, 0, 6, "3 file(s) failed to upload"},        // 3 folders, 3 files
+		{sequential, 0, 9, "3 file(s) failed to upload"}, // and 3 errors
+		{nil, 1, 1, "aborted by user"},
+		{nil, 4, 4, "aborted by user"},
+		{sequential, 1, 1, "aborted by user"},
+		{sequential, 4, 4, "aborted by user"},
+		{sequential, 6, 6, "aborted by user"},
+	} {
+		t.Run(fmt.Sprint(c.flags, c.abortAt), func(t *testing.T) {
+			var open, asked atomic.Int32
+			aborts := func() bool {
+				if open.Add(1) > 1 {
+					t.Error("a question was asked while another was open")
+				}
+				defer open.Add(-1)
+				time.Sleep(2 * time.Millisecond)
+				return asked.Add(1) == c.abortAt
+			}
+			promptFolderConflictFn = func(string) (folder.ConflictAction, error) {
+				if aborts() {
+					return folder.ConflictAbort, nil
+				}
+				return folder.ConflictMergeOnce, nil
+			}
+			promptFileConflictFn = func(string, string) (FileConflictAction, error) {
+				if aborts() {
+					return FileAbort, nil
+				}
+				return FileOverwriteOnce, nil
+			}
+			promptUploadErrorFn = func(string, error) (ErrorAction, error) {
+				if aborts() {
+					return ErrorAbort, nil
+				}
+				return ErrorContinueOnce, nil
+			}
+			useFolderTreeAPI(t, &folderTreeAPI{children: map[string][]string{"tree": {"a", "b", "c"}}})
+			e := transferRun{}.runCommand(t, "rescale-int folders upload-dir", newFoldersUploadDirCmd(),
+				append([]string{treeWithModes(t, []string{"a/1", "b/2", "c/3"}, nil), "--parent-id", "lib"}, c.flags...)...)
+			if asked.Load() != c.asked {
+				t.Errorf("%d questions were asked, want %d", asked.Load(), c.asked)
+			}
+			if e.err == nil || !strings.HasSuffix(e.err.Error(), c.wantErr) || e.report {
+				t.Errorf("the command returned %v (error report: %v), want %q and no report", e.err, e.report, c.wantErr)
+			}
+			for line := range strings.Lines(e.printed) {
+				if strings.HasPrefix(line, "  - ") && !strings.HasSuffix(line, ": refused\n") {
+					t.Errorf("the summary lists %q, which is no failed upload", line)
+				}
+			}
+		})
+	}
+}
+
+// Abort at the question about a failed file ends the upload, and the summary
+// still lists each file that failed: that one, and those whose question Abort
+// made unnecessary. A remote file whose delete was refused is a failure too.
+func TestUploadDirAbortListsEveryFailedFile(t *testing.T) {
+	overwriteEverything(t)
+	errorPrompt, threads := promptUploadErrorFn, maxThreads
+	t.Cleanup(func() { promptUploadErrorFn, maxThreads = errorPrompt, threads })
+	maxThreads = 8 // the three files upload side by side on any machine
+	for _, c := range []struct {
+		flag    string // with --sequential, which alone asks about failures
+		failure error  // of each upload
+		reason  string
+	}{
+		{"--check-conflicts=false", errors.New("refused"), "refused\n"},
+		{"--check-conflicts", nil, "uploaded, but the platform did not confirm that the remote file it replaces "},
+	} {
+		t.Run(c.flag, func(t *testing.T) {
+			useDeletingAPI(t, func(string) int { return http.StatusForbidden })
+			var asked atomic.Int32
+			promptUploadErrorFn = func(string, error) (ErrorAction, error) {
+				asked.Add(1)
+				return ErrorAbort, nil
+			}
+			var underWay sync.WaitGroup // no upload ends before all have started
+			underWay.Add(3)
+			uploadFileFn = func(context.Context, upload.UploadParams) (*models.CloudFile, error) {
+				underWay.Done()
+				underWay.Wait()
+				return &models.CloudFile{ID: "FAKEID"}, c.failure
+			}
+			e := transferRun{}.runCommand(t, "rescale-int folders upload-dir", newFoldersUploadDirCmd(),
+				treeWithModes(t, []string{"1", "2", "3"}, nil), "--parent-id", "lib", "--sequential", c.flag)
+			if e.err == nil || e.err.Error() != "upload aborted by user" || e.report || asked.Load() != 1 {
+				t.Errorf("the command returned %v (error report: %v) after %d questions, want the abort, no report and 1", e.err, e.report, asked.Load())
+			}
+			for _, want := range []string{"  - 1: " + c.reason, "  - 2: " + c.reason, "  - 3: " + c.reason,
+				"  Errors:             3\n", "  Stopped:            aborted by user\n"} {
+				if n := strings.Count(e.printed, want); n != 1 {
+					t.Errorf("the command printed %q %d times, want once, in\n%s", want, n, e.printed)
+				}
+			}
+		})
 	}
 }

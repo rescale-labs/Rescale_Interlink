@@ -55,11 +55,13 @@ type UploadError struct {
 
 // Test seams, following the same pattern as the download seams in
 // download_helper.go: the folder upload path needs an API client and live cloud
-// credentials, which a unit test cannot supply. Its prompt needs a terminal.
+// credentials, which a unit test cannot supply. Its prompts need a terminal.
 var (
-	checkFileExistsFn    = checkFileExists
-	promptFileConflictFn = promptFileConflict
-	uploadFileFn         = func(ctx context.Context, params upload.UploadParams) (*models.CloudFile, error) {
+	checkFileExistsFn      = checkFileExists
+	promptFolderConflictFn = promptFolderConflict
+	promptFileConflictFn   = promptFileConflict
+	promptUploadErrorFn    = promptUploadError
+	uploadFileFn           = func(ctx context.Context, params upload.UploadParams) (*models.CloudFile, error) {
 		return upload.UploadFile(ctx, params)
 	}
 )
@@ -178,6 +180,26 @@ func uploadDirOutcome(result *UploadResult) error {
 		return uploadsFailed(len(errs))
 	}
 	return nil
+}
+
+// uploadQuestionMu lets one question of a folder upload at a time onto the
+// terminal. With two open, an answer goes to whichever of them reads first.
+var uploadQuestionMu sync.Mutex
+
+// askUpload asks one question of a folder upload that runs under ctx, once no
+// other is open, unless the run has been stopped by then. The answer abort calls
+// stop, which cancels ctx, before the next question can open.
+func askUpload[A comparable](ctx context.Context, abort A, stop func(), ask func() (A, error)) (A, error) {
+	uploadQuestionMu.Lock()
+	defer uploadQuestionMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return abort, err
+	}
+	action, err := ask()
+	if err == nil && action == abort {
+		stop()
+	}
+	return action, err
 }
 
 // warmUploadCredentials pre-warms the credential caches. No client, nothing to warm
@@ -363,10 +385,14 @@ func uploadDirectoryPipelined(
 				replaced := ""
 				if exists {
 					action, promptErr := fileConflictResolver.Resolve(func() (FileConflictAction, error) {
-						return promptFileConflictFn(fileName, relativePath)
+						return askUpload(uploadCtx, FileAbort, abortUpload, func() (FileConflictAction, error) {
+							return promptFileConflictFn(fileName, relativePath)
+						})
 					})
 					if promptErr != nil {
-						logger.Error().Err(promptErr).Str("file", fileName).Msg("Error prompting for file conflict")
+						if uploadCtx.Err() == nil {
+							logger.Error().Err(promptErr).Str("file", fileName).Msg("Error prompting for file conflict")
+						}
 						recordError(fpath, promptErr)
 						return nil
 					}
@@ -387,7 +413,6 @@ func uploadDirectoryPipelined(
 						replaced = existingFileID
 					case FileAbort:
 						logger.Info().Msg("Upload aborted by user")
-						abortUpload()
 						return nil
 					}
 				}
@@ -459,11 +484,15 @@ func uploadDirectoryPipelined(
 			IncludeHidden:     includeHidden,
 			FolderConcurrency: folderConcurrency,
 			ConflictMode:      folderConflictMode,
-			ConflictPrompt:    promptFolderConflict,
-			Logger:            logger,
-			APIClient:         apiClient,
-			Cache:             cache,
-			ProgressWriter:    uploadUI.Writer(),
+			ConflictPrompt: func(name string) (folder.ConflictAction, error) {
+				return askUpload(uploadCtx, folder.ConflictAbort, abortUpload, func() (folder.ConflictAction, error) {
+					return promptFolderConflictFn(name)
+				})
+			},
+			Logger:         logger,
+			APIClient:      apiClient,
+			Cache:          cache,
+			ProgressWriter: uploadUI.Writer(),
 		},
 		folder.OrchestratorCallbacks[cliPipelinedUploadItem]{
 			OnFileDiscovered: func(snap folder.ProgressSnapshot) {
@@ -512,6 +541,8 @@ func uploadDirectoryPipelined(
 
 	// Scan and folder-creation failures are operation-wide: record them so the
 	// command exits non-zero instead of printing a summary of what it skipped.
+	// An Abort is not among them: it has cancelled uploadCtx by the time a folder
+	// ends with it, and a cancelled orchestrator reports neither error.
 	if orchResult.WalkError != nil {
 		logger.Error().Err(orchResult.WalkError).Msg("Walk error during streaming scan")
 		recordError(rootPath, orchResult.WalkError)
@@ -519,11 +550,7 @@ func uploadDirectoryPipelined(
 	if orchResult.FolderError != nil {
 		folderErr := api.ExplainFolderNameTaken(orchResult.FolderError)
 		logger.Error().Err(folderErr).Msg("Folder creation failed")
-		if errors.Is(folderErr, folder.ErrAbortedByUser) {
-			abortUpload()
-		} else {
-			recordError(rootPath, folderErr)
-		}
+		recordError(rootPath, folderErr)
 	}
 
 	// Wait for RunBatchFromChannel to finish all uploads
@@ -614,13 +641,18 @@ func uploadFiles(
 			return
 		}
 		action, promptErr := errorResolver.Resolve(func() (ErrorAction, error) {
-			return promptUploadError(filepath.Base(fpath), err)
+			return askUpload(ctx, ErrorAbort, abortUpload, func() (ErrorAction, error) {
+				return promptUploadErrorFn(filepath.Base(fpath), err)
+			})
 		})
 		switch {
+		case ctx.Err() != nil && promptErr != nil: // stopped while another question was open
+			recordError(fpath, err)
 		case promptErr != nil:
 			logger.Error().Err(promptErr).Msg("Error prompting user")
 			recordError(fpath, fmt.Errorf("%w; %v", err, promptErr))
 		case action == ErrorAbort:
+			recordError(fpath, err)
 			abortByUser()
 		default:
 			recordError(fpath, err)
@@ -637,10 +669,14 @@ func uploadFiles(
 			if folderPath == "." {
 				folderPath = filepath.Base(rootPath)
 			}
-			return promptFileConflictFn(fileName, folderPath)
+			return askUpload(batchCtx, FileAbort, abortUpload, func() (FileConflictAction, error) {
+				return promptFileConflictFn(fileName, folderPath)
+			})
 		})
 		if promptErr != nil {
-			logger.Error().Err(promptErr).Msg("Error prompting user")
+			if batchCtx.Err() == nil {
+				logger.Error().Err(promptErr).Msg("Error prompting user")
+			}
 			recordError(fpath, promptErr)
 			return action, false
 		}

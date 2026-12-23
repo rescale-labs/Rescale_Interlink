@@ -19,8 +19,8 @@ import (
 	"github.com/rescale/rescale-int/internal/transfer"
 )
 
-// ErrAbortedByUser is returned when the user picks Abort at a folder-conflict
-// prompt. Callers match on it to report a deliberate stop rather than a failure.
+// ErrAbortedByUser is what creating the folders ends with when the user picks
+// Abort at a folder-conflict prompt.
 var ErrAbortedByUser = errors.New("upload aborted by user")
 
 // FolderReadyEvent signals that a folder has been created and is ready for file uploads
@@ -132,6 +132,7 @@ type processFolderParams struct {
 	apiClient          *api.Client
 	cache              *FolderCache
 	folderConflictMode *ConflictAction
+	conflictMu         *sync.Mutex    // held while folderConflictMode is read, asked for or set
 	conflictPrompt     ConflictPrompt // nil = no interactive prompting (GUI path)
 	logger             *logging.Logger
 	progressWriter     io.Writer
@@ -139,6 +140,39 @@ type processFolderParams struct {
 	mapping            map[string]string // localPath → remoteID
 	mappingMu          *sync.RWMutex
 	foldersCreated     *int32 // atomic counter
+}
+
+// resolveConflict decides what to do about a folder that already exists: as the
+// mode says, or as the user answers. Folders are processed side by side, so they
+// ask in turn, and an answer for all, or Abort, is the last one asked for.
+func resolveConflict(p processFolderParams, folderName string) (ConflictAction, error) {
+	p.conflictMu.Lock()
+	defer p.conflictMu.Unlock()
+
+	action := *p.folderConflictMode
+	if action != ConflictSkipOnce && action != ConflictMergeOnce {
+		return action, nil
+	}
+	if err := p.ctx.Err(); err != nil {
+		return action, err // cancelled while another folder asked
+	}
+
+	switch {
+	case p.conflictPrompt != nil:
+		var err error
+		if action, err = p.conflictPrompt(folderName); err != nil {
+			return action, err
+		}
+	// No interactive prompt — upgrade to All variant
+	case action == ConflictSkipOnce:
+		action = ConflictSkipAll
+	default:
+		action = ConflictMergeAll
+	}
+	if action != ConflictSkipOnce && action != ConflictMergeOnce {
+		*p.folderConflictMode = action
+	}
+	return action, nil
 }
 
 // processFolder creates or merges a single folder, updating the mapping.
@@ -162,27 +196,10 @@ func processFolder(p processFolderParams, dirPath string) (string, bool, error) 
 	}
 
 	if exists {
-		action := *p.folderConflictMode
-		if action == ConflictSkipOnce || action == ConflictMergeOnce {
-			if p.conflictPrompt != nil {
-				action, err = p.conflictPrompt(folderName)
-				if err != nil {
-					return "", false, err
-				}
-			} else {
-				// No interactive prompt — upgrade to All variant
-				if action == ConflictSkipOnce {
-					action = ConflictSkipAll
-				}
-				if action == ConflictMergeOnce {
-					action = ConflictMergeAll
-				}
-			}
-			if action == ConflictSkipAll || action == ConflictMergeAll {
-				*p.folderConflictMode = action
-			}
+		action, err := resolveConflict(p, folderName)
+		if err != nil {
+			return "", false, err
 		}
-
 		switch action {
 		case ConflictSkipOnce, ConflictSkipAll:
 			if p.progressWriter != nil {
@@ -277,6 +294,7 @@ func CreateFolderStructure(
 		apiClient:          apiClient,
 		cache:              cache,
 		folderConflictMode: folderConflictMode,
+		conflictMu:         new(sync.Mutex),
 		conflictPrompt:     conflictPrompt,
 		logger:             logger,
 		progressWriter:     progressWriter,
@@ -382,6 +400,7 @@ func CreateFolderStructureStreaming(
 		apiClient:          apiClient,
 		cache:              cache,
 		folderConflictMode: folderConflictMode,
+		conflictMu:         new(sync.Mutex),
 		conflictPrompt:     conflictPrompt,
 		logger:             logger,
 		progressWriter:     progressWriter,

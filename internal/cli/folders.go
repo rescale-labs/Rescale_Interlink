@@ -391,7 +391,7 @@ Examples:
 
 				mapping, created, err := folder.CreateFolderStructure(
 					ctx, apiClient, cache, resolvedLocalPath, directories, rootFolderID, &folderConflictMode, folderConcurrency, logger, nil, os.Stdout,
-					promptFolderConflict)
+					promptFolderConflictFn)
 				if err != nil {
 					return api.ExplainFolderNameTaken(fmt.Errorf("failed to create folder structure: %w", err))
 				}
