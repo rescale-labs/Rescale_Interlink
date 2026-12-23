@@ -149,7 +149,7 @@ func executeFileDownload(
 
 			// Validate filename from API to prevent path traversal
 			if err := validation.ValidateFilename(fileInfo.Name); err != nil {
-				metadataErrors[idx] = fmt.Errorf("invalid filename from API for file %s: %w", fid, err)
+				metadataErrors[idx] = reporting.UsageError(fmt.Errorf("invalid filename from API for file %s: %w", fid, err))
 				return
 			}
 
@@ -306,7 +306,7 @@ func executeJobDownload(
 	for _, file := range files {
 		localPath, err := validation.DownloadPath(outputDir, file.Name, file.RelativePath)
 		if err != nil {
-			nameErrs = append(nameErrs, fmt.Errorf("invalid path from API for file %s: %w", file.ID, err))
+			nameErrs = append(nameErrs, reporting.UsageError(fmt.Errorf("invalid path from API for file %s: %w", file.ID, err)))
 			continue
 		}
 		placed = append(placed, file)
@@ -682,13 +682,14 @@ func namesDirectory(path string) bool {
 }
 
 // filterValidJobFiles splits job files into those whose server-supplied name and
-// ID are safe in a local path and one error per rejected file.
+// ID are safe in a local path and one error per rejected file. A refused name is
+// the user's to change on the platform, so it files no report.
 func filterValidJobFiles(files []models.JobFile) ([]models.JobFile, []error) {
 	valid := make([]models.JobFile, 0, len(files))
 	var errs []error
 	for _, f := range files {
 		if err := validation.ValidateFilename(f.Name); err != nil {
-			errs = append(errs, fmt.Errorf("invalid filename from API for file %s: %w", validation.QuoteUnsafe(f.ID), err))
+			errs = append(errs, reporting.UsageError(fmt.Errorf("invalid filename from API for file %s: %w", validation.QuoteUnsafe(f.ID), err)))
 			continue
 		}
 		if err := validation.ValidateID(f.ID); err != nil {

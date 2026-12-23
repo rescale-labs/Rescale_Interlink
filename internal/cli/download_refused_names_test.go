@@ -15,12 +15,14 @@ import (
 	"github.com/rescale/rescale-int/internal/cloud/download"
 	"github.com/rescale/rescale-int/internal/config"
 	"github.com/rescale/rescale-int/internal/models"
+	"github.com/rescale/rescale-int/internal/reporting"
 )
 
 // A file whose server name cannot be written safely fails alone: the others
 // download, and the command says why and exits 1, through the same summary
-// when every file is refused. With --file-id and --output the server's name
-// builds no path, so it is not held against the file, and it is printed quoted.
+// when every file is refused. The name is the user's to change, so the failure
+// files no report. With --file-id and --output the server's name builds no path,
+// so it is not held against the file, and it is printed quoted.
 func TestDownloadsFailForRefusedNamesAndKeepTheRest(t *testing.T) {
 	names := map[string]string{"F1": "a.dat", "F2": "run\t10.log", "F3": "evil\x1b[31m.log"}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -69,6 +71,9 @@ func TestDownloadsFailForRefusedNamesAndKeepTheRest(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), reason) || !strings.Contains(printed, "✗ Failed to download 1 file(s)") {
 				t.Errorf("%s %v: returned %v after printing\n%s\nwant it to fail F2 for %s and count it", tc.command, ids, err, printed, reason)
 			}
+			if reporting.IsReportable(err, reporting.CategoryTransfer) {
+				t.Errorf("%s %v: %v files an error report", tc.command, ids, err)
+			}
 			if _, statErr := os.Stat(filepath.Join(out, "a.dat")); (statErr == nil) != (len(ids) == 2) {
 				t.Errorf("%s %v: a.dat downloaded: %v", tc.command, ids, statErr == nil)
 			}
@@ -113,6 +118,9 @@ func TestJobsDownloadChecksEveryPathComponent(t *testing.T) {
 	if err == nil || !strings.Contains(printed, "✗ Failed to download 2 file(s)") ||
 		!strings.Contains(printed, `filename cannot contain a control character: "run\t1"`) || !strings.Contains(printed, `filename cannot be only dots: ".."`) {
 		t.Errorf("returned %v after printing\n%s\nwant run\\t1/out.log and ../x.log refused and counted", err, printed)
+	}
+	if reporting.IsReportable(err, reporting.CategoryTransfer) {
+		t.Errorf("%v files an error report", err)
 	}
 	var onDisk []string
 	_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {

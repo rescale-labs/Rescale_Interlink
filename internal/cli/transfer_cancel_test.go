@@ -255,7 +255,7 @@ func TestCancelledTransfersSayHowTheyEnded(t *testing.T) {
 			want: `download cancelled after an earlier failure: invalid filename from API for file file0: filename cannot contain a control character: "run\t1.dat"`,
 			printed: []string{`✗ invalid filename from API for file file0: filename cannot contain a control character: "run\t1.dat"` + "\n",
 				"⊘ Skipping existing file: f1.dat\n", "✓ Successfully downloaded 0 file(s)\n", "⊘ Skipped 1 file(s)\n", "✗ Failed to download 3 file(s)\n"},
-			unstarted: four[3:], report: true},
+			unstarted: four[3:]},
 		{name: "download, cancel after a failure",
 			end: transferRun{files: three, steps: map[string]transferStep{"f0.dat": stepFails, "f1.dat": stepCancels}}.jobsDownload,
 			want: "download cancelled after an earlier failure: download failed for \"f0.dat\" (file file0, job job123, storage: unknown)\n" +
