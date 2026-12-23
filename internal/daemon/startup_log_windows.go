@@ -12,17 +12,11 @@ import (
 	"github.com/rescale/rescale-int/internal/config"
 )
 
-// StartupLogPath returns the path to the daemon startup log.
-// This log captures early startup errors BEFORE IPC is available,
-// allowing diagnosis of subprocess launch failures from GUI/tray.
-func StartupLogPath() string {
-	return filepath.Join(config.LogDirectory(), config.StartupLogName)
-}
-
-// WriteStartupLog appends a message to the startup log.
-// Writes to a predictable file location that users can check for launch failures.
+// WriteStartupLog appends a message to the startup log, where users can check
+// for launch failures: it captures early startup errors BEFORE IPC is
+// available, allowing diagnosis of subprocess launch failures from GUI/tray.
 func WriteStartupLog(format string, args ...interface{}) {
-	logPath := StartupLogPath()
+	logPath := filepath.Join(config.LogDirectory(), config.StartupLogName)
 
 	// Ensure directory exists
 	// 0700 restricts directory access to owner only

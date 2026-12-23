@@ -23,11 +23,10 @@ import (
 // 2. File (if configured)
 // 3. LogBuffer (for IPC streaming)
 type DaemonLogWriter struct {
-	mu          sync.RWMutex
-	console     io.Writer
-	file        *lumberjack.Logger
-	buffer      *LogBuffer
-	fileEnabled bool
+	mu      sync.RWMutex
+	console io.Writer
+	file    *lumberjack.Logger
+	buffer  *LogBuffer
 }
 
 // DaemonLogConfig configures the daemon logger.
@@ -60,7 +59,6 @@ func NewDaemonLogWriter(cfg DaemonLogConfig) *DaemonLogWriter {
 			MaxAge:     30, // days
 			Compress:   true,
 		}
-		w.fileEnabled = true
 	}
 
 	return w
@@ -97,7 +95,7 @@ func (w *DaemonLogWriter) Write(p []byte) (n int, err error) {
 	}
 
 	// Write to file: timestamp [level] stage: message, then the fields, sorted.
-	if w.fileEnabled && w.file != nil {
+	if w.file != nil {
 		if level == "" {
 			level = "INFO"
 		}
@@ -147,11 +145,4 @@ func (w *DaemonLogWriter) Close() error {
 		return w.file.Close()
 	}
 	return nil
-}
-
-// SetFileLogging enables or disables file logging.
-func (w *DaemonLogWriter) SetFileLogging(enabled bool) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.fileEnabled = enabled
 }

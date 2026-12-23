@@ -435,9 +435,6 @@ func customField(fields []api.JobCustomField, name string) string {
 type CompletedJob struct {
 	ID          string
 	Name        string
-	Status      string
-	Owner       string
-	Created     string
 	CompletedAt time.Time
 
 	// FolderPath names the job's workspace folders below the
@@ -886,9 +883,6 @@ func (m *Monitor) FindCompletedJobs(ctx context.Context, pendingSet map[string]s
 		completed = append(completed, &CompletedJob{
 			ID:          job.ID,
 			Name:        job.Name,
-			Status:      job.JobStatus.Status,
-			Owner:       job.Owner,
-			Created:     job.CreatedAt,
 			CompletedAt: completedAt,
 			FolderPath:  item.folderPath,
 		})

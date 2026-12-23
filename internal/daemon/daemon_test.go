@@ -15,9 +15,8 @@ func TestDaemonDefaultConfig(t *testing.T) {
 	}
 }
 
-// TestDaemonConstruction verifies that the daemon holds a
-// TransferService and an EventBus. The test uses a temp state file so New()
-// doesn't mutate the real user's state.
+// TestDaemonConstruction verifies that the daemon holds a TransferService. The
+// test uses a temp state file so New() doesn't mutate the real user's state.
 func TestDaemonConstruction(t *testing.T) {
 	isolateHome(t)
 	appCfg := &config.Config{APIKey: "dummy", APIBaseURL: "https://platform.rescale.com"}
@@ -30,9 +29,6 @@ func TestDaemonConstruction(t *testing.T) {
 	}
 	if d.ts == nil {
 		t.Error("Daemon.ts is nil; expected TransferService")
-	}
-	if d.events == nil {
-		t.Error("Daemon.events is nil; expected EventBus")
 	}
 	if d.TransferService() != d.ts {
 		t.Error("TransferService() does not return the stored instance")

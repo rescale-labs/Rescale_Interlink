@@ -166,8 +166,7 @@ type Daemon struct {
 	// Shared transfer infrastructure.
 	// The daemon is a consumer of TransferService, not a parallel
 	// implementation. Per-daemon instance; no cross-process sharing.
-	ts     *services.TransferService
-	events *events.EventBus
+	ts *services.TransferService
 
 	// Files this daemon has already checksummed against their remote file,
 	// keyed by local path. A poll happens every few minutes over output
@@ -335,7 +334,6 @@ func newDaemon(appCfg *config.Config, cfg *Config, apiClient *api.Client, state 
 		logger:    logger,
 		stopChan:  make(chan struct{}),
 		ts:        ts,
-		events:    eventBus,
 	}
 }
 
