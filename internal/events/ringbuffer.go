@@ -6,11 +6,11 @@ import "sync"
 // It is safe for concurrent use. Add appends; Snapshot returns
 // the contents in chronological order.
 type RingBuffer struct {
-	mu    sync.Mutex
-	buf   []Event
-	cap   int
-	pos   int  // next write position
-	full  bool // whether the buffer has wrapped
+	mu   sync.Mutex
+	buf  []Event
+	cap  int
+	pos  int  // next write position
+	full bool // whether the buffer has wrapped
 }
 
 // NewRingBuffer creates a ring buffer with the given capacity.

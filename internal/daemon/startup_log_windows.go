@@ -34,4 +34,3 @@ func WriteStartupLog(format string, args ...interface{}) {
 	message := fmt.Sprintf(format, args...)
 	f.WriteString(fmt.Sprintf("[%s] %s\n", timestamp, message))
 }
-
