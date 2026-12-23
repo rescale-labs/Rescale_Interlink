@@ -210,22 +210,22 @@ func TestServicesLogNoCredentials(t *testing.T) {
 	}
 }
 
-// TestWaitForBatch_ContextCancel — WaitForBatch returns ctx.Err() when the
+// TestWaitForRegisteredBatch_ContextCancel — WaitForRegisteredBatch returns ctx.Err() when the
 // context is cancelled before the batch finishes.
-func TestWaitForBatch_ContextCancel(t *testing.T) {
+func TestWaitForRegisteredBatch_ContextCancel(t *testing.T) {
 	eventBus := events.NewEventBus(100)
 	ts := NewTransferService(nil, eventBus, TransferServiceConfig{})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel() // cancel immediately
 
-	_, err := ts.WaitForBatch(ctx, "missing-batch")
+	_, err := ts.WaitForRegisteredBatch(ctx, "missing-batch")
 	if err != context.Canceled {
-		t.Errorf("WaitForBatch err = %v, want context.Canceled", err)
+		t.Errorf("WaitForRegisteredBatch err = %v, want context.Canceled", err)
 	}
 }
 
-// waitAcrossScan runs WaitForBatch on a batch whose scan ends a minute into the
+// waitAcrossScan runs WaitForRegisteredBatch on a batch whose scan ends a minute into the
 // bubble's fake time, failing the test if the wait returns before that. It
 // returns once the queue's progress ticker has seen the batch finish and
 // stopped, which the bubble needs before it can close.
@@ -239,9 +239,9 @@ func waitAcrossScan(t *testing.T, ts *TransferService, batchID string) transfer.
 	ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
 	defer cancel()
 	start := time.Now()
-	bs, err := ts.WaitForBatch(ctx, batchID)
+	bs, err := ts.WaitForRegisteredBatch(ctx, batchID)
 	if waited := time.Since(start); err != nil || waited < scan {
-		t.Errorf("WaitForBatch returned %v after %v, want it to wait out the %v scan", err, waited, scan)
+		t.Errorf("WaitForRegisteredBatch returned %v after %v, want it to wait out the %v scan", err, waited, scan)
 	}
 	time.Sleep(scan) // the scan's end, when the wait came back early
 	ts.queue.CleanupBatch(batchID)
@@ -249,10 +249,10 @@ func waitAcrossScan(t *testing.T, ts *TransferService, batchID string) transfer.
 	return bs
 }
 
-// TestWaitForBatch_EmptyBatch — batch pre-registered with no tasks;
-// MarkBatchScanInProgress(false) flips TotalKnown=true; WaitForBatch
+// TestWaitForRegisteredBatch_EmptyBatch — batch pre-registered with no tasks;
+// MarkBatchScanInProgress(false) flips TotalKnown=true; WaitForRegisteredBatch
 // returns the empty-batch stats (Total=0). The waits are in fake time.
-func TestWaitForBatch_EmptyBatch(t *testing.T) {
+func TestWaitForRegisteredBatch_EmptyBatch(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ts := NewTransferService(nil, events.NewEventBus(100), TransferServiceConfig{})
 		const batchID = "empty-batch"
@@ -260,14 +260,14 @@ func TestWaitForBatch_EmptyBatch(t *testing.T) {
 		ts.queue.MarkBatchScanInProgress(batchID, true)
 
 		if bs := waitAcrossScan(t, ts, batchID); bs.Total != 0 || !bs.TotalKnown {
-			t.Errorf("WaitForBatch returned %+v, want an empty batch whose total is known", bs)
+			t.Errorf("WaitForRegisteredBatch returned %+v, want an empty batch whose total is known", bs)
 		}
 	})
 }
 
-// TestWaitForBatch_FastFirstTask — a fast-completing first task must not
-// cause WaitForBatch to return early while scan-in-progress is still true.
-func TestWaitForBatch_FastFirstTask(t *testing.T) {
+// TestWaitForRegisteredBatch_FastFirstTask — a fast-completing first task must not
+// cause WaitForRegisteredBatch to return early while scan-in-progress is still true.
+func TestWaitForRegisteredBatch_FastFirstTask(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ts := NewTransferService(nil, events.NewEventBus(100), TransferServiceConfig{})
 		const batchID = "fast-first"
@@ -280,7 +280,7 @@ func TestWaitForBatch_FastFirstTask(t *testing.T) {
 		ts.queue.Complete(task.ID)
 
 		if bs := waitAcrossScan(t, ts, batchID); bs.Completed != 1 {
-			t.Errorf("WaitForBatch Completed = %d, want 1", bs.Completed)
+			t.Errorf("WaitForRegisteredBatch Completed = %d, want 1", bs.Completed)
 		}
 	})
 }

@@ -40,8 +40,8 @@ func newDownloadTestDaemon(t *testing.T, baseURL, downloadDir string, elig Eligi
 }
 
 // runDownloadJob calls downloadJob with a hard deadline, for a job whose folder
-// goes straight in the download folder. A wedged downloadJob (the zero-task
-// WaitForBatch spin) leaks a goroutine rather than blocking the test run, and
+// goes straight in the download folder. A wedged downloadJob (a wait on a batch
+// of no tasks) leaks a goroutine rather than blocking the test run, and
 // reports as a failure instead of a 10-minute hang.
 func runDownloadJob(t *testing.T, d *Daemon, job *CompletedJob, budget time.Duration) DownloadOutcome {
 	t.Helper()
@@ -62,8 +62,8 @@ func runDownloadJob(t *testing.T, d *Daemon, job *CompletedJob, budget time.Dura
 
 // Every file already on disk means zero requests reach the queue. The batch
 // then registers no tasks, its pre-registered metadata is cleaned up, and
-// GetBatchStats can never resolve the batch ID again — WaitForBatch used to
-// spin on that forever, wedging the poll guard for the daemon's lifetime.
+// GetBatchStats can never resolve the batch ID again — a wait that polls on
+// spins forever, wedging the poll guard for the daemon's lifetime.
 func TestDownloadJob_AllFilesPresentDoesNotHang(t *testing.T) {
 	const jobID = "abcdef"
 	dir := t.TempDir()
@@ -142,14 +142,6 @@ func TestWaitForRegisteredBatch_FailsFastWhenBatchVanished(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed > 2*time.Second {
 		t.Errorf("took %s to give up; it should fail on the first tick", elapsed)
-	}
-
-	// The tolerant variant must keep its behaviour: before dispatch finishes, a
-	// batch that is not registered yet is normal, not an error.
-	shortCtx, shortCancel := context.WithTimeout(context.Background(), 600*time.Millisecond)
-	defer shortCancel()
-	if _, err := ts.WaitForBatch(shortCtx, "daemon:gone:1"); !errors.Is(err, context.DeadlineExceeded) {
-		t.Errorf("WaitForBatch err = %v, want DeadlineExceeded (it must keep waiting)", err)
 	}
 }
 

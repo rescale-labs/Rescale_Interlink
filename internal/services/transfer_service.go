@@ -395,7 +395,7 @@ func (ts *TransferService) startStreamingBatch(
 	// PreRegisterBatch gives the UI something to show immediately, and
 	// implicitly marks scan-in-progress so BatchStats reports TotalKnown=false
 	// until registration finishes. Paired with MarkBatchScanInProgress(false)
-	// in the registration goroutine — this is what WaitForBatch polls on.
+	// in the registration goroutine — this is what WaitForRegisteredBatch polls on.
 	ts.queue.PreRegisterBatch(batchID, batchLabel, dir.name, sourceLabel)
 
 	// Dispatch channel: registration goroutine → RunBatchFromChannel
@@ -406,8 +406,8 @@ func (ts *TransferService) startStreamingBatch(
 	go func() {
 		defer close(dispatchCh)
 		defer ts.queue.CleanupBatch(batchID)
-		// Registration finished: flip TotalKnown=true so WaitForBatch callers
-		// know the task count is final. Must fire before CleanupBatch. (The
+		// Registration finished: flip TotalKnown=true so WaitForRegisteredBatch
+		// knows the task count is final. Must fire before CleanupBatch. (The
 		// GUI's OnOrchestratorDone also clears this, but the cancel and CLI
 		// paths do not.)
 		defer ts.queue.MarkBatchScanInProgress(batchID, false)
@@ -1073,41 +1073,28 @@ func (ts *TransferService) RetryFailedInBatch(batchID string) error {
 
 // ErrBatchVanished reports that a batch the caller was waiting on holds no
 // tasks and never will: registration ended without registering any, which
-// happens when the batch is cancelled before its first task lands. Only
-// returned by WaitForRegisteredBatch, whose caller guarantees registration is
-// finished — otherwise a missing batch is just one that hasn't started.
+// happens when the batch is cancelled before its first task lands. Returned by
+// WaitForRegisteredBatch, whose caller guarantees that every request has been
+// handed over — otherwise a missing batch is just one that hasn't started.
 var ErrBatchVanished = errors.New("transfer batch is no longer registered and has no tasks")
 
-// WaitForBatch blocks until the batch's registration phase is finished
-// (TotalKnown=true) AND all its tasks are in terminal state, or until ctx
-// is cancelled. Correctly handles the empty-batch case (Total=0 with
-// TotalKnown=true returns immediately after registration closes) and
-// registration gaps (WaitForBatch never returns while the registration
-// goroutine is still running).
-func (ts *TransferService) WaitForBatch(ctx context.Context, batchID string) (transfer.BatchStats, error) {
-	return ts.waitForBatch(ctx, batchID, false)
-}
-
-// WaitForRegisteredBatch is WaitForBatch for a caller that has already handed
-// over every request for the batch and closed its request channel. Under that
-// guarantee a batch the queue cannot resolve cannot resolve into anything the
-// caller should still wait for: the entry that makes an in-flight batch findable
-// is dropped only when registration returns. A cancelled batch may still
-// register a late task — the queue lands those as already-cancelled — so there
-// is nothing to wait for either way, and this fails with ErrBatchVanished
-// instead of polling on.
+// WaitForRegisteredBatch blocks until the batch's registration phase is
+// finished (TotalKnown=true) AND all its tasks are in terminal state, or until
+// ctx is cancelled. An empty batch (Total=0) returns as soon as registration
+// closes, and a gap between two registrations never ends the wait.
 //
-// Waiting without that guarantee must use WaitForBatch: a batch whose first
-// task has not registered yet is legitimately unfindable for a moment.
+// The caller must have handed over every request for the batch and closed its
+// request channel. Under that guarantee a batch the queue cannot resolve cannot
+// resolve into anything the caller should still wait for: the entry that makes
+// an in-flight batch findable is dropped only when registration returns. A
+// cancelled batch may still register a late task — the queue lands those as
+// already-cancelled — so there is nothing to wait for either way, and this
+// fails with ErrBatchVanished instead of polling on.
 //
 // The daemon uses it to know when a download batch is finished, so it can
 // decide OutcomeDownloaded vs. OutcomePartialFailure and apply the
 // downloaded tag.
 func (ts *TransferService) WaitForRegisteredBatch(ctx context.Context, batchID string) (transfer.BatchStats, error) {
-	return ts.waitForBatch(ctx, batchID, true)
-}
-
-func (ts *TransferService) waitForBatch(ctx context.Context, batchID string, failIfMissing bool) (transfer.BatchStats, error) {
 	t := time.NewTicker(250 * time.Millisecond)
 	defer t.Stop()
 	for {
@@ -1117,10 +1104,7 @@ func (ts *TransferService) waitForBatch(ctx context.Context, batchID string, fai
 		case <-t.C:
 			bs, ok := ts.queue.GetBatchStats(batchID)
 			if !ok {
-				if failIfMissing {
-					return transfer.BatchStats{}, fmt.Errorf("%w: %s", ErrBatchVanished, batchID)
-				}
-				continue // batch not yet registered, or already cleaned up
+				return transfer.BatchStats{}, fmt.Errorf("%w: %s", ErrBatchVanished, batchID)
 			}
 			if !bs.TotalKnown {
 				continue // registration still running

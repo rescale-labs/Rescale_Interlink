@@ -1000,8 +1000,8 @@ func (q *Queue) GetAllBatchStats() []BatchStats {
 	// mutating the preRegisteredBatches map; flip TotalKnown based on the
 	// current scan-in-progress state (a pre-registered batch that finished
 	// registration with zero tasks — e.g. a daemon batch where every file
-	// was already present locally — reports TotalKnown=true so WaitForBatch
-	// can return the empty-batch result).
+	// was already present locally — reports TotalKnown=true so
+	// WaitForRegisteredBatch can return the empty-batch result).
 	for batchID, preBatch := range q.preRegisteredBatches {
 		if _, exists := batchMap[batchID]; !exists {
 			clone := *preBatch
@@ -1058,8 +1058,8 @@ func (q *Queue) GetAllBatchStats() []BatchStats {
 // GetBatchStats returns the BatchStats for a single batch. Second return
 // is false when the batch is neither present in the task list nor
 // pre-registered. Implemented in terms of GetAllBatchStats to share the
-// byte-weighted progress + ETA logic — callers like daemon WaitForBatch
-// need the exact same numbers the UI sees.
+// byte-weighted progress + ETA logic — a caller waiting for a batch needs the
+// exact same numbers the UI sees.
 func (q *Queue) GetBatchStats(batchID string) (BatchStats, bool) {
 	for _, bs := range q.GetAllBatchStats() {
 		if bs.BatchID == batchID {
@@ -1180,7 +1180,7 @@ func (q *Queue) GetUngroupedTasks() []TransferTask {
 //     can register one more task after the sweep. The cancelled-batch marker
 //     makes that task terminal on arrival instead of leaving it queued forever
 //     with no worker left to run it (which kept the batch non-terminal, so
-//     Cancel needed a second click and WaitForBatch never returned).
+//     Cancel needed a second click and a wait for the batch never returned).
 func (q *Queue) CancelBatch(batchID string) error {
 	q.mu.Lock()
 	q.cancelledBatches[batchID] = struct{}{}

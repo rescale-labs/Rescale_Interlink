@@ -1339,7 +1339,7 @@ func TestCancelBatch_InFlightTasksLandCancelledNotFailed(t *testing.T) {
 // A streaming batch's registration goroutine can register one more task after
 // the cancel sweep (its select sees both a cancelled context and a pending
 // request). That task must land terminal, or the batch never completes:
-// WaitForBatch's exit condition (Queued+Active == 0) is never met and the
+// WaitForRegisteredBatch's exit condition (Queued+Active == 0) is never met and the
 // 1 Hz ticker never stops.
 func TestCancelBatch_LateRegistrationLandsCancelled(t *testing.T) {
 	queue := NewQueue(nil)
