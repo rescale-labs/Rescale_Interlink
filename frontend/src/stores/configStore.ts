@@ -158,8 +158,13 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       save = get()._lastSave;
       refusal = await save;
     } while (save !== get()._lastSave); // another save began meanwhile
-    return refusal && `The run was not started because the settings were not accepted: ${refusal}. ` +
-      'Correct this, leave the settings field to apply it, then start the run again.';
+    if (refusal === null) return null;
+    // The worker counts are shared by all runs and have fields in one place only.
+    const correct = /\b(tar|upload|job)_workers\b/.test(refusal)
+      ? 'Correct it in the PUR tab, under Pipeline Settings on the scan and start steps'
+      : 'Correct this';
+    return `The run was not started because the settings were not accepted: ${refusal}. ` +
+      `${correct}, leave the settings field to apply it, then start the run again.`;
   },
 
   clearSavedAPIKey: async () => {

@@ -170,6 +170,16 @@ it('a start waits for a save begun while it was waiting', async () => {
   expect(useJobStore.getState().errorMessage).toContain('FAKE: refused')
 })
 
+it.each(['tar_workers', 'upload_workers', 'job_workers'])('a refusal of %s says where its field is', async (key) => {
+  app.UpdateConfig.mockRejectedValueOnce(`${key} must be at least 1 (got -4)`)
+  editAndLeaveField()
+
+  expect(await useConfigStore.getState().waitForSave()).toBe(
+    `The run was not started because the settings were not accepted: ${key} must be at least 1 (got -4). ` +
+    'Correct it in the PUR tab, under Pipeline Settings on the scan and start steps, ' +
+    'leave the settings field to apply it, then start the run again.')
+})
+
 // A refusal is quicker than a click, so it is often in by the time Start is
 // handled. The field still shows the refused value then.
 describe('settings refused before the start', () => {
