@@ -374,7 +374,7 @@ Examples:
 				fmt.Printf("  Directories: %d\n", len(directories))
 				fmt.Printf("  Files: %d\n", len(files))
 				if len(symlinks) > 0 {
-					fmt.Printf("  Symlinks (skipped): %d\n", len(symlinks))
+					fmt.Printf("  Entries (skipped): %d\n", len(symlinks))
 				}
 				fmt.Println()
 
@@ -433,7 +433,7 @@ Examples:
 				}
 				result = uploadResult
 				result.FoldersCreated = created
-				result.SymlinksSkipped = len(symlinks)
+				result.EntriesSkipped = len(symlinks)
 			} else {
 				fmt.Println("📂 Starting streaming pipelined upload...")
 
@@ -483,8 +483,8 @@ Examples:
 			if result.FilesIgnored > 0 {
 				fmt.Printf("  Files ignored:      %d (already existed)\n", result.FilesIgnored)
 			}
-			if result.SymlinksSkipped > 0 {
-				fmt.Printf("  Symlinks skipped:   %d\n", result.SymlinksSkipped)
+			if result.EntriesSkipped > 0 {
+				fmt.Printf("  Entries skipped:    %d\n", result.EntriesSkipped)
 			}
 			// After an abort the cancellations are the abort, not extra failures.
 			if reportable := result.reportableErrors(); len(reportable) > 0 {

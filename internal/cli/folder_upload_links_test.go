@@ -55,7 +55,7 @@ func TestUploadDir_ReportsLinksLeftOut(t *testing.T) {
 	var skipped int
 	said := captureStderr(t, func() {
 		skipped = uploadDirectoryPipelined(context.Background(), nil, folder.NewFolderCache(), root, "root-id", true, 1, 1, false,
-			GetLogger(), resources.NewManager(resources.Config{MaxThreads: 1})).SymlinksSkipped
+			GetLogger(), resources.NewManager(resources.Config{MaxThreads: 1})).EntriesSkipped
 	})
 	if skipped != 2 {
 		t.Errorf("links skipped = %d, want 2", skipped)

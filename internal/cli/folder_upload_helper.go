@@ -34,7 +34,7 @@ type UploadResult struct {
 	FilesIgnored    int
 	TotalBytes      int64
 	Errors          []UploadError
-	SymlinksSkipped int
+	EntriesSkipped  int
 	UploadedFileIDs []string
 
 	// Aborted is set when the user chose Abort at a conflict or error prompt.
@@ -430,7 +430,7 @@ func uploadDirectoryPipelined(
 			OnSkippedEntry: func(link localfs.FileEntry) {
 				printSkippedLink(uploadUI.Writer(), rootPath, link)
 				resultMutex.Lock()
-				result.SymlinksSkipped++
+				result.EntriesSkipped++
 				resultMutex.Unlock()
 			},
 			OnUnreadableFolder: func(dir localfs.FileEntry) {

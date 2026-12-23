@@ -1456,7 +1456,7 @@ name …`.
 folder being uploaded or into a folder containing it, a broken link, and on Windows a
 link to a folder are skipped, each with a line such as
 `Skipped link <path>: it leads back into a folder that contains it`, and counted in the
-summary (`Symlinks skipped: N`).
+summary (`Entries skipped: N`), which also counts a skipped system folder.
 
 **Folders that cannot be read:** a local folder Interlink may not read is listed among the
 failed files with the reason, `cannot read this folder, so files in it are not uploaded:
