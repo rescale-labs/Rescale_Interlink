@@ -14,11 +14,9 @@ import (
 type Manager struct {
 	totalThreads       int              // Total threads in the pool
 	availableThreads   int              // Currently available (not allocated)
-	baselineThreads    int              // Baseline calculated from CPU cores
 	cpuCores           int              // Logical cores this manager plans against
 	memoryBudget       uint64           // Bytes this manager plans against
 	availableMemory    int64            // Budget not yet reserved by an upload plan
-	memoryLimit        int              // Max threads based on memory
 	autoScale          bool             // Whether auto-scaling is enabled
 	allocations        map[string]int   // Track allocations per transfer ID
 	memoryReservations map[string]int64 // Track upload-plan byte reservations per transfer ID
@@ -89,11 +87,9 @@ func NewManager(config Config) *Manager {
 	return &Manager{
 		totalThreads:       totalThreads,
 		availableThreads:   totalThreads,
-		baselineThreads:    baselineThreads,
 		cpuCores:           cores,
 		memoryBudget:       availableMemory,
 		availableMemory:    int64(availableMemory),
-		memoryLimit:        memoryThreads,
 		autoScale:          config.AutoScale,
 		allocations:        make(map[string]int),
 		memoryReservations: make(map[string]int64),
@@ -192,36 +188,6 @@ func (m *Manager) GetTotalThreads() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.totalThreads
-}
-
-// GetStats returns current resource manager statistics
-func (m *Manager) GetStats() ManagerStats {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	activeTransfers := len(m.allocations)
-	activeThreads := m.totalThreads - m.availableThreads
-
-	return ManagerStats{
-		TotalThreads:     m.totalThreads,
-		AvailableThreads: m.availableThreads,
-		ActiveThreads:    activeThreads,
-		ActiveTransfers:  activeTransfers,
-		BaselineThreads:  m.baselineThreads,
-		MemoryLimit:      m.memoryLimit,
-		AutoScaleEnabled: m.autoScale,
-	}
-}
-
-// ManagerStats holds statistics about the resource manager
-type ManagerStats struct {
-	TotalThreads     int
-	AvailableThreads int
-	ActiveThreads    int
-	ActiveTransfers  int
-	BaselineThreads  int
-	MemoryLimit      int
-	AutoScaleEnabled bool
 }
 
 // calculateDesiredThreads determines how many threads a transfer should get
@@ -349,14 +315,6 @@ func (m *Manager) ComputeBatchConcurrency(fileSizes []int64, maxAllowed int) int
 		tier = constants.MinMaxConcurrent
 	}
 	return tier
-}
-
-// String returns a human-readable representation of the manager state
-func (m *Manager) String() string {
-	stats := m.GetStats()
-	return fmt.Sprintf("ResourceManager[total=%d available=%d active=%d transfers=%d autoscale=%v]",
-		stats.TotalThreads, stats.AvailableThreads, stats.ActiveThreads,
-		stats.ActiveTransfers, stats.AutoScaleEnabled)
 }
 
 // =============================================================================

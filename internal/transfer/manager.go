@@ -33,24 +33,6 @@ func (m *Manager) AllocateTransfer(fileSize int64, totalFiles int) *Transfer {
 	}
 }
 
-func (m *Manager) GetStats() ManagerStats {
-	resourceStats := m.resourceMgr.GetStats()
-	return ManagerStats{
-		TotalThreads:     resourceStats.TotalThreads,
-		ActiveThreads:    resourceStats.ActiveThreads,
-		AvailableThreads: resourceStats.AvailableThreads,
-		ActiveTransfers:  resourceStats.ActiveTransfers,
-	}
-}
-
-// ManagerStats reports pool utilization (available vs. in-use threads).
-type ManagerStats struct {
-	TotalThreads     int
-	ActiveThreads    int
-	AvailableThreads int
-	ActiveTransfers  int
-}
-
 // Transfer is a handle returned by AllocateTransfer; call Complete() to release threads back to the pool.
 type Transfer struct {
 	id          string
@@ -117,17 +99,6 @@ func (t *Transfer) Complete() {
 		t.resourceMgr.ReleaseTransfer(t.id)
 		t.completed = true
 	}
-}
-
-func (t *Transfer) GetID() string {
-	return t.id
-}
-
-func (t *Transfer) String() string {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return fmt.Sprintf("Transfer[id=%s threads=%d size=%d completed=%v]",
-		t.id, t.threads, t.fileSize, t.completed)
 }
 
 var (

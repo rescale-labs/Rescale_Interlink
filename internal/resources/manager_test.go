@@ -173,39 +173,6 @@ func TestFileSizeAllocation(t *testing.T) {
 	}
 }
 
-func TestGetStats(t *testing.T) {
-	mgr := NewManager(Config{MaxThreads: 12, AutoScale: true})
-
-	stats := mgr.GetStats()
-	if stats.TotalThreads != 12 {
-		t.Errorf("Expected total threads 12, got %d", stats.TotalThreads)
-	}
-	if stats.AvailableThreads != 12 {
-		t.Errorf("Expected available threads 12, got %d", stats.AvailableThreads)
-	}
-	if stats.ActiveThreads != 0 {
-		t.Errorf("Expected active threads 0, got %d", stats.ActiveThreads)
-	}
-	if stats.ActiveTransfers != 0 {
-		t.Errorf("Expected active transfers 0, got %d", stats.ActiveTransfers)
-	}
-
-	// Allocate some transfers
-	mgr.AllocateForTransfer("t1", 1024*1024*1024, 1)
-	mgr.AllocateForTransfer("t2", 500*1024*1024, 1)
-
-	stats = mgr.GetStats()
-	if stats.ActiveTransfers != 2 {
-		t.Errorf("Expected 2 active transfers, got %d", stats.ActiveTransfers)
-	}
-	if stats.ActiveThreads == 0 {
-		t.Errorf("Expected some active threads, got 0")
-	}
-	if stats.ActiveThreads+stats.AvailableThreads != stats.TotalThreads {
-		t.Errorf("Active + Available should equal Total")
-	}
-}
-
 func TestConcurrentAccess(t *testing.T) {
 	mgr := NewManager(Config{MaxThreads: 20, AutoScale: true})
 
