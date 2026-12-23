@@ -205,19 +205,7 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
 
   fetchBatches: async (refreshExpanded = true) => {
     try {
-      const raw = await App.GetTransferBatches()
-      // Map DTO to TransferBatch (totalKnown defaults true for non-streaming batches)
-      const batches: TransferBatch[] = (raw || []).map((b) => ({
-        ...b,
-        totalKnown: b.totalKnown ?? true,
-        filesPerSec: (b as TransferBatch).filesPerSec ?? 0,
-        etaSeconds: (b as TransferBatch).etaSeconds ?? -1,
-        discoveredTotal: (b as TransferBatch).discoveredTotal ?? 0,
-        discoveredBytes: (b as TransferBatch).discoveredBytes ?? 0,
-        startedAtUnix: (b as TransferBatch).startedAtUnix ?? 0,
-        skipped: (b as TransferBatch).skipped ?? 0,
-        cancelRequested: (b as TransferBatch).cancelRequested ?? false,
-      }))
+      const batches = (await App.GetTransferBatches()) || []
       // Owns the non-Daemon batches only; Daemon batches come from
       // fetchDaemonSnapshot and are preserved (see fetchUngroupedTasks).
       set(state => ({
@@ -701,18 +689,18 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
           active: event.active,
           completed: event.completed,
           failed: event.failed,
-          cancelled: event.cancelled ?? 0,
+          cancelled: event.cancelled,
           totalBytes: 0,
           progress: event.progress,
           speed: event.speed,
           totalKnown: event.totalKnown,
-          filesPerSec: event.filesPerSec ?? 0,
-          etaSeconds: event.etaSeconds ?? -1,
-          discoveredTotal: event.discoveredTotal ?? 0,
-          discoveredBytes: event.discoveredBytes ?? 0,
+          filesPerSec: event.filesPerSec,
+          etaSeconds: event.etaSeconds,
+          discoveredTotal: event.discoveredTotal,
+          discoveredBytes: event.discoveredBytes,
           startedAtUnix: 0, // Will be populated on next fetchBatches
-          skipped: event.skipped ?? 0,
-          cancelRequested: event.cancelRequested ?? false,
+          skipped: event.skipped,
+          cancelRequested: event.cancelRequested,
         }
         return { batches: [...state.batches, newBatch], folderCheckStatus: null }
       }
@@ -728,16 +716,16 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
         // Cancelled counts used to be hardcoded 0 here, so a batch cancelled
         // while the Transfers tab was in the background stayed frozen at 0
         // cancelled until the next poll.
-        cancelled: event.cancelled ?? 0,
-        cancelRequested: event.cancelRequested ?? false,
+        cancelled: event.cancelled,
+        cancelRequested: event.cancelRequested,
         progress: event.progress,
         speed: event.speed,
         totalKnown: event.totalKnown,
-        filesPerSec: event.filesPerSec ?? 0,
-        etaSeconds: event.etaSeconds ?? -1,
-        discoveredTotal: event.discoveredTotal ?? 0,
-        discoveredBytes: event.discoveredBytes ?? 0,
-        skipped: event.skipped ?? 0,
+        filesPerSec: event.filesPerSec,
+        etaSeconds: event.etaSeconds,
+        discoveredTotal: event.discoveredTotal,
+        discoveredBytes: event.discoveredBytes,
+        skipped: event.skipped,
       }
       return { batches: updatedBatches }
     })
