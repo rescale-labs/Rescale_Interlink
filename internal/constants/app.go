@@ -10,14 +10,11 @@ const (
 	// Used by both S3 multipart and Azure block blob uploads
 	MultipartThreshold = 100 * 1024 * 1024
 
-	// ChunkSize - base size of each chunk for uploads and downloads (32 MB)
-	// This is used as the default for:
-	// - PartSize for S3 multipart uploads
-	// - BlockSize for Azure block blob uploads
-	// - RangeChunkSize for S3/Azure downloads
-	//
-	// See CalculateDynamicChunkSize() for adaptive sizing based on file size
-	// and available memory. Dynamic range: 16 MB - 64 MB.
+	// ChunkSize - base size of each chunk for uploads and downloads (32 MB):
+	// - the part or block size planned for an upload of 100 MB to 1 GB
+	//   (resources.PlanUpload sizes parts by file size and available memory)
+	// - the size of each range request of a download that is decrypted after it
+	//   is complete
 	//
 	// Trade-offs:
 	// - Smaller chunks = more HTTP requests but better progress granularity
@@ -60,7 +57,7 @@ const (
 
 	// PartSizeAlignment - planned part sizes are whole multiples of this (1 MB).
 	// Any multiple of the 16-byte AES block would satisfy CBC chaining; 1 MB
-	// matches the rounding CalculateDynamicChunkSize already applies.
+	// matches the rounding resources.calculateDynamicChunkSize already applies.
 	PartSizeAlignment = 1024 * 1024
 )
 
@@ -143,9 +140,9 @@ const (
 
 // Event System
 const (
-	// EventBusDefaultBuffer - default buffer size for event channels (1000)
-	// Reduced from 10,000 to decrease memory footprint per subscriber
-	// 1000 events is still generous for typical event throughput
+	// EventBusDefaultBuffer - default buffer size for event channels (1000):
+	// generous for typical event throughput, at a small memory footprint per
+	// subscriber
 	EventBusDefaultBuffer = 1000
 
 	// EventBusMaxBuffer - maximum buffer size for high-throughput scenarios (5000)
@@ -246,8 +243,8 @@ const (
 	// MinThreadsPerFile - minimum threads per file transfer
 	MinThreadsPerFile = 1
 
-	// MaxThreadsPerFile - maximum threads per file transfer
-	// Increased to 16 for better utilization of high-bandwidth connections
+	// MaxThreadsPerFile - maximum threads per file transfer (16, to make use of
+	// high-bandwidth connections)
 	MaxThreadsPerFile = 16
 )
 
@@ -282,7 +279,7 @@ const (
 )
 
 // Resource Manager - Thread Allocation (AutoScale)
-// Increased thread counts for better performance on high-bandwidth connections
+// Higher than without auto-scaling, for performance on high-bandwidth connections
 const (
 	// ThreadsFor500MBto1GB - threads for 500MB - 1GB range
 	ThreadsFor500MBto1GB = 4
@@ -412,8 +409,8 @@ const (
 
 // Folder Creation
 const (
-	// DefaultFolderConcurrency - default concurrent folder creation operations.
-	// Used by GUI and service-layer upload paths. CLI allows user override via --folder-concurrency flag.
+	// DefaultFolderConcurrency - concurrent folder creation operations of a GUI
+	// folder upload. The CLI takes its own count from --folder-concurrency.
 	DefaultFolderConcurrency = 8
 )
 
@@ -424,6 +421,6 @@ const (
 	DispatchChannelBuffer = 256
 
 	// WorkChannelBuffer - buffer for bounded worker pool work channels.
-	// Used in: pipelined upload work items, folder-ready events, daemon log buffer.
+	// Used in: pipelined upload work items, folder-ready events.
 	WorkChannelBuffer = 100
 )
