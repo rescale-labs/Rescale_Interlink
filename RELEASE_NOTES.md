@@ -38,7 +38,8 @@ Most of this release is fixes, but some of them change what a script or a routin
 - **Exit codes.** These now exit 1 (most used to exit 0):
   - `folders upload-dir` and `pur run` when any item failed, and choosing Abort at a
     prompt, which now stops the batch; a local folder `folders upload-dir` cannot read
-    counts as failed, where it was left out without a word;
+    counts as failed, where it was left out without a word, so uploading a whole drive or
+    your home folder exits 1 when it holds a folder the system does not let you read;
   - a cancelled `files download`, `jobs download`, `files upload`, `folders upload-dir`
     or `folders download-dir`, and a cancelled `pur run`, `pur resume` or
     `pur submit-existing --jobs-csv` (see [PUR pipeline fixes](#pur-pipeline-fixes));
@@ -438,7 +439,13 @@ removed.
 - When a **Retry** cannot be carried out, the tab says why above the list; it did nothing
   you could see. That covers a row with no file behind it, such as one left by a scan
   cancelled early.
-- Long folder names are shortened in the middle, so their end stays readable.
+- **Cancel All** cancels the app's own transfers first, then auto-download's. When one
+  cannot be cancelled, for example because auto-download does not answer, the others still
+  are, and the tab says above the list which could not and why, as it does for **Cancel** on
+  one row. **Cancel All** used to stop there, and neither said a word.
+- Names in the Transfers tab are cut to fit their column and keep their end, where files and
+  folders of one name have their IDs; the end used to be cut off. An auto-download's row
+  shows the job's name alone, with the **Daemon** badge on the line below.
 
 ### GUI responsiveness and correctness
 
@@ -470,7 +477,13 @@ removed.
 - A run starts with the settings on screen: started right after a pipeline or tar setting
   was edited, it waits until the change is applied, where it could start with the earlier
   value. When the app does not accept the settings, a negative worker count for example, the
-  run does not start and the tab says why. Both go for a Single Job and a queued run too.
+  run does not start, and the tab says why and, for a worker count, where to correct it. Both
+  go for a Single Job and a queued run too.
+- When a PUR run or Single Job cannot be started, the tab stays on its step with your jobs
+  and says why, so you can start it again. It used to show an error page, whose one button
+  discarded them. A queued run that is refused when its turn comes is kept too: the PUR and
+  Single Job tabs show the reason, with **Start Again** and **Discard**. It used to be
+  dropped.
 - A run takes one consistent set of the app's settings: a change made as it starts applies
   whole or not at all. After **Remove saved key**, later changes of the settings reach the
   runs, where they reached none until the API key or the proxy changed or the app
@@ -505,6 +518,10 @@ removed.
 - When a folder upload is refused, or its destination is gone, the app returns to the File
   Browser and shows the reason there. The dialog used to open out of sight, behind the
   Transfers tab.
+- A refused folder no longer holds back the rest of an upload: the other folders and the
+  files selected with it are uploaded, the dialog lists each refused folder with its reason,
+  and the File Browser's status line says how many folders were not uploaded. The upload used
+  to end there.
 - An upload into a folder that is already on Rescale names that folder in the status line,
   where it said "Merged 0 files".
 - **Save logs to file** also records transfer and engine messages, the same entries the
@@ -522,9 +539,9 @@ removed.
 
 - Persistent storage or API errors are retried with visible notices and a bounded retry
   budget, so uploads no longer hang for minutes with no output. The same retry notices
-  are shown in the GUI, and auto-download writes them to its log. For one kind of storage
-  request on one file it logs the first retry in each minute, and the next such line says
-  how many were left out.
+  are shown in the GUI, and auto-download writes them to its log, each on one line. For one
+  kind of storage request on one file it logs the first retry in each minute and how many it
+  left out.
 - A storage range or part that breaks after transferring for longer than the 90-second
   retry budget is retried instead of failing at once. A first attempt that timed out
   still counts against the budget.
@@ -683,7 +700,7 @@ removed.
 - A mistyped subcommand, such as `rescale-int jobs downlaod`, stops with
   `unknown command "downlaod" for "rescale-int jobs"` and, where one is close, suggests the
   subcommand you may have meant. It used to print the group's help and exit 0. A group run
-  alone still does.
+  alone, or with an empty word such as an unset script variable leaves, still does.
 - `rescale-int-gui --cli <command>` runs the CLI command with the app's program; it used to
   stop with an error.
 
@@ -1231,8 +1248,8 @@ The **Cores** control now steps through the core counts the selected coretype ac
 ### Known limitations
 
 - A negative worker count typed in the PUR tab is not saved, nor is any other setting while
-  it stands there, and the tab does not say so. Starting a run is then refused with the
-  reason.
+  it stands there, and the tab does not say so. Starting a run or a Single Job is then
+  refused with a message that says where to correct it.
 - In a folder download, a file-conflict prompt that is waiting for your answer stays open
   after another file's failure has stopped the download; answer it to finish.
 - The single-request download for a network that changes the Range header covers only
