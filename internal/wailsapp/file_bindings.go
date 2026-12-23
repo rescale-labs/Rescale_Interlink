@@ -159,19 +159,15 @@ func (a *App) ListLocalDirectoryEx(path string, includeHidden bool) FolderConten
 
 	// Core directory reading — handles timeout, hidden filtering, and parallel symlink resolution
 	entries, err := localfs.ListDirectoryEx(ctx, resolvedPath, localfs.ListDirectoryExOptions{
-		IncludeHidden:   includeHidden,
-		ResolveSymlinks: true,
-		SymlinkWorkers:  constants.SymlinkWorkerCount,
-		Timeout:         constants.DirectoryReadTimeout,
+		IncludeHidden: includeHidden,
+		Timeout:       constants.DirectoryReadTimeout,
 	})
 
 	// If resolved path failed and it differs from original, try original path
 	if err != nil && resolvedPath != path {
 		entries, err = localfs.ListDirectoryEx(ctx, path, localfs.ListDirectoryExOptions{
-			IncludeHidden:   includeHidden,
-			ResolveSymlinks: true,
-			SymlinkWorkers:  constants.SymlinkWorkerCount,
-			Timeout:         constants.DirectoryReadTimeout,
+			IncludeHidden: includeHidden,
+			Timeout:       constants.DirectoryReadTimeout,
 		})
 	}
 

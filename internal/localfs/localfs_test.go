@@ -2,6 +2,7 @@ package localfs
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -147,6 +148,25 @@ func TestListDirectoryEx(t *testing.T) {
 					t.Errorf("entry %q should not be a directory", e.Name)
 				}
 			}
+		}
+	})
+
+	t.Run("links list as their targets", func(t *testing.T) {
+		root := t.TempDir()
+		if err := os.Mkdir(filepath.Join(root, "dir"), 0755); err != nil {
+			t.Fatal(err)
+		}
+		addSymlinks(t, root, [][2]string{{"dir", "to-dir"}, {"gone", "broken"}})
+		entries, err := ListDirectoryEx(context.Background(), root, ListDirectoryExOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]bool{}
+		for _, e := range entries {
+			got[e.Name] = e.IsDir
+		}
+		if want := map[string]bool{"dir": true, "to-dir": true, "broken": false}; !maps.Equal(got, want) {
+			t.Errorf("entries that are folders: %v, want %v", got, want)
 		}
 	})
 

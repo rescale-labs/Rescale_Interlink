@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/rescale/rescale-int/internal/cloud/state"
+	"github.com/rescale/rescale-int/internal/constants"
 )
 
 // ancestryMap tracks the chain of real directory identities from root
@@ -182,14 +183,6 @@ type ListDirectoryExOptions struct {
 	// IncludeHidden includes hidden files (starting with .) in results.
 	IncludeHidden bool
 
-	// ResolveSymlinks controls whether symlinks are resolved to get target info.
-	// When true, IsDir/Size/ModTime reflect the target; when false, they reflect the link.
-	ResolveSymlinks bool
-
-	// SymlinkWorkers is the number of parallel workers for symlink resolution.
-	// Only used when ResolveSymlinks is true. Default is 8 if <= 0.
-	SymlinkWorkers int
-
 	// Timeout is the maximum duration for the directory read operation.
 	// Zero means no timeout (use context deadline instead).
 	Timeout time.Duration
@@ -200,8 +193,8 @@ type ListDirectoryExOptions struct {
 // The app's local file browser lists folders with it. It handles:
 //   - Context cancellation and timeout
 //   - Hidden file filtering
-//   - Symlink detection and optional resolution
-//   - Parallel symlink resolution when ResolveSymlinks is true
+//   - Symlinks, each listed with its target's kind, size and time, or its own
+//     when the target cannot be read
 func ListDirectoryEx(ctx context.Context, path string, opts ListDirectoryExOptions) ([]FileEntry, error) {
 	// Apply timeout if specified
 	if opts.Timeout > 0 {
@@ -272,9 +265,9 @@ func ListDirectoryEx(ctx context.Context, path string, opts ListDirectoryExOptio
 		filtered = append(filtered, ei)
 	}
 
-	// Second pass: parallel symlink resolution if requested
-	if opts.ResolveSymlinks && len(symlinkIndices) > 0 {
-		resolveSymlinksParallel(ctx, filtered, symlinkIndices, opts.SymlinkWorkers)
+	// Second pass: resolve the symlinks in parallel
+	if len(symlinkIndices) > 0 {
+		resolveSymlinksParallel(ctx, filtered, symlinkIndices)
 	}
 
 	// Build result
@@ -282,7 +275,7 @@ func ListDirectoryEx(ctx context.Context, path string, opts ListDirectoryExOptio
 	for i, ei := range filtered {
 		isDir := ei.entry.IsDir()
 		// A resolved symlink's info is its target's
-		if ei.isSymlink && opts.ResolveSymlinks {
+		if ei.isSymlink {
 			isDir = ei.info.IsDir()
 		}
 
@@ -301,14 +294,8 @@ func ListDirectoryEx(ctx context.Context, path string, opts ListDirectoryExOptio
 
 // resolveSymlinksParallel resolves symlinks in parallel using a worker pool.
 // Updates the info field of entryInfo in-place for symlinks.
-func resolveSymlinksParallel(ctx context.Context, entries []entryInfo, symlinkIndices []int, workerCount int) {
-	// Default worker count
-	if workerCount <= 0 {
-		workerCount = 8
-	}
-	if len(symlinkIndices) < workerCount {
-		workerCount = len(symlinkIndices)
-	}
+func resolveSymlinksParallel(ctx context.Context, entries []entryInfo, symlinkIndices []int) {
+	workerCount := min(constants.SymlinkWorkerCount, len(symlinkIndices))
 
 	// Create job channel
 	jobs := make(chan int, len(symlinkIndices))
