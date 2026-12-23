@@ -28,6 +28,12 @@ function formatNumber(n: number): string {
   return n.toLocaleString()
 }
 
+// Shortens the name of a folder or batch for its row. Its end stays, where names
+// often differ: folders with the same name have their IDs there.
+function shortLabel(name: string, max: number): string {
+  return name.length > max ? `${name.slice(0, max - 12)}...${name.slice(-9)}` : name
+}
+
 // Get status icon and color
 function getStatusInfo(state: string): { icon: typeof CheckCircleIcon; color: string; label: string } {
   switch (state) {
@@ -111,9 +117,7 @@ function EnumerationRow({ enumeration }: EnumerationRowProps) {
         <FolderOpenIcon className={clsx('w-5 h-5', isCreatingFolders ? 'text-blue-500' : 'text-yellow-500')} />
         <div>
           <div className="text-sm font-medium truncate" title={enumeration.folderName}>
-            {enumeration.folderName.length > 25
-              ? enumeration.folderName.slice(0, 22) + '...'
-              : enumeration.folderName}
+            {shortLabel(enumeration.folderName, 25)}
           </div>
           <div className="text-xs text-gray-500">
             {subtitle}
@@ -270,7 +274,7 @@ const BatchRow = memo(function BatchRow({
           <div>
             <div className="flex items-center gap-1.5">
               <span className="text-sm font-medium truncate" title={batch.batchLabel}>
-                {batch.batchLabel.length > 22 ? batch.batchLabel.slice(0, 19) + '...' : batch.batchLabel}
+                {shortLabel(batch.batchLabel, 22)}
               </span>
               {batch.direction === 'upload' ? (
                 <ArrowUpIcon className="w-3 h-3 text-blue-500 flex-shrink-0" />

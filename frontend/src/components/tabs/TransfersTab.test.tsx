@@ -91,6 +91,16 @@ describe('TransfersTab auto-download batches', () => {
   })
 })
 
+describe('TransfersTab batch names', () => {
+  it('show the end of a long name, which tells two folders with the same name apart', async () => {
+    showDaemon({ batches: ['AbCdEf', 'GhIjKl'].map(id =>
+      daemonBatch({ batchId: id, batchLabel: `wing-section-optimization_${id}` })) })
+
+    expect(await screen.findByText('wing-secti...on_AbCdEf')).toBeInTheDocument()
+    expect(screen.getByText('wing-secti...on_GhIjKl')).toBeInTheDocument()
+  })
+})
+
 describe('TransfersTab counts', () => {
   const states = ['queued', 'active', 'completed', 'completed', 'failed']
   const snapshot = {
