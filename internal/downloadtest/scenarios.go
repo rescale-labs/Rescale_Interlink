@@ -1,9 +1,9 @@
 // Package downloadtest puts one table of download scenarios to every front end
 // that downloads a job's or a folder's files. The front ends share the engine
-// that fetches a file, but each decides by rules of its own where the file goes
-// and what is done about a file already there. The table pins what each of them
-// does today, differences included, not what it should do: a change to a front
-// end's rules has to change its cells here.
+// that fetches a file, but each has a policy of its own (internal/util/paths)
+// for where the file goes and what is done about a file already there. The table
+// pins what each of them does today, differences included, not what it should
+// do: a change to a policy has to change its cells here.
 //
 // Each front end's test is in its own package, as TestDownloadScenarios, since
 // nothing it is driven by is exported.
