@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -66,6 +67,43 @@ func TestGUIDownloadKeepsTheFileInTheChosenFolder(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(dir), "escaped.txt")); !os.IsNotExist(err) {
 		t.Errorf("a file appeared outside the chosen folder: %v", err)
+	}
+}
+
+// Files selected together that would land on one local path get a path each,
+// also when Dest is the folder they go to, and their rows the names they are
+// saved under. A file alone on its path, and an upload, keep theirs. An ID that
+// cannot be part of a name fails its file's row and starts nothing.
+func TestSelectedDownloadsGetAPathEach(t *testing.T) {
+	eventBus := events.NewEventBus(100)
+	defer eventBus.Close()
+	client := api.NewClientForTest(&config.Config{APIBaseURL: "http://127.0.0.1:1", APIKey: "test"})
+	ts := NewTransferService(client, eventBus, TransferServiceConfig{MaxConcurrent: 1})
+	dir := t.TempDir()
+	request := func(id, name, dest string) TransferRequest {
+		return TransferRequest{Type: TransferTypeDownload, Source: id, Name: name, Dest: dest}
+	}
+	upload := TransferRequest{Type: TransferTypeUpload, Source: filepath.Join(dir, "out.dat"), Name: "out.dat", Dest: "LIB"}
+	in := []TransferRequest{
+		request("F1", "out.dat", filepath.Join(dir, "out.dat")), upload, request("F2", "out.dat", filepath.Join(dir, "out.dat")),
+		request("F3", "a.dat", dir), request("F4", "b.dat", dir), request("F5", "b.dat", dir),
+	}
+	want := []TransferRequest{
+		request("F1", "out_F1.dat", filepath.Join(dir, "out_F1.dat")), upload, request("F2", "out_F2.dat", filepath.Join(dir, "out_F2.dat")),
+		request("F3", "a.dat", dir), request("F4", "b_F4.dat", filepath.Join(dir, "b_F4.dat")), request("F5", "b_F5.dat", filepath.Join(dir, "b_F5.dat")),
+	}
+	if got, _ := ts.placeDownloads(in); !reflect.DeepEqual(got, want) {
+		t.Errorf("got\n%+v\nwant\n%+v", got, want)
+	}
+
+	if err := ts.StartTransfers(context.Background(), []TransferRequest{
+		request("../1", "out.dat", filepath.Join(dir, "out.dat")), request("../2", "out.dat", filepath.Join(dir, "out.dat"))}); err != nil {
+		t.Fatal(err)
+	}
+	for _, task := range ts.GetTasks() {
+		if task.State != TransferState(transfer.TaskFailed) || !task.StartedAt.IsZero() || !strings.Contains(task.Error.Error(), "invalid file ID from API for out.dat") {
+			t.Errorf("file %s is %s, started %v, error %v; want its ID refused and nothing started", task.Source, task.State, !task.StartedAt.IsZero(), task.Error)
+		}
 	}
 }
 

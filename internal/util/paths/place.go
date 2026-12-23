@@ -36,7 +36,7 @@ var (
 
 	// AppFile is a file selected in the app. The transfer service also holds
 	// every file to it as its transfer starts, whoever asked for it.
-	AppFile = Policy{OnePath: true, Folder: SaveInside, File: Replace}
+	AppFile = Policy{Folder: SaveInside, File: Replace}
 
 	// AutoDownload is the daemon. It keeps a local file by its checksum.
 	AutoDownload = Policy{OnePath: true, Folder: Refuse, File: CallerDecides}

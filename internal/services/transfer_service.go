@@ -152,13 +152,18 @@ func (ts *TransferService) StartTransfers(ctx context.Context, requests []Transf
 
 	// Pre-register ALL tasks synchronously before launching async workers.
 	// This ensures tasks are visible in the queue before StartTransfers() returns.
+	requests, refused := ts.placeDownloads(requests)
 	var uploadItems, downloadItems []preRegItem
-	for _, req := range requests {
+	for i, req := range requests {
 		if req.Type == TransferTypeUpload {
 			taskID := ts.registerUploadTask(req)
 			uploadItems = append(uploadItems, preRegItem{req: req, taskID: taskID})
 		} else {
 			taskID := ts.registerDownloadTask(req)
+			if err := refused[i]; err != nil {
+				ts.queue.Fail(taskID, err)
+				continue
+			}
 			downloadItems = append(downloadItems, preRegItem{req: req, taskID: taskID})
 		}
 	}
@@ -172,6 +177,40 @@ func (ts *TransferService) StartTransfers(ctx context.Context, requests []Transf
 	}
 
 	return nil
+}
+
+// placeDownloads gives the downloads among requests that would land on one local
+// path a path each, and says so on the Activity log. The row of such a file has
+// the name it is saved under. It returns the requests to run, and by index why
+// one of them is refused.
+func (ts *TransferService) placeDownloads(requests []TransferRequest) ([]TransferRequest, map[int]error) {
+	var files []paths.FileForDownload
+	var index []int // of each file's request
+	for i, req := range requests {
+		// A name that is refused is runDownload's to report.
+		if req.Type == TransferTypeUpload || validation.ValidateFilename(req.Name) != nil {
+			continue
+		}
+		file := paths.FileForDownload{FileID: req.Source, Name: req.Name, LocalPath: req.Dest, Size: req.Size}
+		place, _ := paths.AppFile.Decide(file) // what is there is runDownload's to judge
+		file.LocalPath = place.Path            // inside the folder Dest names, if it does
+		files, index = append(files, file), append(index, i)
+	}
+	renamed := paths.AppFile.Place(files)
+	if renamed == 0 {
+		return requests, nil
+	}
+	if ts.eventBus != nil {
+		ts.eventBus.PublishLog(events.WarnLevel, paths.CollisionNotice(renamed), "transfer", "", nil)
+	}
+	requests, refused := slices.Clone(requests), map[int]error{}
+	for i, file := range files {
+		if req := &requests[index[i]]; file.Renamed {
+			req.Dest, req.Name = file.LocalPath, filepath.Base(file.LocalPath)
+		}
+		refused[index[i]] = file.Refused
+	}
+	return requests, refused
 }
 
 // WarmCredentialCache pre-warms the credential cache.
