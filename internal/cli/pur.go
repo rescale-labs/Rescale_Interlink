@@ -489,7 +489,7 @@ Example:
 
 				// Fetch available core types
 				if err := validator.FetchCoreTypes(ctx); err != nil {
-					return fmt.Errorf("failed to fetch core types: %w", err)
+					return err
 				}
 
 				// Validate each job's core type
@@ -529,7 +529,7 @@ Example:
 			}
 
 			if hasErrors {
-				return fmt.Errorf("validation failed: one or more jobs have errors")
+				return reporting.UsageError(fmt.Errorf("validation failed: one or more jobs have errors"))
 			}
 
 			logger.Info().Msg("All jobs validated successfully")
@@ -962,7 +962,7 @@ Example:
 
 			// Check that state file exists
 			if _, err := os.Stat(f.stateFile); os.IsNotExist(err) {
-				return fmt.Errorf("state file does not exist: %s", f.stateFile)
+				return reporting.UsageError(fmt.Errorf("state file does not exist: %s", f.stateFile))
 			}
 
 			cfg, jobs, err := f.loadInputs(cmd)

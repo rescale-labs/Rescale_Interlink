@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/rescale/rescale-int/internal/api"
@@ -32,6 +34,8 @@ func TestRefusalsSaveNoReport(t *testing.T) {
 		"Slots,LicenseSettings,LicenseFeatureName,LicensesPerJob\nrun_1,run_1,user_included,./solve.sh,emerald,4,1.0,1,,ansys_hpc,\n")
 	badSubmit := writePreflightJobsCSV(t, "maybe")
 	state := writeTempFile(t, "state.csv", "")
+	noCommand := writeTempFile(t, "jobs.csv", "Directory,JobName,AnalysisCode,Command,CoreType,CoresPerSlot,WalltimeHours,"+
+		"Slots,LicenseSettings\nrun_1,run_1,user_included,,emerald,4,1.0,1,\n")
 
 	for _, args := range [][]string{
 		// a template with no job in it
@@ -52,6 +56,9 @@ func TestRefusalsSaveNoReport(t *testing.T) {
 		{"run", "--jobs-csv", badSubmit},
 		{"resume", "--jobs-csv", badSubmit, "--state", state},
 		{"submit-existing", "--jobs-csv", badSubmit},
+		// a job without a command, and a state file that is not there
+		{"plan", "--jobs-csv", noCommand},
+		{"resume", "--jobs-csv", noCommand, "--state", filepath.Join(root, "none.csv")},
 	} {
 		err := runPURCommand(t, newPURCmd(), args...)
 		if err == nil {
@@ -86,6 +93,21 @@ func TestRefusalsSaveNoReport(t *testing.T) {
 		if saved := reporting.HandleCLIError(err, "cli", "rescale-int jobs submit", ""); saved != "" {
 			t.Errorf("saved a report for %q at %s", err, saved)
 		}
+	}
+}
+
+// A plan that cannot fetch the core types says so once.
+func TestPlanSaysOnceWhatItCouldNotFetch(t *testing.T) {
+	usePURConfig(t)
+	t.Setenv("RESCALE_API_URL", "https://platform.rescale.com") // the client takes only a platform's own
+	origCtx := rootContext
+	t.Cleanup(func() { rootContext = origCtx })
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // before the request, so none is sent
+	rootContext = ctx
+	err := runPURCommand(t, newPlanCmd(), "--jobs-csv", writePreflightJobsCSV(t, "yes"), "--validate-coretype")
+	if err == nil || strings.Count(err.Error(), "failed to fetch core types") != 1 {
+		t.Errorf("got %v, want one mention of the core types it failed to fetch", err)
 	}
 }
 
