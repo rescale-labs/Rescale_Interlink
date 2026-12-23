@@ -1,6 +1,7 @@
 package buffers
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/rescale/rescale-int/internal/constants"
@@ -71,6 +72,32 @@ func TestPutSmallBufferWithWrongSize(t *testing.T) {
 func TestPutNilBuffer(t *testing.T) {
 	PutChunkBuffer(nil) // Should not panic
 	PutSmallBuffer(nil) // Should not panic
+}
+
+// File contents pass through these buffers, so one that is handed back must not
+// keep them for whoever takes it next. The buffer handed back is checked as well
+// as the next one taken, since the pool may drop it and hand out a new one.
+func TestHandedBackBufferHoldsNoEarlierData(t *testing.T) {
+	for name, take := range map[string]func() ([]byte, func()){
+		"part": func() ([]byte, func()) { return GetPartBuffer(constants.ChunkSize) },
+		"small": func() ([]byte, func()) {
+			buf := GetSmallBuffer()
+			return *buf, func() { PutSmallBuffer(buf) }
+		},
+	} {
+		used, handBack := take()
+		for i := range used {
+			used[i] = 0xAA
+		}
+		handBack()
+		next, handBack := take()
+		for what, buf := range map[string][]byte{"handed back": used, "taken next": next} {
+			if zeros := bytes.Count(buf, []byte{0}); zeros != len(buf) {
+				t.Errorf("%s buffer %s: %d of %d bytes still hold data", name, what, len(buf)-zeros, len(buf))
+			}
+		}
+		handBack()
+	}
 }
 
 // TestConcurrentAccess tests concurrent buffer get/put operations
