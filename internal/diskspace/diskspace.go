@@ -24,12 +24,6 @@ func (e *InsufficientSpaceError) Error() string {
 		e.Path, requiredMB, availableMB)
 }
 
-// IsInsufficientSpaceError checks if an error is an InsufficientSpaceError
-func IsInsufficientSpaceError(err error) bool {
-	_, ok := err.(*InsufficientSpaceError)
-	return ok
-}
-
 // diskFullWords are how Linux, macOS, Windows and InsufficientSpaceError word a
 // full disk or a used-up quota, which macOS spells "disc quota".
 var diskFullWords = []string{

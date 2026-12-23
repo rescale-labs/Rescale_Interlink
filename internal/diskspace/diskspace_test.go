@@ -28,7 +28,7 @@ func TestCheckAvailableSpace(t *testing.T) {
 		err := CheckAvailableSpace(tmpPath, 100*1024*1024*1024*1024, 1.1)
 		if err == nil {
 			t.Log("Warning: 100TB file check passed - system has extraordinary disk space")
-		} else if !IsInsufficientSpaceError(err) {
+		} else if _, ok := err.(*InsufficientSpaceError); !ok {
 			t.Errorf("Expected InsufficientSpaceError, got: %T", err)
 		}
 	})
@@ -54,7 +54,7 @@ func TestCheckAvailableSpace(t *testing.T) {
 		ninetyPercent := (available * 9) / 10
 		err = CheckAvailableSpace(tmpPath, ninetyPercent, 1.1)
 		if err != nil {
-			if !IsInsufficientSpaceError(err) {
+			if _, ok := err.(*InsufficientSpaceError); !ok {
 				t.Errorf("Expected InsufficientSpaceError, got: %T", err)
 			}
 		}
@@ -122,30 +122,6 @@ func TestCheckAvailableSpaceErrorStatesEnforcedRequirement(t *testing.T) {
 	if spaceErr.RequiredBytes <= spaceErr.AvailableBytes {
 		t.Errorf("message claims need %d <= have %d, contradicting its own refusal: %v",
 			spaceErr.RequiredBytes, spaceErr.AvailableBytes, spaceErr)
-	}
-}
-
-func TestIsInsufficientSpaceError(t *testing.T) {
-	// Test with actual InsufficientSpaceError
-	err := &InsufficientSpaceError{
-		Path:           "/tmp/test.txt",
-		RequiredBytes:  1000,
-		AvailableBytes: 500,
-	}
-
-	if !IsInsufficientSpaceError(err) {
-		t.Error("Expected IsInsufficientSpaceError to return true")
-	}
-
-	// Test with other error
-	otherErr := fmt.Errorf("some other error")
-	if IsInsufficientSpaceError(otherErr) {
-		t.Error("Expected IsInsufficientSpaceError to return false for non-disk-space error")
-	}
-
-	// Test with nil
-	if IsInsufficientSpaceError(nil) {
-		t.Error("Expected IsInsufficientSpaceError to return false for nil")
 	}
 }
 

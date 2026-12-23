@@ -13,7 +13,6 @@ import (
 	"github.com/rescale/rescale-int/internal/api"
 	"github.com/rescale/rescale-int/internal/config"
 	"github.com/rescale/rescale-int/internal/constants"
-	"github.com/rescale/rescale-int/internal/diskspace"
 	inthttp "github.com/rescale/rescale-int/internal/http"
 	"github.com/rescale/rescale-int/internal/pathutil"
 	"github.com/rescale/rescale-int/internal/progress"
@@ -489,41 +488,10 @@ Examples:
 			}
 			// After an abort the cancellations are the abort, not extra failures.
 			if reportable := result.reportableErrors(); len(reportable) > 0 {
-				// Categorize errors
-				diskSpaceErrors := 0
-				otherErrors := 0
+				fmt.Printf("  Errors:             %d\n", len(reportable))
+				fmt.Println("\n❌ Other upload failures:")
 				for _, e := range reportable {
-					if diskspace.IsInsufficientSpaceError(e.Error) {
-						diskSpaceErrors++
-					} else {
-						otherErrors++
-					}
-				}
-
-				fmt.Printf("  Errors:             %d", len(reportable))
-				if diskSpaceErrors > 0 {
-					fmt.Printf(" (%d disk space, %d other)", diskSpaceErrors, otherErrors)
-				}
-				fmt.Println()
-
-				// Show disk space errors first (if any)
-				if diskSpaceErrors > 0 {
-					fmt.Println("\n💾 Disk space errors:")
-					for _, e := range reportable {
-						if diskspace.IsInsufficientSpaceError(e.Error) {
-							printUploadFailure(resolvedLocalPath, e)
-						}
-					}
-				}
-
-				// Show other errors
-				if otherErrors > 0 {
-					fmt.Println("\n❌ Other upload failures:")
-					for _, e := range reportable {
-						if !diskspace.IsInsufficientSpaceError(e.Error) {
-							printUploadFailure(resolvedLocalPath, e)
-						}
-					}
+					printUploadFailure(resolvedLocalPath, e)
 				}
 			}
 			if result.Aborted {

@@ -15,7 +15,6 @@ import (
 	"github.com/rescale/rescale-int/internal/cloud/upload"
 	"github.com/rescale/rescale-int/internal/config"
 	"github.com/rescale/rescale-int/internal/constants"
-	"github.com/rescale/rescale-int/internal/diskspace"
 	"github.com/rescale/rescale-int/internal/localfs"
 	"github.com/rescale/rescale-int/internal/logging"
 	"github.com/rescale/rescale-int/internal/models"
@@ -693,12 +692,6 @@ func uploadFiles(
 
 		if uploadErr != nil {
 			fileBar.Complete(fileID, uploadErr)
-
-			if diskspace.IsInsufficientSpaceError(uploadErr) {
-				recordError(fpath, uploadErr)
-				logger.Error().Str("file", fpath).Err(uploadErr).Msg("Upload skipped - insufficient disk space")
-				return nil
-			}
 
 			// FAST MODE: Handle conflict detected on upload
 			if !cfg.CheckConflictsBeforeUpload && api.IsFileExistsError(uploadErr) {
