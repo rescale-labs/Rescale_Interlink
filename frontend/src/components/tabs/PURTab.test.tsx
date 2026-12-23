@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { act, render, screen, fireEvent, cleanup } from '@testing-library/react'
 import { PURTab } from './PURTab'
 import { useConfigStore, useJobStore, useRunStore, DEFAULT_JOB_TEMPLATE } from '../../stores'
 import { wailsapp } from '../../../wailsjs/go/models'
@@ -378,7 +378,7 @@ describe('PURTab with a queued run that was refused', () => {
       activeRun: { ...s.activeRun!, status: 'completed' }, queueStatus: 'queued',
       queuedJob: { runType: 'pur', source: jobs, input: { jobs, opts: initialPURRunOptions as wailsapp.PURRunOptionsDTO } },
     }))
-    app.StartBulkRunWithOptions.mockRejectedValueOnce('FAKE: refused').mockResolvedValueOnce('run_1')
+    app.StartBulkRunWithOptions.mockReset().mockRejectedValueOnce('FAKE: refused').mockResolvedValueOnce('run_1')
     render(<PURTab />)
     expect(screen.getByText('Run Results')).toBeInTheDocument()
     useRunStore.getState().startQueuedAgain() // what the end of a run does
@@ -393,6 +393,27 @@ describe('PURTab with a queued run that was refused', () => {
     await vi.waitFor(() => expect(app.StartBulkRunWithOptions).toHaveBeenCalledTimes(2))
     expect(app.StartBulkRunWithOptions).toHaveBeenLastCalledWith(jobs, initialPURRunOptions)
     await vi.waitFor(() => expect(screen.queryByText(/^Queue failed/)).toBeNull())
+  })
+
+  it('says that it is starting until it has started, also when another step is open', async () => {
+    await refused()
+    act(() => useJobStore.setState({ workflowState: 'pathChosen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start Again' }))
+
+    expect(screen.getByText('Starting the 2 queued jobs…')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull()
+    expect(await screen.findByText('The queued run has started.')).toBeInTheDocument()
+  })
+
+  it('says that it waits for another run, and lets it go then too', async () => {
+    await refused()
+    act(() => useRunStore.setState((s) => ({ activeRun: { ...s.activeRun!, status: 'active' } })))
+    fireEvent.click(screen.getByRole('button', { name: 'Start Again' }))
+    expect(screen.getByText('The 2 queued jobs will start when the current run ends.')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    expect(screen.queryByText(/2 queued jobs/)).toBeNull()
+    expect(useRunStore.getState().queuedJob).toBeNull()
   })
 
   it('lets it go on Discard', async () => {
