@@ -35,7 +35,7 @@ func newSyncCmd() *cobra.Command {
 			}
 
 			cc := GetCompatContext(cmd)
-			client, err := cc.GetAPIClient(cmd.Context())
+			client, err := cc.GetAPIClient()
 			if err != nil {
 				return err
 			}
@@ -134,7 +134,7 @@ func runCompatWatchPoll(ctx context.Context, jobID string, opts compatDownloadOp
 // runCompatNewerThan delegates newer-than-job-id sync to the shared watch engine.
 func runCompatNewerThan(cmd *cobra.Command, refJobID, outputDir string, syncInterval int) error {
 	cc := GetCompatContext(cmd)
-	client, err := cc.GetAPIClient(cmd.Context())
+	client, err := cc.GetAPIClient()
 	if err != nil {
 		return err
 	}

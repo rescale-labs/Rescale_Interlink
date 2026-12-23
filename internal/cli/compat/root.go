@@ -43,7 +43,7 @@ Exit codes:
 			}
 
 			// Create API client eagerly so auth errors surface before command execution
-			client, err := cc.GetAPIClient(cmd.Context())
+			client, err := cc.GetAPIClient()
 			if err != nil {
 				return err
 			}

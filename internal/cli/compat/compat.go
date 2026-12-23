@@ -110,7 +110,7 @@ func GetCompatContext(cmd *cobra.Command) *CompatContext {
 //  1. -p flag (explicit)
 //  2. RESCALE_API_KEY env var
 //  3. apiconfig INI file (--profile section or [default])
-func (cc *CompatContext) GetAPIClient(ctx context.Context) (*api.Client, error) {
+func (cc *CompatContext) GetAPIClient() (*api.Client, error) {
 	if cc.apiClient != nil {
 		return cc.apiClient, nil
 	}

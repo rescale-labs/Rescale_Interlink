@@ -19,7 +19,7 @@ func newDeleteCmd() *cobra.Command {
 			}
 
 			cc := GetCompatContext(cmd)
-			client, err := cc.GetAPIClient(cmd.Context())
+			client, err := cc.GetAPIClient()
 			if err != nil {
 				return err
 			}
