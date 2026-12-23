@@ -191,7 +191,6 @@ func (e *CBCStreamingEncryptor) GetCurrentIV() []byte {
 // CBCStreamingDecryptor provides streaming decryption with CBC chaining.
 // Used for decrypting files uploaded with CBCStreamingEncryptor.
 type CBCStreamingDecryptor struct {
-	key       []byte
 	currentIV []byte
 	block     cipher.Block
 }
@@ -214,14 +213,10 @@ func NewCBCStreamingDecryptor(key, iv []byte) (*CBCStreamingDecryptor, error) {
 		return nil, fmt.Errorf("failed to create cipher: %w", err)
 	}
 
-	keyCopy := make([]byte, KeySize)
-	copy(keyCopy, key)
-
 	ivCopy := make([]byte, IVSize)
 	copy(ivCopy, iv)
 
 	return &CBCStreamingDecryptor{
-		key:       keyCopy,
 		currentIV: ivCopy,
 		block:     block,
 	}, nil
@@ -278,7 +273,6 @@ func (d *CBCStreamingDecryptor) DecryptPart(ciphertext []byte, isFinal bool) ([]
 type StreamingDecryptor struct {
 	masterKey []byte
 	fileId    []byte
-	partSize  int64
 }
 
 // NewStreamingDecryptor creates a decryptor from metadata and master key.
@@ -287,7 +281,8 @@ type StreamingDecryptor struct {
 // Parameters:
 //   - masterKey: 32-byte encryption key (from Rescale API)
 //   - fileId: 32-byte file identifier (from cloud object metadata)
-//   - partSize: size of each plaintext part in bytes (from cloud object metadata)
+//   - partSize: size of each plaintext part in bytes (from cloud object
+//     metadata). Refused unless positive; the decryptor itself has no use for it.
 func NewStreamingDecryptor(masterKey, fileId []byte, partSize int64) (*StreamingDecryptor, error) {
 	if len(masterKey) != KeySize {
 		return nil, fmt.Errorf("master key must be %d bytes, got %d", KeySize, len(masterKey))
@@ -309,7 +304,6 @@ func NewStreamingDecryptor(masterKey, fileId []byte, partSize int64) (*Streaming
 	return &StreamingDecryptor{
 		masterKey: keyCopy,
 		fileId:    idCopy,
-		partSize:  partSize,
 	}, nil
 }
 
