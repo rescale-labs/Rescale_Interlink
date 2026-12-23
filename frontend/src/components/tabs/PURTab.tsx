@@ -23,7 +23,7 @@ import { useJobStore, useConfigStore, useRunStore, isUnconfirmedRow, isFailedRow
 import type { JobRow, PipelineLogEntry, PipelineStageStats, WorkflowState } from '../../types/jobs'
 import { isTerminalRunState, NO_RESULT, type RunState } from '../../types/run'
 import { wailsapp } from '../../../wailsjs/go/models'
-import { TemplateBuilder, DOEBuilder, JobsTable, StatsBar, PipelineStageSummary, PipelineLogPanel, ErrorSummary, QueuedRunBar, RemoteFilePicker, SelectedFilesList } from '../widgets'
+import { TemplateBuilder, DOEBuilder, JobsTable, StatsBar, PipelineStageSummary, PipelineLogPanel, ErrorSummary, QueuedRunBar, StoppingRunBar, RemoteFilePicker, SelectedFilesList } from '../widgets'
 import { formatDuration } from '../../utils/formatDuration'
 import { normalizeJobSpec } from '../../utils/jobs'
 import * as App from '../../../wailsjs/go/wailsapp/App'
@@ -1740,6 +1740,7 @@ export function PURTab() {
   if (effectiveView === 'choice') {
     return (
       <div className="h-full flex flex-col">
+        <StoppingRunBar />
         <QueuedRunBar />
         {renderChoiceScreen()}
       </div>
@@ -1749,6 +1750,7 @@ export function PURTab() {
   if (effectiveView === 'monitor') {
     return (
       <div className="h-full flex flex-col">
+        <StoppingRunBar />
         <QueuedRunBar />
         <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
           <p className="text-xs text-gray-500 dark:text-gray-400 uppercase tracking-wide">
@@ -1763,6 +1765,7 @@ export function PURTab() {
   if (effectiveView === 'results') {
     return (
       <div className="h-full flex flex-col">
+        <StoppingRunBar />
         <QueuedRunBar />
         <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
           <p className="text-xs text-gray-500 dark:text-gray-400 uppercase tracking-wide">
@@ -1778,6 +1781,7 @@ export function PURTab() {
   return (
     <div className="h-full flex flex-col">
       {renderMonitoringBanner()}
+      <StoppingRunBar />
       <QueuedRunBar />
 
       {/* Progress bar */}

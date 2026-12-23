@@ -30,7 +30,7 @@ import { useConfigStore } from './stores/configStore'
 import { useFileBrowserStore } from './stores/fileBrowserStore'
 import { useLogStore } from './stores/logStore'
 import { useTransferStore } from './stores/transferStore'
-import { useRunStore } from './stores/runStore'
+import { isStopping, useRunStore } from './stores/runStore'
 import { useErrorReportStore } from './stores/errorReportStore'
 import { useRateLimitStore } from './stores/rateLimitStore'
 
@@ -87,6 +87,7 @@ function AppComponent() {
   const transfersCancelled = useTransferStore(s => s.stats.cancelled)
   const setupTransferEventListeners = useTransferStore(s => s.setupEventListeners)
   const activeRun = useRunStore(s => s.activeRun)
+  const stopping = useRunStore(isStopping)
   const setupRunEventListeners = useRunStore(s => s.setupEventListeners)
   const recoverFromRestart = useRunStore(s => s.recoverFromRestart)
   const setupFileBrowserEventListeners = useFileBrowserStore(s => s.setupEventListeners)
@@ -352,7 +353,7 @@ function AppComponent() {
         {/* Status bar */}
         <footer className="bg-white border-t border-gray-200 px-4 py-2 text-xs text-gray-500 flex items-center justify-between">
           <div className="flex items-center space-x-4">
-            <span>{overallMessage}</span>
+            <span>{stopping ? 'Stopping the cancelled run...' : overallMessage}</span>
           </div>
           <div className="flex items-center space-x-4">
             {/* Active run indicator */}

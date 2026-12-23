@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { act, render, screen, fireEvent, cleanup } from '@testing-library/react'
 import { PURTab } from './PURTab'
 import { useConfigStore, useJobStore, useRunStore, DEFAULT_JOB_TEMPLATE } from '../../stores'
@@ -370,16 +370,42 @@ it('PURTab goes from the results to the first step on Start New Pipeline', async
   await vi.waitFor(() => expect(app.ResetRun).toHaveBeenCalledTimes(1))
 })
 
-it('PURTab leaves the backend alone on Start New Pipeline while a cancelled run is stopping', async () => {
-  app.GetRunStatus.mockResolvedValue({ state: 'running' })
-  useRunStore.getState().registerRun('run_1', 'pur', 1, [doneRow('Run_1')])
-  void useRunStore.getState().cancelRun()
-  render(<PURTab />)
-  fireEvent.click(screen.getByRole('button', { name: 'Start New Pipeline' }))
+describe('PURTab while a cancelled run is stopping', () => {
+  const stopping = /^The cancelled run is still stopping: /
+  const cancel = () => useRunStore.setState((s) => ({ activeRun: { ...s.activeRun!, status: 'cancelled' } }))
+  beforeEach(() => {
+    app.GetRunStatus.mockResolvedValue({ state: 'running' })
+    useRunStore.getState().registerRun('run_1', 'pur', 1, [doneRow('Run_1')])
+  })
 
-  expect(await screen.findByText('How would you like to configure jobs?')).toBeInTheDocument()
-  expect(app.ResetRun).not.toHaveBeenCalled()
-  expect(useRunStore.getState().activeRun).toMatchObject({ runId: 'run_1', status: 'cancelled' })
+  it('leaves the backend alone on Start New Pipeline', async () => {
+    cancel()
+    render(<PURTab />)
+    fireEvent.click(screen.getByRole('button', { name: 'Start New Pipeline' }))
+
+    expect(await screen.findByText('How would you like to configure jobs?')).toBeInTheDocument()
+    expect(app.ResetRun).not.toHaveBeenCalled()
+    expect(useRunStore.getState().activeRun).toMatchObject({ runId: 'run_1', status: 'cancelled' })
+    expect(screen.getByText(stopping)).toBeInTheDocument()
+  })
+
+  it.each([['Run Results', 'auto'], ['Run Monitor', 'monitor']] as const)('says so in the %s until it has ended', (page, purViewMode) => {
+    useRunStore.setState({ purViewMode })
+    render(<PURTab />)
+    expect(screen.queryByText(stopping)).toBeNull()
+    act(cancel)
+    expect(screen.getByText(page)).toBeInTheDocument()
+    expect(screen.getByText(stopping)).toBeInTheDocument()
+
+    act(() => useRunStore.setState({
+      completedRuns: [{
+        runId: 'run_1', runType: 'pur', startTime: 0, totalJobs: 1, completedJobs: 1, failedJobs: 0, unconfirmedJobs: 0,
+        durationMs: 1000, jobRows: [doneRow('Run_1')], finalStatus: 'cancelled',
+      }],
+    }))
+    expect(screen.getByText(page)).toBeInTheDocument()
+    expect(screen.queryByText(stopping)).toBeNull()
+  })
 })
 
 // The queue starts it half a second after a PUR run has ended, results on screen or not.

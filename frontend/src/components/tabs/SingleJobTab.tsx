@@ -22,7 +22,7 @@ import type { JobSpec } from '../../stores'
 import { useSingleJobStore } from '../../stores/singleJobStore'
 import { useRunStore } from '../../stores/runStore'
 import { isTerminalRunState, NO_RESULT } from '../../types/run'
-import { TemplateBuilder, QueuedRunBar, RemoteFilePicker, JobsTable, SelectedFilesList } from '../widgets'
+import { TemplateBuilder, QueuedRunBar, StoppingRunBar, RemoteFilePicker, JobsTable, SelectedFilesList } from '../widgets'
 import { normalizeJobSpec } from '../../utils/jobs'
 import * as App from '../../../wailsjs/go/wailsapp/App'
 import type { wailsapp } from '../../../wailsjs/go/models'
@@ -960,6 +960,7 @@ export function SingleJobTab() {
 
   return (
     <div className="h-full flex flex-col">
+      <StoppingRunBar />
       <QueuedRunBar />
 
       {/* Step indicator */}

@@ -255,6 +255,7 @@ describe('SingleJobTab after a submit', () => {
       render(<SingleJobTab />)
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
       expect(screen.getByText('Job cancelled by user')).toBeInTheDocument()
+      expect(screen.getByText(/^The cancelled run is still stopping: /)).toBeInTheDocument()
 
       fireEvent.click(screen.getByRole('button', { name: 'Try Again' }))
       await act(() => vi.advanceTimersByTimeAsync(6000))
