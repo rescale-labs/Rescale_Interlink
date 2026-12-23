@@ -663,6 +663,20 @@ rescale-int pur run --jobs-csv jobs.csv --state state.csv
 
 ## Command Reference
 
+A command that takes arguments, such as file names or IDs, shows them in its usage line.
+Every other command reads only flags, and refuses anything else on its command line before
+it does anything, with exit code `1` and no error report:
+
+```
+Error: unexpected argument "XyzBb": the command reads only flags; to delete several jobs, repeat --job-id
+```
+
+A flag takes one value, so a second value after a space, as in `jobs delete -j GgHhI XyzBb`,
+is such an argument; where a flag can carry several values, the message says how to give
+them. Quote a value that contains spaces, and quote a pattern (`--filter "*.dat"`), which
+your shell would otherwise replace with the names it matches. Write the value of an on/off
+flag with `=` (`--overwrite=false`).
+
 ### Config Commands
 
 #### config init
@@ -698,7 +712,8 @@ running the `export` line.
 **Example:**
 ```bash
 rescale-int config init
-rescale-int config init -f  # Force overwrite
+# Force overwrite
+rescale-int config init -f
 ```
 
 #### config show
@@ -1243,8 +1258,10 @@ rest.
 
 **Example:**
 ```bash
-rescale-int files delete -i abc123 -i def456            # move to Trash (recoverable)
-rescale-int files delete -i abc123 --permanent          # permanent delete
+# Move to Trash (recoverable)
+rescale-int files delete -i abc123 -i def456
+# Permanent delete
+rescale-int files delete -i abc123 --permanent
 rescale-int files delete -i abc123 --confirm
 ```
 
@@ -1276,8 +1293,10 @@ rescale-int files tags set <file-id> [tag...]
 rescale-int files tags list abc123
 rescale-int files tags add abc123 production validated
 rescale-int files tags remove abc123 draft
-rescale-int files tags set abc123 final v2  # replaces all existing tags
-rescale-int files tags set abc123            # clears all tags
+# Replaces all existing tags
+rescale-int files tags set abc123 final v2
+# Clears all tags
+rescale-int files tags set abc123
 ```
 
 ### Folder Commands
@@ -1503,8 +1522,10 @@ rescale-int folders delete --folder-id <folder-id> [--confirm] [--permanent]
 
 **Example:**
 ```bash
-rescale-int folders delete --folder-id abc123              # move to Trash (recoverable)
-rescale-int folders delete --folder-id abc123 --permanent  # permanent delete
+# Move to Trash (recoverable)
+rescale-int folders delete --folder-id abc123
+# Permanent delete
+rescale-int folders delete --folder-id abc123 --permanent
 rescale-int folders delete --folder-id abc123 --confirm
 ```
 
@@ -1583,7 +1604,8 @@ rescale-int jobs stop -j <job-id>
 **Example:**
 ```bash
 rescale-int jobs stop -j GgHhI
-rescale-int jobs stop -j GgHhI -y  # Skip confirmation
+# Skip confirmation
+rescale-int jobs stop -j GgHhI -y
 ```
 
 #### jobs tail
@@ -2065,7 +2087,8 @@ Send a clean shutdown request to a running daemon over IPC.
 
 ```bash
 rescale-int daemon stop
-rescale-int daemon stop --force   # force-terminate if graceful shutdown is unavailable
+# Force-terminate if graceful shutdown is unavailable
+rescale-int daemon stop --force
 ```
 
 Requires the daemon to have been started with `--ipc`. After sending the shutdown
@@ -3780,8 +3803,10 @@ rescale-cli check-for-update
 
 **`list-info`** — List hardware or software as JSON
 ```
-rescale-cli list-info -c    # core types
-rescale-cli list-info -a    # analyses
+# Core types
+rescale-cli list-info -c
+# Analyses
+rescale-cli list-info -a
 ```
 
 **`upload`** — Upload files
