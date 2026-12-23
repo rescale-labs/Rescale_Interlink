@@ -43,7 +43,7 @@ type DownloadParams struct {
 	ProgressCallback cloud.ProgressCallback
 
 	// Optional: Transfer handle for concurrent chunk downloads
-	// If nil or threads <= 1, uses sequential download
+	// (see cloud.DownloadParams for what happens without one)
 	TransferHandle *transfer.Transfer
 
 	// Optional: Output writer for status messages
@@ -68,9 +68,10 @@ var newProvider = providers.NewFactory().NewTransferFromStorageInfo
 // It handles credential fetching, downloads the file with decryption, and verifies checksum.
 //
 // Default behavior:
-//   - Automatically detects encryption format (legacy v0 or streaming v1)
-//   - Uses concurrent chunk downloads if TransferHandle has threads > 1
-//   - Supports resume from partial downloads
+//   - Detects the encryption format from the object's metadata
+//   - Fetches parts at the same time where it can (see cloud.DownloadParams)
+//   - Resumes a large legacy (v0) file fetched with several threads; every
+//     other download starts over
 //   - Verifies SHA-512 checksum after download (unless SkipChecksum=true)
 //
 // Returns nil on success, or an error on failure.

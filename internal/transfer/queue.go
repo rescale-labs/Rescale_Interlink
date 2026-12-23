@@ -1528,6 +1528,6 @@ func (q *Queue) cleanupBatchMetrics(batchID string) {
 	// Note: batchSkipped is intentionally NOT cleared here. The skip count is
 	// upload-permanent metadata, not a live metric. It must remain readable as
 	// long as any task with this BatchID exists (e.g., the placeholder task in
-	// an all-skipped folder upload). ClearCompleted clears the count via
-	// removeBatchSkippedIfNoTasks, called when no tasks remain for this batch.
+	// an all-skipped folder upload). ClearCompleted and ClearBatchTerminalTasks
+	// drop the count once no tasks remain for this batch.
 }

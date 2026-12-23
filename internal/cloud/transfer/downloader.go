@@ -3,7 +3,7 @@
 //
 // Format versions supported:
 //   - v0 (legacy): Download all → decrypt all, requires .encrypted temp file
-//   - v1 (HKDF): Per-part key derivation, parallel decryption, no temp file
+//   - v1 (HKDF): Per-part key derivation, parallel decryption, no encrypted temp file
 //   - v2 (CBC streaming): Parallel download + sequential CBC decryption, no temp file
 package transfer
 
@@ -33,10 +33,9 @@ import (
 	"github.com/rescale/rescale-int/internal/validation"
 )
 
-// Downloader orchestrates file downloads using a CloudTransfer provider.
-// It automatically detects encryption format (legacy v0 or streaming v1),
-// supports resume for both formats, and enables concurrent chunk downloads
-// when a TransferHandle is provided.
+// Downloader orchestrates file downloads using a CloudTransfer provider. It
+// detects the encryption format of each object and reads it the way that format
+// needs.
 type Downloader struct {
 	provider cloud.CloudTransfer
 }
@@ -54,13 +53,13 @@ type DownloadPrep struct {
 	TransferHandle *transfer.Transfer
 
 	// Format detection results
-	FormatVersion int    // 0 = legacy, 1 = streaming
-	FileID        string // For streaming format (base64 encoded)
-	PartSize      int64  // For streaming format
+	FormatVersion int    // 0 = legacy, 1 = HKDF, 2 = CBC streaming
+	FileID        string // v1 only (base64 encoded)
+	PartSize      int64  // v1 and v2; 0 when a v2 object's metadata does not say
 
-	// Encryption key and IV (decoded from file info)
+	// Encryption key and IV (decoded)
 	EncryptionKey []byte
-	IV            []byte // For legacy format only
+	IV            []byte // v0 and v2; a v1 part derives its own
 
 	// Hash computed during download to avoid re-reading file for verification
 	ComputedHash string
@@ -138,25 +137,25 @@ func (e *objectVersionEvidence) observe(version string) error {
 }
 
 // Download downloads and decrypts a file using the configured provider.
-// The download mode (legacy vs streaming) is automatically detected from cloud metadata.
+// The encryption format, detected from cloud metadata, decides how.
 //
 // Returns the computed SHA-512 hash of the downloaded file along with any error.
 // This eliminates a race condition where post-download verification re-reads the file
 // and may get stale cache data. The caller should use this hash for verification instead
-// of re-reading the file.
-//
-// Default behavior:
-//   - Automatically detects encryption format (legacy v0 or streaming v1)
-//   - Resumes from last completed chunk if resume state exists
-//   - Uses concurrent chunk downloads if TransferHandle has threads > 1
+// of re-reading the file. It is empty for a one-thread v1 download, which computes none.
 //
 // Legacy format (v0):
 //   - Downloads encrypted file, then decrypts as a whole
 //   - Uses single IV from metadata
+//   - A large file fetched with several threads resumes from its completed chunks
 //
-// Streaming format (v1):
+// HKDF format (v1):
 //   - Downloads and decrypts part by part
 //   - Uses per-part key derivation from master key + file ID
+//
+// CBC streaming format (v2):
+//   - Downloads parts at the same time, decrypts them in order as one chain
+//   - Uses single IV from metadata
 //
 // Supports cross-storage downloads via FileInfoSetter interface.
 func (d *Downloader) Download(ctx context.Context, params cloud.DownloadParams) (string, error) {
@@ -188,7 +187,7 @@ func (d *Downloader) Download(ctx context.Context, params cloud.DownloadParams) 
 		return "", fmt.Errorf("failed to decode encryption key: %w", err)
 	}
 
-	// Decode IV if present (for legacy format)
+	// Decode IV if present (v0 and v2)
 	var iv []byte
 	if params.FileInfo.IV != "" {
 		iv, err = encryption.DecodeBase64(params.FileInfo.IV)
@@ -218,7 +217,7 @@ func (d *Downloader) Download(ctx context.Context, params cloud.DownloadParams) 
 	formatDetector, hasFormatDetection := d.provider.(StreamingConcurrentDownloader)
 	if hasFormatDetection {
 		// Detect format from cloud metadata
-		// DetectFormat returns IV for legacy format (v0)
+		// DetectFormat returns the IV for v0 and v2
 		formatVersion, fileID, partSize, metadataIV, err := formatDetector.DetectFormat(ctx, params.RemotePath)
 		if err != nil {
 			// Fall back to using IV presence to detect format
@@ -239,7 +238,7 @@ func (d *Downloader) Download(ctx context.Context, params cloud.DownloadParams) 
 			formatTimer.StopWithMessage("version=%d part_size=%s", formatVersion, cloud.FormatBytes(partSize))
 		}
 
-		// Use IV from metadata if available (for legacy format), otherwise use from FileInfo
+		// Use IV from metadata if available, otherwise use from FileInfo
 		effectiveIV := iv
 		if len(metadataIV) > 0 {
 			effectiveIV = metadataIV
@@ -269,8 +268,8 @@ func (d *Downloader) Download(ctx context.Context, params cloud.DownloadParams) 
 			// 1. Quick 32-byte probe verifies key/IV work BEFORE full download
 			// 2. If probe fails, return clear error immediately (no wasted bandwidth)
 			// 3. If probe passes, proceed with streaming download
-			// 4. On chunk size errors, use probe to find correct size (fast)
-			// 5. Fall back to legacy only if streaming isn't supported
+			// 4. If decryption then fails part way, fall back to the legacy
+			//    download, which reads the same ciphertext as a whole
 
 			// Check if provider supports part downloads (needed for verification)
 			partDownloader, hasPartDownload := d.provider.(StreamingPartDownloader)
@@ -1465,10 +1464,11 @@ type StreamingConcurrentDownloader interface {
 	cloud.CloudTransfer
 
 	// DetectFormat detects the encryption format from cloud storage metadata.
-	// Returns: formatVersion (0=legacy, 1=streaming), fileId (base64), partSize, iv (for legacy), error
-	// For legacy format (v0): fileId and partSize will be empty/zero, iv is populated from metadata.
-	// For streaming format (v1): fileId and partSize are populated, iv will be empty.
-	// Returns iv for legacy format support.
+	// Returns: formatVersion (0=legacy, 1=HKDF, 2=CBC streaming), fileId (base64), partSize, iv, error
+	// For v0: iv is populated from metadata; fileId and partSize are empty/zero.
+	// For v1: fileId and partSize are populated; iv is empty.
+	// For v2: iv is populated, and partSize when the metadata records it; fileId is empty.
+	// See ParseObjectFormat.
 	DetectFormat(ctx context.Context, remotePath string) (formatVersion int, fileId string, partSize int64, iv []byte, err error)
 
 	// DownloadStreaming downloads and decrypts a file using streaming format (v1).
@@ -1478,8 +1478,8 @@ type StreamingConcurrentDownloader interface {
 }
 
 // StreamingPartDownloader extends StreamingConcurrentDownloader with methods needed
-// for concurrent part-level downloads. Providers implement this to enable true parallel
-// streaming downloads where each part can be downloaded and decrypted independently.
+// for concurrent part-level downloads, where the parts of one object are fetched at
+// the same time.
 type StreamingPartDownloader interface {
 	StreamingConcurrentDownloader
 
@@ -1502,19 +1502,19 @@ type StreamingPartDownloader interface {
 	// caller is the only place the answers given to the parts of one download
 	// can be held against each other.
 	// progressCallback (optional) is called with bytes downloaded for smooth progress.
-	// Pass nil if progress tracking is not needed (e.g., during chunk size probing).
+	// Pass nil if progress tracking is not needed (e.g., for the verification probe).
 	DownloadEncryptedRange(ctx context.Context, remotePath string, offset, length int64, version string, progressCallback func(int64)) (data []byte, observedVersion string, err error)
 }
 
 // LegacyDownloader extends CloudTransfer with legacy format (v0) download support.
 // Providers that support legacy pre-encrypted downloads implement this interface.
-// The orchestrator handles disk space checks, resume state, and decryption coordination.
+// The orchestrator handles the disk space check and the decryption; the provider
+// keeps the resume state of the chunks it has downloaded.
 type LegacyDownloader interface {
 	cloud.CloudTransfer
 
 	// DownloadEncryptedFile downloads an encrypted file (legacy v0 format) to a local path.
 	// This downloads the encrypted file; the orchestrator handles decryption.
-	// The params contain all information needed for download including resume state.
 	DownloadEncryptedFile(ctx context.Context, params LegacyDownloadParams) error
 }
 

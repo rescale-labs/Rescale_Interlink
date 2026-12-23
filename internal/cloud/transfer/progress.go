@@ -12,7 +12,8 @@ const ProgressReaderThreshold = 1 * 1024 * 1024 // 1MB
 
 // ProgressReader wraps an io.Reader and reports bytes read to a callback.
 // Uses threshold-based reporting to avoid jumpy progress from many small reads.
-// Flushes remaining accumulated bytes on EOF.
+// Bytes read together with EOF are reported at once. A reader that signals EOF
+// on a read of its own leaves the last ones, fewer than Threshold, unreported.
 type ProgressReader struct {
 	Reader      io.Reader
 	Callback    func(bytesRead int64)

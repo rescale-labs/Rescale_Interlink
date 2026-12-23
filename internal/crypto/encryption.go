@@ -300,7 +300,7 @@ func DecryptFileWithHash(inputPath, outputPath string, key, iv []byte) (string, 
 		}
 	}
 
-	// Sync and close explicitly before returning
+	// Sync before returning; the deferred Close releases the file
 	if err := outputFile.Sync(); err != nil {
 		return "", fmt.Errorf("failed to sync file: %w", err)
 	}

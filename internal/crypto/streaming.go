@@ -22,7 +22,7 @@ import (
 )
 
 // =============================================================================
-// NEW: CBC Chaining Streaming Encryption (Rescale-Compatible)
+// CBC Chaining Streaming Encryption (Rescale-Compatible)
 // =============================================================================
 
 // CBCStreamingEncryptor provides streaming encryption with CBC chaining.

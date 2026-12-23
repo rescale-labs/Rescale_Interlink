@@ -39,8 +39,8 @@ type StreamingConcurrentUploader interface {
 
 	// ValidateStreamingUploadExists checks if a streaming upload can be resumed.
 	// For S3: calls ListParts to verify multipart upload still exists.
-	// For Azure: blocks auto-expire after 7 days, so validates state age.
-	// Returns (exists, error) where exists=false means upload expired and should start fresh.
+	// For Azure: asks whether the blob still holds uncommitted blocks.
+	// Returns (exists, error) where exists=false means the upload is gone and should start fresh.
 	ValidateStreamingUploadExists(ctx context.Context, uploadID, storagePath string) (bool, error)
 
 	// EncryptStreamingPart encrypts plaintext and returns ciphertext.
@@ -124,7 +124,7 @@ type StreamingUploadResumeParams struct {
 // Uses CBC chaining with InitialIV for Rescale-compatible format.
 type StreamingUpload struct {
 	// Upload identifiers
-	UploadID    string // S3 upload ID or Azure block blob path
+	UploadID    string // S3 upload ID (empty for Azure)
 	StoragePath string // Path in cloud storage
 
 	// Encryption state (CBC chaining format)

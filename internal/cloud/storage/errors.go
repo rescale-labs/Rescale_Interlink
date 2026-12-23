@@ -1,5 +1,5 @@
-// Package storage provides error classification helpers shared by the S3 and
-// Azure backends.
+// Package storage tells a full disk from other download errors, for the
+// download orchestrator and the S3 provider.
 package storage
 
 import (

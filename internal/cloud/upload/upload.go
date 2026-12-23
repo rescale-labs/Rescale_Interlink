@@ -44,8 +44,9 @@ type UploadParams struct {
 	// Optional: Progress callback (receives values from 0.0 to 1.0)
 	ProgressCallback cloud.ProgressCallback
 
-	// Optional: Transfer handle for concurrent part uploads
-	// If nil or threads <= 1, uses sequential upload
+	// Optional: Transfer handle, whose threads upload parts at the same time.
+	// Without one, or with one thread, a streaming upload still runs four
+	// workers; a pre-encrypted one sends its parts one after another.
 	TransferHandle *internaltransfer.Transfer
 
 	// Optional: Output writer for status messages
@@ -77,7 +78,7 @@ type UploadParams struct {
 //
 // Default behavior (streaming mode):
 //   - Encrypts on-the-fly without creating temp files
-//   - Uses concurrent part uploads if TransferHandle has threads > 1
+//   - Uploads parts concurrently (see UploadParams.TransferHandle)
 //   - Stores format metadata in cloud object metadata for later detection
 //
 // Pre-encrypted mode (when PreEncrypt=true):
@@ -299,7 +300,7 @@ type progressInterpolator struct {
 	callback       cloud.ProgressCallback
 	totalBytes     int64
 	confirmedBytes int64         // Bytes from completed parts
-	inflightBytes  int64         // Bytes currently being uploaded (atomic)
+	inflightBytes  int64         // Bytes currently being uploaded
 	done           chan struct{} // Signal to stop the interpolator
 	exited         chan struct{} // Closed when Start's goroutine has returned
 	stopped        bool          // Prevent double-close

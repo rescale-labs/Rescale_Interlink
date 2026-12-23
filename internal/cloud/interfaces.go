@@ -15,7 +15,6 @@ import (
 type ProgressCallback func(progress float64)
 
 // DownloadParams consolidates all parameters for download operations.
-// This unified struct replaces the multiple function signatures that existed before.
 type DownloadParams struct {
 	// Required fields
 	RemotePath string // Cloud storage path (S3 key or Azure blob path)
@@ -24,8 +23,9 @@ type DownloadParams struct {
 	// File metadata (from API or cached)
 	FileInfo *models.CloudFile
 
-	// Optional: Transfer handle for concurrent chunk downloads
-	// If nil or threads <= 1, uses sequential download
+	// Optional: Transfer handle, whose threads fetch parts at the same time.
+	// Without one, or with one thread, a CBC (v2) object is still fetched four
+	// parts at a time; the older formats are fetched one part after another.
 	TransferHandle *transfer.Transfer
 
 	// Optional: Progress reporting

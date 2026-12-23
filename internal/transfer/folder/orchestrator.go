@@ -15,7 +15,7 @@ import (
 // ProgressSnapshot is a full point-in-time snapshot of discovery counters.
 // Both OnFileDiscovered and OnFolderReady carry the full snapshot so the
 // frontend can overwrite all counts atomically (it treats each enumeration
-// event as authoritative, see transferStore.ts:676).
+// event as authoritative, see handleEnumerationEvent in transferStore.ts).
 type ProgressSnapshot struct {
 	TotalDirs  int
 	TotalFiles int
