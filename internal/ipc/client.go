@@ -134,12 +134,6 @@ func (c *Client) IsServiceRunning(ctx context.Context) bool {
 	return err == nil
 }
 
-// Ping checks if the server is reachable.
-func (c *Client) Ping(ctx context.Context) error {
-	_, err := c.GetStatus(ctx)
-	return err
-}
-
 // Shutdown sends a shutdown command to the daemon.
 func (c *Client) Shutdown(ctx context.Context) error {
 	req := NewRequest(MsgShutdown)

@@ -172,13 +172,6 @@ func TestUnixIPCClientServer(t *testing.T) {
 			t.Error("Expected IsServiceRunning to return true")
 		}
 	})
-
-	// Test Ping
-	t.Run("Ping", func(t *testing.T) {
-		if err := client.Ping(ctx); err != nil {
-			t.Errorf("Ping failed: %v", err)
-		}
-	})
 }
 
 func TestUnixIPCClientNoServer(t *testing.T) {

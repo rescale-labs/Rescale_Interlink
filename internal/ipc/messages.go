@@ -172,10 +172,9 @@ type RecentLogsData struct {
 
 // ReloadConfigData contains the result of a config reload request.
 type ReloadConfigData struct {
-	Applied         bool   `json:"applied"`
-	Deferred        bool   `json:"deferred"`
-	ActiveDownloads int    `json:"active_downloads"`
-	Error           string `json:"error,omitempty"`
+	Applied         bool `json:"applied"`
+	Deferred        bool `json:"deferred"`
+	ActiveDownloads int  `json:"active_downloads"`
 }
 
 // TransferTaskInfo is the per-task projection of a daemon transfer task for
