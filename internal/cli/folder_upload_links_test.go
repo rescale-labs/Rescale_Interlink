@@ -21,7 +21,7 @@ import (
 // folder, leaves out a link back into the folder's parent and a broken link,
 // says so once per link with the reason, and counts them for the summary.
 // --sequential scans with BuildDirectoryTree, which finds the same files and
-// links; the command itself cannot run here, as it needs an allowlisted API URL.
+// links.
 func TestUploadDir_ReportsLinksLeftOut(t *testing.T) {
 	parent, elsewhere := t.TempDir(), t.TempDir()
 	root := filepath.Join(parent, "tree")
