@@ -275,7 +275,6 @@ interface JobStore {
 
   // Actions - Execution
   startBulkRun: () => Promise<string | null>
-  cancelRun: () => Promise<void>
 
   // Actions - File Operations
   loadJobsFromCSV: (path: string) => Promise<void>
@@ -789,12 +788,6 @@ export const useJobStore = create<JobStore>((set, get) => ({
     if (queuedJob?.runType === 'pur' && queuedJob.source === scannedJobs) runStore.dropQueued()
 
     return runId
-  },
-
-  cancelRun: async () => {
-    const { useRunStore } = await import('./runStore')
-    await useRunStore.getState().cancelRun()
-    set({ workflowState: 'completed' })
   },
 
   // File Operations Actions

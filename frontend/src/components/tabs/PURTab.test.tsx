@@ -20,6 +20,7 @@ const app = vi.hoisted(() => ({
   UpdateConfig: vi.fn(),
   StartBulkRunWithOptions: vi.fn(),
   GetRunStatus: vi.fn(),
+  CancelRun: vi.fn(() => Promise.resolve()),
   GetJobRows: vi.fn(() => Promise.resolve([])),
 }))
 
@@ -367,6 +368,24 @@ it('PURTab stays on the step with its jobs when the backend refuses a start, and
   expect(await screen.findByText('The run was not started: FAKE: the new connection settings are not in use yet')).toBeInTheDocument()
   expect(screen.getByText('1 job validated')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Start Pipeline' })).toBeInTheDocument()
+})
+
+// Cancel waits five seconds for the end of its run, and the queued one has started by then.
+it('PURTab cancels one run, not the queued one that follows it', async () => {
+  vi.useFakeTimers()
+  try {
+    useRunStore.getState().registerRun('run_1', 'pur', 1, [doneRow('Run_1')])
+    useRunStore.setState({ purViewMode: 'monitor' })
+    render(<PURTab />)
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel Pipeline' }))
+    act(() => useRunStore.getState().registerRun('run_2', 'pur', 1, [doneRow('Run_2')]))
+    await act(() => vi.advanceTimersByTimeAsync(6000))
+
+    expect(app.CancelRun).toHaveBeenCalledTimes(1)
+    expect(useRunStore.getState().activeRun).toMatchObject({ runId: 'run_2', status: 'active' })
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 describe('PURTab with a queued run that was refused', () => {

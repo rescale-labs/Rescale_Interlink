@@ -237,7 +237,6 @@ export function PURTab() {
     generateDOE,
     validateJobs,
     startBulkRun,
-    cancelRun,
     loadMemory,
     loadJobsFromCSV,
     saveJobsToCSV,
@@ -253,7 +252,7 @@ export function PURTab() {
     setPurViewMode,
     clearActiveRun,
     setQueuedJob,
-    cancelRun: cancelActiveRun,
+    cancelRun,
   } = useRunStore()
 
   const { config, updateConfig, saveConfig } = useConfigStore()
@@ -536,12 +535,6 @@ export function PURTab() {
     }
   }, [saveJobsToCSV])
 
-  const handleCancel = useCallback(async () => {
-    await cancelActiveRun()
-    // Also transition jobStore workflow state
-    cancelRun()
-  }, [cancelActiveRun, cancelRun])
-
   const handleStartOver = useCallback(async () => {
     await clearActiveRun()
     reset()
@@ -614,7 +607,7 @@ export function PURTab() {
             </button>
             {showCancel && (
               <button
-                onClick={handleCancel}
+                onClick={cancelRun}
                 className="flex items-center gap-2 px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600"
               >
                 <StopIcon className="w-5 h-5" />
