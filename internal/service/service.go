@@ -19,3 +19,13 @@ const (
 	StatusPausePending
 	StatusPaused
 )
+
+// ServiceDetectionResult is what DetectDaemon found; empty on every system but
+// Windows.
+type ServiceDetectionResult struct {
+	Installed     bool   // True if a Windows Service is registered, running or not
+	ServiceMode   bool   // True if Windows Service is running
+	SubprocessPID int    // PID if subprocess daemon is running
+	PipeInUse     bool   // True if named pipe exists
+	Error         string // Error message if detection failed
+}

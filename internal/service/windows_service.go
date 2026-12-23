@@ -123,12 +123,6 @@ func IsInstalledWithReason() (bool, string) {
 	return false, fmt.Sprintf("Service query failed: %v", err)
 }
 
-// IsInstalled returns true if the service is installed in the Service Control Manager.
-func IsInstalled() bool {
-	installed, _ := IsInstalledWithReason()
-	return installed
-}
-
 // Uninstall removes the service from the Service Control Manager. With no
 // service there is nothing to remove, and one already marked for deletion goes
 // once it has stopped, so the installer can run it on any machine.

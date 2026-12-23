@@ -319,10 +319,6 @@ func classifyInstallation(d ServiceDetectionResult) InstallationState {
 				return InstallationStarting
 			case StatusStopPending:
 				return InstallationStopping
-			case StatusPaused:
-				return InstallationStopped
-			case StatusStopped:
-				return InstallationStopped
 			}
 		}
 		return InstallationStopped

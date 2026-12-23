@@ -4,16 +4,6 @@
 // This file provides stub implementations for non-Windows platforms.
 package service
 
-// ServiceDetectionResult describes the current service state.
-// On non-Windows platforms, this is a stub.
-type ServiceDetectionResult struct {
-	Installed     bool
-	ServiceMode   bool
-	SubprocessPID int
-	PipeInUse     bool
-	Error         string
-}
-
 // DetectDaemon is a stub on non-Windows platforms.
 // Windows service detection is not applicable.
 func DetectDaemon() ServiceDetectionResult {

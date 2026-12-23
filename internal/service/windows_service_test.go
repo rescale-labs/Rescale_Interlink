@@ -35,7 +35,7 @@ func TestRetiredServiceReportsRunningThenStops(t *testing.T) {
 // ServiceInstalled value an earlier version's install left under
 // HKLM\SOFTWARE\Rescale\Interlink, as the installer's run does.
 func TestUninstallWithoutTheServiceSucceeds(t *testing.T) {
-	if IsInstalled() {
+	if installed, _ := IsInstalledWithReason(); installed {
 		t.Skip("a Rescale Interlink service is installed on this machine")
 	}
 	err := Uninstall()

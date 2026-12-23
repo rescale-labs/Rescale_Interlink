@@ -18,22 +18,13 @@ func debugLog(format string, args ...interface{}) {
 	}
 }
 
-// ServiceDetectionResult describes the current service state.
-type ServiceDetectionResult struct {
-	Installed     bool   // True if a Windows Service is registered, running or not
-	ServiceMode   bool   // True if Windows Service is running
-	SubprocessPID int    // PID if subprocess daemon is running
-	PipeInUse     bool   // True if named pipe exists
-	Error         string // Error message if detection failed
-}
-
-// DetectDaemon performs multi-layer detection to determine daemon state.
-// Should be used by GUI, CLI, and Tray instead of raw IsInstalled() calls.
+// DetectDaemon performs multi-layer detection to determine daemon state, for
+// the GUI, the CLI and the tray alike.
 func DetectDaemon() ServiceDetectionResult {
 	result := ServiceDetectionResult{}
 	debugLog("Starting detection...")
 
-	// Layer 1: Try SCM (may require admin)
+	// Layer 1: the SCM, which tells a standard user too; see scmQuery.
 	installed, reason := IsInstalledWithReason()
 	debugLog("SCM: installed=%v, reason=%s", installed, reason)
 	result.Installed = installed

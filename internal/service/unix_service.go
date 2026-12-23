@@ -17,11 +17,6 @@ func IsWindowsService() (bool, error) {
 	return false, nil
 }
 
-// IsInstalled always returns false on non-Windows platforms.
-func IsInstalled() bool {
-	return false
-}
-
 // Uninstall is not supported on non-Windows platforms.
 func Uninstall() error {
 	return ErrNotSupported
