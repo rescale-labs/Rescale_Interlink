@@ -746,6 +746,12 @@ func laterSteps(err error) []string {
 // includes context (file name, IDs, storage type), classifies the failed step,
 // and provides actionable guidance. Avoids leaking Go internals or secrets.
 func formatDownloadError(fileName, fileID, jobID, storageType string, err error) error {
+	// What this computer has at the file's path refused it. The refusal names
+	// the path and the reason in one line, and its value keeps it from being
+	// taken for a fault worth a report.
+	if errors.Is(err, validation.ErrRefusedTarget) {
+		return err
+	}
 	step := classifyDownloadStep(err)
 
 	// Extract root cause. The system's own reason leaves out which local file

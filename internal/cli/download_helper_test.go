@@ -28,6 +28,7 @@ import (
 	"github.com/rescale/rescale-int/internal/models"
 	"github.com/rescale/rescale-int/internal/reporting"
 	"github.com/rescale/rescale-int/internal/resources"
+	"github.com/rescale/rescale-int/internal/validation"
 )
 
 // --- formatDownloadError tests ---
@@ -464,5 +465,25 @@ func TestDownloadFolderRecursive_SkipExistingSizeGate(t *testing.T) {
 				t.Errorf("target is %d bytes after the run, want the complete %d", info.Size(), expectedSize)
 			}
 		})
+	}
+}
+
+// A link or folder where a download keeps its temporary file is the user's to
+// move away. The refusal stays whole, on one line, and is no fault to report.
+func TestFormatDownloadErrorKeepsARefusedPathWhole(t *testing.T) {
+	link := filepath.Join(t.TempDir(), "out.dat.encrypted")
+	if err := os.Symlink(t.TempDir(), link); err != nil {
+		t.Skip("links cannot be made here:", err)
+	}
+	refusal := validation.ValidateDownloadTarget(link)
+	if refusal == nil {
+		t.Fatal("a link at the path was not refused")
+	}
+	got := formatDownloadError("out.dat", "F1", "J1", "S3Storage", fmt.Errorf("S3Storage download failed: %w", refusal))
+	if !errors.Is(got, validation.ErrRefusedTarget) || strings.Contains(got.Error(), "\n") || !strings.Contains(got.Error(), link) {
+		t.Errorf("got %q, want the refusal of %s on one line", got, link)
+	}
+	if class := reporting.ClassifyErrorClass(got); class != reporting.ClassLocalFS {
+		t.Errorf("classed %s, want %s: no error report", class, reporting.ClassLocalFS)
 	}
 }

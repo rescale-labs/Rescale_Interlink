@@ -17,6 +17,7 @@ import (
 	"github.com/rescale/rescale-int/internal/cloud/state"
 	"github.com/rescale/rescale-int/internal/config"
 	"github.com/rescale/rescale-int/internal/diskspace"
+	"github.com/rescale/rescale-int/internal/validation"
 )
 
 // ErrorCategory classifies the domain of an error.
@@ -174,12 +175,12 @@ func reportedError(err error, category ErrorCategory) error {
 }
 
 // ClassifyErrorClass maps an error to an ErrorClass. An upload refused by
-// another transfer's lock or for a source written to under it, a save refused
-// by a read-only file and a file another program holds are the user's to act
-// on, whatever their text says.
+// another transfer's lock or for a source written to under it, a download
+// refused for what is at its path, a save refused by a read-only file and a
+// file another program holds are the user's to act on, whatever their text says.
 func ClassifyErrorClass(err error) ErrorClass {
 	if errors.Is(err, state.ErrUploadLocked) || errors.Is(err, state.ErrSourceChanged) ||
-		errors.Is(err, config.ErrReadOnlyFile) || fileInUse(err) {
+		errors.Is(err, validation.ErrRefusedTarget) || errors.Is(err, config.ErrReadOnlyFile) || fileInUse(err) {
 		return ClassLocalFS
 	}
 	status, response := StatusOf(err)
@@ -356,9 +357,9 @@ func classifyMessage(err error, status int, response string) ErrorClass {
 	// Local filesystem refusals, in Unix wording and then Windows'. These come
 	// from the user's own machine — a directory macOS privacy protection guards,
 	// a path that disappeared mid-transfer, a read-only volume — so they are
-	// never a Rescale failure worth a report; nor is a download's refusal to
-	// write through a link or special file there. Deliberately absent: "too many
-	// open files" (fd exhaustion is usually our own descriptor leak) and I/O
+	// never a Rescale failure worth a report; nor is the daemon's refusal of a
+	// path its job folder needs, which arrives as text. Deliberately absent: "too
+	// many open files" (fd exhaustion is usually our own descriptor leak) and I/O
 	// errors, which stay reportable and so are settled next, before a path's
 	// network or timeout words can claim them.
 	case strings.Contains(lower, "permission denied") ||

@@ -20,6 +20,7 @@ import (
 	"github.com/rescale/rescale-int/internal/config"
 	"github.com/rescale/rescale-int/internal/diskspace"
 	"github.com/rescale/rescale-int/internal/events"
+	"github.com/rescale/rescale-int/internal/validation"
 )
 
 // --- Classifier tests ---
@@ -108,9 +109,8 @@ func TestClassifyErrorClass(t *testing.T) {
 
 		// Local filesystem refusals — the user's own machine, not a Rescale failure.
 		{"open /Users/x/Downloads/out/f.dat: permission denied", ClassLocalFS},
-		// Interlink's own refusal to write through a link or a special file.
-		{`refusing to download to "/tmp/out/f.dat": it is a symbolic link`, ClassLocalFS},
-		{`download failed: refusing to download to "/tmp/out/f.dat": it is not a regular file`, ClassLocalFS},
+		// The daemon's refusal of a name its job folder keeps for itself.
+		{`refusing to download to "/tmp/out/run_1/.jobid": a folder named after its job keeps the job's ID there`, ClassLocalFS},
 		{"open /Volumes/gone/f.dat: no such file or directory", ClassLocalFS},
 		{"write /mnt/ro/f.dat: read-only file system", ClassLocalFS},
 		// Words that only a file's name holds.
@@ -344,6 +344,19 @@ func TestUploadLockRefusalIsNotReportable(t *testing.T) {
 func TestChangedSourceIsNotReportable(t *testing.T) {
 	err := fmt.Errorf("S3Storage upload failed: %w",
 		fmt.Errorf("status 500, run.log %w: it grew past its planned 4 parts", state.ErrSourceChanged))
+	if class := ClassifyErrorClass(err); class != ClassLocalFS || IsReportable(err, CategoryTransfer) {
+		t.Errorf("classified %s, reportable %v; want %s, not reportable: %v", class, IsReportable(err, CategoryTransfer), ClassLocalFS, err)
+	}
+}
+
+// A download refused for a folder where its file belongs, whatever the path
+// says, by the error the check returns.
+func TestRefusedDownloadTargetIsNotReportable(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "HTTP 500", "forbidden")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	err := fmt.Errorf("download failed: %w", validation.ValidateDownloadTarget(dir))
 	if class := ClassifyErrorClass(err); class != ClassLocalFS || IsReportable(err, CategoryTransfer) {
 		t.Errorf("classified %s, reportable %v; want %s, not reportable: %v", class, IsReportable(err, CategoryTransfer), ClassLocalFS, err)
 	}

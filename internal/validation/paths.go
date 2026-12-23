@@ -2,6 +2,7 @@
 package validation
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -109,10 +110,15 @@ func DownloadPath(dir, name, relativePath string) (string, error) {
 	return ResolvePathInDirectory(relativePath, dir)
 }
 
-// ValidateDownloadTarget refuses a download path that exists as anything but a
-// file. A symbolic link or a FIFO there is left as it is, never removed,
-// followed or taken for a finished download. An Lstat just before the use,
-// because Windows has no O_NOFOLLOW.
+// ErrRefusedTarget is what a download fails with when its path must not be
+// written to. That is the user's to act on, by clearing the path or choosing
+// another. It is part of the failure's message.
+var ErrRefusedTarget = errors.New("refusing to download to")
+
+// ValidateDownloadTarget refuses, as ErrRefusedTarget, a download path that
+// exists as anything but a file. A symbolic link or a FIFO there is left as it
+// is, never removed, followed or taken for a finished download. An Lstat just
+// before the use, because Windows has no O_NOFOLLOW.
 func ValidateDownloadTarget(paths ...string) error {
 	for _, path := range paths {
 		info, err := os.Lstat(path)
@@ -121,9 +127,9 @@ func ValidateDownloadTarget(paths ...string) error {
 		case err != nil:
 			return fmt.Errorf("cannot check download path %s: %w", Quote(path), err)
 		case info.Mode()&os.ModeSymlink != 0:
-			return fmt.Errorf("refusing to download to %s: it is a symbolic link", Quote(path))
+			return fmt.Errorf("%w %s: it is a symbolic link", ErrRefusedTarget, Quote(path))
 		case !IsFile(info.Mode()):
-			return fmt.Errorf("refusing to download to %s: it is not a regular file", Quote(path))
+			return fmt.Errorf("%w %s: it is not a regular file", ErrRefusedTarget, Quote(path))
 		}
 	}
 	return nil
