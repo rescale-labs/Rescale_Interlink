@@ -734,8 +734,8 @@ export function TransfersTab() {
     batchTasks,
     batchStatusFilter,
     folderCheckStatus,
-    retryError,
-    dismissRetryError,
+    actionError,
+    dismissActionError,
     startPolling,
     stopPolling,
     cancelTransfer,
@@ -888,11 +888,11 @@ export function TransfersTab() {
       )}
 
       {/* Above the list, since a daemon that stopped answering takes its rows with it. */}
-      {retryError && (
+      {actionError && (
         <div className="flex items-center gap-3 px-4 py-3 bg-red-50 dark:bg-red-900/20 border-b border-red-200 dark:border-red-800">
           <ExclamationCircleIcon className="w-5 h-5 text-red-500 flex-shrink-0" />
-          <span className="flex-1 min-w-0 break-words text-sm text-red-700 dark:text-red-400">{retryError}</span>
-          <button onClick={dismissRetryError}
+          <span className="flex-1 min-w-0 break-words text-sm text-red-700 dark:text-red-400">{actionError}</span>
+          <button onClick={dismissActionError}
             className="flex-shrink-0 text-red-600 hover:text-red-800 dark:hover:text-red-200"
             title="Dismiss">
             <XMarkIcon className="w-4 h-4" />

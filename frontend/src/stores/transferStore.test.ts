@@ -14,6 +14,10 @@ vi.mock('../../wailsjs/go/wailsapp/App', () => ({
     completed: 0, failed: 0, cancelled: 0, total: 0,
   })),
   ClearCompletedTransfers: vi.fn(() => Promise.resolve()),
+  CancelTransfer: vi.fn(),
+  CancelBatch: vi.fn(),
+  CancelDaemonTransfer: vi.fn(),
+  CancelDaemonBatch: vi.fn(),
 }))
 
 import * as App from '../../wailsjs/go/wailsapp/App'
@@ -102,6 +106,7 @@ function reset() {
     batchTasks: new Map(),
     batchEpochs: new Map(),
     batchStatusFilter: new Map(),
+    actionError: null,
   })
 }
 
@@ -397,6 +402,69 @@ describe('transferStore rows of an expanded daemon batch', () => {
     expect(rows()).toEqual(['d0 initializing', 'd1 active'])
     setBatchStatusFilter('daemon-batch', 'failed')
     expect(rows()).toEqual(['d3 failed'])
+  })
+})
+
+describe('transferStore cancel', () => {
+  // What the backend was asked to cancel, in order. Every call is recorded; the
+  // ones named in refusals fail with their reason.
+  let asked: string[]
+  const refuse = (refusals: Record<string, string>) => {
+    asked = []
+    for (const name of ['CancelTransfer', 'CancelBatch', 'CancelDaemonTransfer', 'CancelDaemonBatch'] as const) {
+      vi.mocked(App[name]).mockImplementation(async (id) => {
+        asked.push(`${name} ${id}`)
+        // A daemon that stops takes its rows with it, while Cancel All is at work.
+        if (id === 'two') useTransferStore.setState({ batches: [], tasks: [] })
+        if (refusals[id]) throw refusals[id]
+      })
+    }
+  }
+  const task = (id: string, overrides = {}) => ({ ...taskDTO({ id, name: `${id}.dat`, ...overrides }), speedFormatted: '', etaFormatted: '' })
+  const error = () => useTransferStore.getState().actionError
+
+  beforeEach(() => {
+    useTransferStore.setState({
+      batches: [
+        batchDTO({ batchID: 'd-job', batchLabel: 'Auto: job', sourceLabel: 'Daemon' }),
+        batchDTO({ batchID: 'own-batch', batchLabel: 'folder' }),
+      ],
+      tasks: [task('d-file', { sourceLabel: 'Daemon', batchID: 'd-job' }), task('one'), task('two')],
+    })
+  })
+
+  it('All takes the app\'s own first, goes on after a refusal, and names what is left', async () => {
+    refuse({ 'd-job': 'daemon not reachable', one: 'FAKE: refused' })
+    await useTransferStore.getState().cancelAllTransfers()
+
+    expect(asked).toEqual(['CancelBatch own-batch', 'CancelTransfer one', 'CancelTransfer two', 'CancelDaemonBatch d-job'])
+    expect(error()).toBe('Could not cancel one.dat: FAKE: refused; Auto: job: daemon not reachable.')
+  })
+
+  it('All names three refusals and counts the rest', async () => {
+    useTransferStore.setState({ batches: [], tasks: ['a', 'b', 'c', 'd', 'e'].map(id => task(id)) })
+    refuse({ a: 'x', b: 'x', c: 'x', d: 'x', e: 'x' })
+    await useTransferStore.getState().cancelAllTransfers()
+
+    expect(error()).toBe('Could not cancel a.dat: x; b.dat: x; c.dat: x; and 2 more.')
+  })
+
+  it('of one transfer or batch says why it was refused', async () => {
+    refuse({ 'd-file': 'daemon not reachable', 'own-batch': 'FAKE: refused' })
+    await useTransferStore.getState().cancelTransfer('d-file')
+    expect(error()).toBe('Could not cancel d-file.dat: daemon not reachable.')
+
+    await useTransferStore.getState().cancelBatch('own-batch')
+    expect(error()).toBe('Could not cancel folder: FAKE: refused.')
+    expect(asked).toEqual(['CancelDaemonTransfer d-file', 'CancelBatch own-batch'])
+  })
+
+  it('reports nothing for a transfer that ended before the cancel reached it', async () => {
+    refuse({ one: 'task is not cancellable', two: 'task not found' })
+    await useTransferStore.getState().cancelTransfer('one')
+    expect(error()).toBeNull()
+    await useTransferStore.getState().cancelTransfer('two')
+    expect(error()).toBeNull()
   })
 })
 

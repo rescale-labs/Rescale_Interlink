@@ -50,7 +50,7 @@ beforeEach(() => {
   app.GetUngroupedTransferTasks.mockResolvedValue([])
   useTransferStore.setState({
     tasks: [], batches: [], expandedBatches: new Set(), batchTasks: new Map(), batchStatusFilter: new Map(),
-    retryError: null, folderCheckStatus: null, enumerations: [],
+    actionError: null, folderCheckStatus: null, enumerations: [],
   })
 })
 

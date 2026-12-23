@@ -83,7 +83,7 @@ interface TransferStore {
   batchEpochs: Map<string, number> // Epoch counter per batch for stale-response protection
   batchStatusFilter: Map<string, string> // Per-batch status filter ("" = all, "active", "completed", "failed", "cancelled")
   folderCheckStatus: { folderName: string; message: string } | null
-  retryError: string | null // Why the last Retry did nothing, until dismissed or the next one
+  actionError: string | null // What the last Cancel or Retry could not do, until dismissed or the next one
   isPolling: boolean
 
   // Actions
@@ -108,7 +108,7 @@ interface TransferStore {
   handleEnumerationEvent: (event: EnumerationEventDTO) => void
   handleBatchProgressEvent: (event: BatchProgressEventDTO) => void
   setFolderCheckStatus: (status: { folderName: string; message: string } | null) => void
-  dismissRetryError: () => void
+  dismissActionError: () => void
 
   // App-level event listeners (always active, unlike polling which is tab-specific)
   setupEventListeners: () => () => void
@@ -188,14 +188,54 @@ function matchesStatusFilter(state: string, filter: string): boolean {
   return !filter || state === filter
 }
 
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+// A listed task, with those of the opened batches.
+function findTask({ tasks, batchTasks }: TransferStore, taskId: string): TransferTask | undefined {
+  return [...tasks, ...[...batchTasks.values()].flat()].find(t => t.id === taskId)
+}
+
+// Actions route to the daemon when sourceLabel === 'Daemon', otherwise to the
+// local engine. Daemon rows talk to the daemon over IPC via the CancelDaemon* /
+// RetryFailedInDaemonBatch Wails bindings.
+function cancelTaskCall(taskId: string, sourceLabel?: string): Promise<void> {
+  return sourceLabel === 'Daemon' ? App.CancelDaemonTransfer(taskId) : App.CancelTransfer(taskId)
+}
+
+function cancelBatchCall(batchID: string, sourceLabel?: string): Promise<void> {
+  return sourceLabel === 'Daemon' ? App.CancelDaemonBatch(batchID) : App.CancelBatch(batchID)
+}
+
+// Resolves to null, or to what could not be cancelled and why. A transfer that
+// ended, or left the queue, before the cancel reached it needs none.
+async function tryCancel(name: string, cancel: () => Promise<void>): Promise<string | null> {
+  try {
+    await cancel()
+  } catch (error) {
+    if (!/task (not found|is not cancellable)/.test(errorText(error))) {
+      console.error('Failed to cancel transfer:', error)
+      return `${name}: ${errorText(error)}`
+    }
+  }
+  return null
+}
+
+function cancelFailure(results: (string | null)[]): string | null {
+  const failures = results.filter(result => result !== null)
+  if (failures.length === 0) return null
+  const more = failures.length > 3 ? `; and ${failures.length - 3} more` : ''
+  return `Could not cancel ${failures.slice(0, 3).join('; ')}${more}.`
+}
+
 // Stopped auto-download takes its rows with it, and started again it lists none
 // of them, so there is no Retry to go back to: its next checks take the job up.
 function retryFailure(what: string, error: unknown, sourceLabel?: string): string {
-  const reason = error instanceof Error ? error.message : String(error)
   const hint = sourceLabel === 'Daemon'
     ? ' If auto-download is not running, start it in the Setup tab: it tries unfinished jobs again by itself.'
     : ''
-  return `Could not retry ${what}: ${reason}.${hint}`
+  return `Could not retry ${what}: ${errorText(error)}.${hint}`
 }
 
 const initialStats: TransferStats = {
@@ -220,7 +260,7 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
   batchEpochs: new Map<string, number>(), // Epoch counter per batch for stale-response protection
   batchStatusFilter: new Map<string, string>(),
   folderCheckStatus: null,
-  retryError: null,
+  actionError: null,
   isPolling: false,
   _pollStop: null,
   _appEventListenersSetup: false,
@@ -502,84 +542,59 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
     })
   },
 
-  // Per-row actions route to the daemon when sourceLabel === 'Daemon',
-  // otherwise the local engine. Daemon rows talk to the daemon over IPC via
-  // CancelDaemon* / RetryFailedInDaemonBatch Wails bindings.
   cancelTransfer: async (taskId: string) => {
-    try {
-      const task = get().tasks.find(t => t.id === taskId)
-      if (task?.sourceLabel === 'Daemon') {
-        await App.CancelDaemonTransfer(taskId)
-      } else {
-        await App.CancelTransfer(taskId)
-      }
-      get().fetchUngroupedTasks()
-      get().fetchDaemonSnapshot()
-    } catch (error) {
-      console.error('Failed to cancel transfer:', error)
-    }
+    set({ actionError: null })
+    const task = findTask(get(), taskId)
+    const failure = await tryCancel(task?.name || 'the file', () => cancelTaskCall(taskId, task?.sourceLabel))
+    set({ actionError: cancelFailure([failure]) })
+    get().fetchUngroupedTasks()
+    get().fetchDaemonSnapshot()
   },
 
   cancelAllTransfers: async () => {
-    try {
-      // Cancel all active batches — route by sourceLabel.
-      const activeBatches = get().batches.filter(
-        b => b.queued > 0 || b.active > 0 || !b.totalKnown
-      )
-      for (const batch of activeBatches) {
-        if (batch.sourceLabel === 'Daemon') {
-          await App.CancelDaemonBatch(batch.batchID)
-        } else {
-          await App.CancelBatch(batch.batchID)
-        }
-      }
-
-      // Cancel remaining ungrouped active tasks.
-      const activeTasks = get().tasks.filter(
-        t => ['queued', 'initializing', 'active', 'paused'].includes(t.state)
-      )
-      for (const task of activeTasks) {
-        if (task.sourceLabel === 'Daemon') {
-          await App.CancelDaemonTransfer(task.id)
-        } else {
-          await App.CancelTransfer(task.id)
-        }
-      }
-
-      get().fetchBatches()
-      get().fetchUngroupedTasks()
-      get().fetchDaemonSnapshot()
-    } catch (error) {
-      console.error('Failed to cancel transfers:', error)
+    set({ actionError: null })
+    const active = get().batches.filter(b => b.queued > 0 || b.active > 0 || !b.totalKnown)
+    const inBatch = new Set(active.map(b => b.batchID))
+    const items = [
+      ...active.map(b => ({
+        name: b.batchLabel, sourceLabel: b.sourceLabel, cancel: () => cancelBatchCall(b.batchID, b.sourceLabel),
+      })),
+      // The daemon's files are listed one by one too, and end with their batch.
+      ...get().tasks
+        .filter(t => ['queued', 'initializing', 'active', 'paused'].includes(t.state) && !inBatch.has(t.batchID ?? ''))
+        .map(t => ({ name: t.name, sourceLabel: t.sourceLabel, cancel: () => cancelTaskCall(t.id, t.sourceLabel) })),
+    ]
+    // The app's own come first: a daemon that does not answer takes seconds each.
+    const own = items.filter(item => item.sourceLabel !== 'Daemon')
+    const daemon = items.filter(item => item.sourceLabel === 'Daemon')
+    const failures: (string | null)[] = []
+    for (const { name, cancel } of [...own, ...daemon]) {
+      failures.push(await tryCancel(name, cancel))
     }
+    set({ actionError: cancelFailure(failures) })
+    get().fetchBatches()
+    get().fetchUngroupedTasks()
+    get().fetchDaemonSnapshot()
   },
 
   cancelBatch: async (batchID: string) => {
-    try {
-      const batch = get().batches.find(b => b.batchID === batchID)
-      if (batch?.sourceLabel === 'Daemon') {
-        await App.CancelDaemonBatch(batchID)
-      } else {
-        await App.CancelBatch(batchID)
-      }
-      set(state => {
-        const newMap = new Map(state.batchTasks)
-        newMap.delete(batchID)
-        const newEpochs = new Map(state.batchEpochs)
-        newEpochs.set(batchID, (newEpochs.get(batchID) ?? 0) + 1)
-        return { batchTasks: newMap, batchEpochs: newEpochs }
-      })
-      get().fetchBatches()
-      get().fetchDaemonSnapshot()
-    } catch (error) {
-      console.error('Failed to cancel batch:', error)
-    }
+    set({ actionError: null })
+    const batch = get().batches.find(b => b.batchID === batchID)
+    const failure = await tryCancel(batch?.batchLabel || 'the batch', () => cancelBatchCall(batchID, batch?.sourceLabel))
+    set(state => {
+      const newMap = new Map(state.batchTasks)
+      newMap.delete(batchID)
+      const newEpochs = new Map(state.batchEpochs)
+      newEpochs.set(batchID, (newEpochs.get(batchID) ?? 0) + 1)
+      return { batchTasks: newMap, batchEpochs: newEpochs, actionError: cancelFailure([failure]) }
+    })
+    get().fetchBatches()
+    get().fetchDaemonSnapshot()
   },
 
   retryTransfer: async (taskId: string) => {
-    set({ retryError: null })
-    const { tasks, batchTasks } = get()
-    const task = [...tasks, ...[...batchTasks.values()].flat()].find(t => t.id === taskId)
+    set({ actionError: null })
+    const task = findTask(get(), taskId)
     try {
       if (task?.sourceLabel === 'Daemon') {
         // The daemon retries by batch only, so the job's other failed files are
@@ -593,13 +608,13 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
       return newTaskId
     } catch (error) {
       console.error('Failed to retry transfer:', error)
-      set({ retryError: retryFailure(task?.name || 'the file', error, task?.sourceLabel) })
+      set({ actionError: retryFailure(task?.name || 'the file', error, task?.sourceLabel) })
       return null
     }
   },
 
   retryFailedInBatch: async (batchID: string) => {
-    set({ retryError: null })
+    set({ actionError: null })
     const batch = get().batches.find(b => b.batchID === batchID)
     try {
       if (batch?.sourceLabel === 'Daemon') {
@@ -618,7 +633,7 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
       get().fetchDaemonSnapshot()
     } catch (error) {
       console.error('Failed to retry failed in batch:', error)
-      set({ retryError: retryFailure(`the failed files of ${batch?.batchLabel || 'the batch'}`, error, batch?.sourceLabel) })
+      set({ actionError: retryFailure(`the failed files of ${batch?.batchLabel || 'the batch'}`, error, batch?.sourceLabel) })
     }
   },
 
@@ -668,7 +683,7 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
   },
 
   setFolderCheckStatus: (status) => set({ folderCheckStatus: status }),
-  dismissRetryError: () => set({ retryError: null }),
+  dismissActionError: () => set({ actionError: null }),
 
   // Clears cached tasks, bumps epoch, and re-fetches page 0 with the new filter.
   setBatchStatusFilter: (batchID: string, filter: string) => {
