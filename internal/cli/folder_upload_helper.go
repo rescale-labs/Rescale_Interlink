@@ -23,6 +23,7 @@ import (
 	"github.com/rescale/rescale-int/internal/resources"
 	"github.com/rescale/rescale-int/internal/transfer"
 	"github.com/rescale/rescale-int/internal/transfer/folder"
+	"github.com/rescale/rescale-int/internal/validation"
 )
 
 // UploadResult tracks what happened during upload
@@ -52,10 +53,11 @@ type UploadError struct {
 
 // Test seams, following the same pattern as the download seams in
 // download_helper.go: the folder upload path needs an API client and live cloud
-// credentials, which a unit test cannot supply.
+// credentials, which a unit test cannot supply. Its prompt needs a terminal.
 var (
-	checkFileExistsFn = checkFileExists
-	uploadFileFn      = func(ctx context.Context, params upload.UploadParams) (*models.CloudFile, error) {
+	checkFileExistsFn    = checkFileExists
+	promptFileConflictFn = promptFileConflict
+	uploadFileFn         = func(ctx context.Context, params upload.UploadParams) (*models.CloudFile, error) {
 		return upload.UploadFile(ctx, params)
 	}
 )
@@ -180,6 +182,36 @@ func checkFileExists(ctx context.Context, apiClient *api.Client, cache *folder.F
 	return "", false, nil
 }
 
+// checkReplacement reports why the local file at path cannot take the place of
+// a remote one, nil when it can. An overwrite deletes the remote file for good
+// before the upload starts, so the local file has to give up its first byte
+// before that: a stat succeeds for a file this user may not open, and an open
+// for one whose content a cloud drive or a network share cannot deliver.
+func checkReplacement(path string) error {
+	err := func() error {
+		info, err := os.Stat(path)
+		if err != nil {
+			return err
+		}
+		if !validation.IsFile(info.Mode()) {
+			return errors.New("not a regular file") // opening a FIFO would block
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		if _, err = f.Read(make([]byte, 1)); err == io.EOF {
+			return nil
+		}
+		return err
+	}()
+	if err != nil {
+		return fmt.Errorf("cannot read the local file, so the existing remote file was kept: %w", err)
+	}
+	return nil
+}
+
 // cliPipelinedUploadItem implements transfer.WorkItem for uploadDirectoryPipelined.
 type cliPipelinedUploadItem struct {
 	fpath          string
@@ -295,7 +327,7 @@ func uploadDirectoryPipelined(
 
 				if exists {
 					action, promptErr := fileConflictResolver.Resolve(func() (FileConflictAction, error) {
-						return promptFileConflict(fileName, relativePath)
+						return promptFileConflictFn(fileName, relativePath)
 					})
 					if promptErr != nil {
 						logger.Error().Err(promptErr).Str("file", fileName).Msg("Error prompting for file conflict")
@@ -311,6 +343,11 @@ func uploadDirectoryPipelined(
 						resultMutex.Unlock()
 						return nil
 					case FileOverwriteOnce, FileOverwriteAll:
+						if readErr := checkReplacement(fpath); readErr != nil {
+							logger.Error().Str("file", fpath).Err(readErr).Msg("Existing file not replaced")
+							recordError(fpath, readErr)
+							return nil
+						}
 						if delErr := apiClient.DeleteFile(ctx, existingFileID); delErr != nil {
 							logger.Error().Str("file", fileName).Err(delErr).Msg("Failed to delete existing file")
 						}
@@ -554,20 +591,26 @@ func uploadFiles(
 
 	// resolveConflict asks what to do about a remote file of the same name,
 	// naming the folder the user sees. ok is false when the prompt itself
-	// failed — it has already been recorded against fpath, and the caller must
-	// stop working on that file.
+	// failed, or the local file cannot replace the remote one — that has already
+	// been recorded against fpath, and the caller must stop working on that file.
 	resolveConflict := func(fpath, relativePath, fileName string) (action FileConflictAction, ok bool) {
 		action, promptErr := fileConflictResolver.Resolve(func() (FileConflictAction, error) {
 			folderPath := filepath.Dir(relativePath)
 			if folderPath == "." {
 				folderPath = filepath.Base(rootPath)
 			}
-			return promptFileConflict(fileName, folderPath)
+			return promptFileConflictFn(fileName, folderPath)
 		})
 		if promptErr != nil {
 			logger.Error().Err(promptErr).Msg("Error prompting user")
 			recordError(fpath, promptErr)
 			return action, false
+		}
+		if action == FileOverwriteOnce || action == FileOverwriteAll {
+			if err := checkReplacement(fpath); err != nil {
+				fail(batchCtx, fpath, err, "Existing file not replaced")
+				return action, false
+			}
 		}
 		return action, true
 	}
