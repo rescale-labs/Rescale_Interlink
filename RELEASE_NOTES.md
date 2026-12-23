@@ -41,6 +41,8 @@ Most of this release is fixes, but some of them change what a script or a routin
     counts as failed, where it was left out without a word, except a folder the system
     keeps for itself on a volume, such as `lost+found` or `System Volume Information`,
     which is named as skipped;
+  - `folders upload-dir` when the folder it uploads is gone as its scan starts, and when the
+    file on Rescale that **Overwrite** replaces cannot be deleted, so that both are there;
   - a cancelled `files download`, `jobs download`, `files upload`, `folders upload-dir`
     or `folders download-dir`, and a cancelled `pur run`, `pur resume` or
     `pur submit-existing --jobs-csv` (see [PUR pipeline fixes](#pur-pipeline-fixes));
@@ -61,7 +63,9 @@ Most of this release is fixes, but some of them change what a script or a routin
 
   Compat mode's `submit -E` now exits 33, rescale-cli's error code, when the job ends
   Stopped or Force Stopped; it used to keep polling. Its `sync -d` and `sync -n` exit 33
-  when a job's last download pass failed, as a plain `sync` does; they used to exit 0.
+  when a job's last download pass failed, as a plain `sync` does; they used to exit 0. Its
+  `download-file -j` exits 33 for a file named with `-f` also when the job, or the run given
+  with `-r`, has no files at all; it used to exit 0 without the file.
 - **Commands that now refuse instead of guessing:**
   - destructive confirmations without a terminal fail and name `--confirm` (they printed
     "Cancelled" and exited 0), and `config init` refuses to run without a terminal;
@@ -92,6 +96,11 @@ Most of this release is fixes, but some of them change what a script or a routin
   - `pur run`, `pur resume` and `pur submit-existing` refuse a state file whose saved job
     names differ from the jobs CSV's, as after rows were renamed or moved, or with another
     batch's state file (see [PUR pipeline fixes](#pur-pipeline-fixes));
+  - the same three commands refuse a `--state` file that is not a state file, such as the jobs
+    CSV or a state file a spreadsheet program saved with semicolons, and leave it as it is;
+    it used to count as one that records none of the jobs, and the run then replaced it;
+  - `pur submit-existing --ids` refuses a list that names no job, as an unset script variable
+    gives; an empty one used to create jobs from the default `jobs.csv`;
   - `pur plan --validate-coretype` refuses a core type that is not active, which the
     platform would refuse as it creates the job;
   - a download refuses a file or folder name that holds a control character and, on
@@ -99,6 +108,14 @@ Most of this release is fixes, but some of them change what a script or a routin
   - saving a jobs CSV or `config.csv` first writes `<file>.tmp` in the same folder, so it
     fails in a folder that allows no new files, and it refuses a link or a folder of that
     name.
+- **Existing files are handled differently.** A download that keeps the files it finds
+  (`jobs download`, `files download --skip`, `folders download-dir --merge`, compat mode and
+  **Merge** in the app) keeps a local file only when it has the size of the one on Rescale. It
+  replaces any other, such as one you edited, where v4.9.8 kept every file.
+  `folders upload-dir --sequential --merge-folder-conflicts` skips the files that are already
+  on Rescale, as the default mode does; it used to upload each again beside the first. Compat
+  mode's `sync -n` applies `-f`, `--exclude` and `-s`, which it used to ignore, so it
+  downloads only the files they let through.
 - **Job scripts run as written.** In `jobs submit --script` and compat mode's `submit`, a
   bare `#USE_RESCALE_LICENSE` line now turns the Rescale license on; it used to be
   ignored. Compat mode's `submit` reads a script written for rescale-cli,
@@ -134,7 +151,13 @@ Most of this release is fixes, but some of them change what a script or a routin
   `"Jobs": []` when it skipped every matched file, where it printed `"Jobs": null`. The
   summary of `folders upload-dir` counts the links and other entries it left out as
   `Entries skipped`, and the scan of `--sequential` as `Entries (skipped)`; they were
-  `Symlinks skipped` and `Symlinks (skipped)`, both with `--sequential` only.
+  `Symlinks skipped` and `Symlinks (skipped)`, both with `--sequential` only. The summary of
+  `folders download-dir --dry-run --merge` counts a local file of another size as
+  `Would overwrite: … (already exist with another size)`, no longer under `Would skip`, and one
+  the download would refuse as `Would fail`. Where a state file records jobs as done,
+  `pur run`, `pur resume` and `pur submit-existing` print one more line on standard error
+  before they start: `<n> of <m> job(s) are recorded as done in <state file> and will not be
+  created again. If this is a new batch, give it a --state file of its own.`
 - **Interlink limits its own memory.** The CLI, the app and auto-download aim to stay within
   about 3 GB on macOS and Linux, and on Windows within the physical memory that is free when
   they start. A process that needs more still gets it, and spends more processor time. To
@@ -310,7 +333,15 @@ paths and `id:<fileId>` references. `pur run` and `pur resume` take a folder in
   row; `pur resume --dry-run` does the same. The message names the state file, the first
   such row and both names, and says what to do: give another batch its own
   `--state <a new file>`, or put the rows of this batch's CSV back as they were. Batches
-  whose jobs have the same names cannot be told apart, so use one state file per batch.
+  whose jobs have the same names cannot be told apart, so use one state file per batch. The
+  three commands say on standard error, before they start, how many of the jobs the state file
+  records as done.
+- A `--state` file that is not a state file, such as the jobs CSV or a state file saved again
+  with semicolons, is refused and left as it is. The jobs CSV used to be replaced with the
+  run's state, and a state file with semicolons read as empty, so that a finished batch was
+  created a second time.
+- `pur submit-existing --ids` refuses a list that names no job, unless `--jobs-csv` is given
+  too. With an empty list it used to go on with the default `jobs.csv`.
 - Two rows of a jobs CSV that run the same folder, for example with different commands,
   each build and upload an archive of their own, so both jobs run.
 - Iterating a command's numbered names (`--iterate-command-patterns`, and the app's
@@ -498,6 +529,9 @@ removed.
   there, with the reason, **Start Again** and **Discard**; it used to be dropped. One run
   can be queued at a time: **Queue Job** is greyed out while a run is queued or kept, where
   it used to put its job in the place of the queued run.
+- A queued run is kept, with the reason, also when the API key or the platform was changed
+  after it was queued. **Start Again** starts it with the new one. It used to start by itself
+  and go to the new account.
 - **Cancel Pipeline** cancels the run on screen and no other. It also cancelled a queued run
   that started within five seconds of it. A cancelled run ends with what became of each job,
   however long the pipeline takes to stop, and is listed once in the run history; its counts
@@ -521,12 +555,22 @@ removed.
   review step with the job as it was submitted. For a job that failed after its start the
   page gave no reason, and **Try Again** discarded the job. The Activity tab has the reason
   too when a job failed before it was submitted.
-- The page of a single job cancelled while it was being created says that the job may exist
-  on the platform, or gives its job ID when the platform did create it.
+- When a single job failed or was cancelled after the platform had created it, its page gives
+  the job ID, and when its creation could not be confirmed, the page says that the job may
+  exist. After **Try Again** the review step says so too, since submitting again creates
+  another job.
+- A single job whose **Submit Mode** is **Create Only (Do Not Submit)** or **Save as Draft**
+  ends with `Job Created, Not Submitted`, where the page said `Job Submitted Successfully!`.
+- Two jobs of one name in a run, as a folder scan can make from `Run_1_coarse` and
+  `Run_1_fine`, each show their own folder, job ID and state, in the run history too. The
+  second one showed the first one's.
 - A run takes one consistent set of the app's settings: a change made as it starts applies
   whole or not at all. After **Remove saved key**, later changes of the settings reach the
   runs, where they reached none until the API key or the proxy changed or the app
   restarted.
+- **Remove saved key** removes every token file the app reads, one that an earlier version
+  kept elsewhere included. Saving the settings without a key does the same, and fails with
+  the reason when a token file cannot be removed.
 - After a change of the API key, the platform or the proxy, a PUR run or Single Job is
   refused until the new settings are in use, which takes a moment, and longer with a proxy
   warm-up: `the connection settings were changed and the new ones are not in use yet:
@@ -632,10 +676,13 @@ removed.
   `--all` nor `--job-id`, `daemon config edit` with no editor, and a `daemon stop` that
   timed out or found a daemon it could not reach; `jobs submit` given both `--job-file`
   and `--script`, or a job specification and `--job-id`; a PUR template that cannot be
-  loaded; a worker count below 1 in the configuration; a jobs CSV row refused as it loads,
-  for half a license pair, an SSH public key of a type the platform does not accept or a
-  `Submit` value Interlink cannot read (`pur run`, `pur resume` and
-  `pur submit-existing`); a job script that `jobs submit --script` refuses, for a
+  loaded; a worker count below 1 in the configuration; a jobs CSV that holds no job, lacks a
+  required column or has a value that cannot be read (`pur plan`, `pur run`, `pur resume` and
+  `pur submit-existing`), and one with a row without file IDs for `pur submit-existing`; a
+  jobs CSV row refused for half a license pair, an SSH public key of a type the platform does
+  not accept or a `Submit` value Interlink cannot read (`pur run`, `pur resume` and
+  `pur submit-existing`); a `--state` file that is not a state file; an `--ids` list that
+  names no job; a job script that `jobs submit --script` refuses, for a
   directive Interlink cannot carry out, a value that does not fit, a missing required
   directive, a project you do not have or such a public key, and a job file with such a
   key for `jobs submit --job-file`; a path to upload that does not exist or is a folder;
@@ -659,7 +706,8 @@ removed.
   as that takes, and `--limit 0` lists every file; `--search` is run by the platform over
   the whole library. It used to read only the ten newest files, whatever the limit, and
   filter only those. A listing that stopped at `--limit` ends with
-  `(Stopped at --limit N. Use --limit to change, 0 for all)`.
+  `(Stopped at --limit N. Use --limit to change, 0 for all)`. The examples in its help give
+  several patterns to `--include`; the deprecated `--filter` takes one.
 - Rate limiting: a cooldown the platform imposes while requests are already queued is
   honored instead of ignored, degraded mode is announced once on entry and once on exit,
   and a detached daemon's rate-limit, API retry and storage retry notices reach its log.
@@ -716,20 +764,29 @@ removed.
   IPv6 address in brackets gives the proxy's own host and port, in `config show` and in
   `basic` mode without a `proxy_host`. No part of the login becomes a setting; `system`
   mode reads the variable itself. Spaces around the address are ignored. Percent-encode
-  special characters in the login: an address that cannot be read gives no host, and one
-  line on standard error says so and how to write it.
+  special characters in the login: an address that cannot be read gives no host, unless it has
+  no login and only its port cannot be read, and one line on standard error says so and how to
+  write it.
 - `folders download-dir` without a terminal needs `--skip`, `--overwrite` or `--merge`
   only when the destination already holds files, and `--dry-run` needs none.
+- `folders download-dir --dry-run` decides about each file as the download does: with `--merge`
+  a local file of another size counts under `Would overwrite`, and a link in a file's place
+  under `Would fail`.
+- Answering Skip for a subfolder in `folders download-dir` leaves out everything that is in it
+  and asks about none of it; its files count under `Files skipped`. They used to be downloaded
+  all the same. Remote folders of one name in one place share a local folder, so the question
+  about it is asked once and the answer goes for all of them.
 - `jobs download --file-id` honours `--skip`, `--overwrite`, `--resume` and
   `--skip-checksum` as a whole-job download does.
 - `files download` names each existing file it leaves in place,
   `⊘ Skipping existing file: <name>`, as `jobs download` does; it printed only the
   count.
 - The warning about several API keys appears only when they differ.
-- Compat mode: `submit -E` applies its download filters (`-f`, `--exclude`, `-s`), and the
-  help shows `JOB_ID` as the job ID's placeholder. `completion`, `help` and the `spub`
-  commands run without an API key and make no network call; they used to need a key and to
-  sign in first. The `spub` commands stop with exit code 33 and
+- Compat mode: `submit -E` and `sync -n` apply their download filters (`-f`, `--exclude`,
+  `-s`), and the help shows `JOB_ID` as the job ID's placeholder. `download-file -j` with a
+  file name exits 33 also when the job or the run has no files; it exited 0. `completion`,
+  `help` and the `spub` commands run without an API key and make no network call; they used to
+  need a key and to sign in first. The `spub` commands stop with exit code 33 and
   `compat command 'spub <name>' is not supported in Interlink`.
 - `automations list`, `automations get` and the app's **Load Automations** button report
   an HTTP error from the platform, such as 401 or 403, with its status, instead of an
@@ -745,7 +802,8 @@ removed.
   subcommand you may have meant. It used to print the group's help and exit 0. A group run
   alone, or with an empty word such as an unset script variable leaves, still does.
 - `rescale-int-gui --cli <command>` runs the CLI command with the app's program; it used to
-  stop with an error.
+  stop with an error. The program reads `--cli` and `--gui` only before a `--`; what follows
+  it is an argument, such as a file's name.
 
 ### Auto-download: workspace folders, several computers, job-named folders
 
@@ -1017,10 +1075,24 @@ disk or a used-up quota in any display language, are classified as disk-full.
   row, and names the first ten such folders in the Activity tab. A folder the system keeps
   for itself on a volume, such as `lost+found` or `System Volume Information`, is no
   failure when it cannot be read: it is named as skipped, with the reason.
-- Answering **Overwrite** in `folders upload-dir` keeps the file on Rescale when the local
-  one cannot be read, and lists the file as failed with the reason. The file on Rescale used
-  to be deleted before the upload failed. When an upload fails after the file on Rescale was
-  deleted, the line of the failed file says so.
+- A folder upload whose local folder is gone when the scan starts, for example because its
+  drive was unplugged, fails with the reason. It used to end as the upload of an empty folder.
+- In the app, a folder upload for which a folder could not be created on Rescale, for example
+  because one of that name is in Trash, has a failed row with the reason and how many files
+  were queued and left out. It used to read as complete.
+- Answering **Overwrite** in `folders upload-dir` uploads the local file first and then deletes
+  the one on Rescale. When the local file cannot be read or its upload fails, the one on
+  Rescale stays and the file is listed as failed with the reason; it used to be deleted first.
+  When it cannot be deleted, both are there: the command lists the file, says so and exits 1.
+  The one exception, with `--sequential`, is under
+  [folders upload-dir](CLI_GUIDE.md#folders-upload-dir) in the CLI guide.
+- `folders upload-dir` asks one question at a time. When several of its folders or files were
+  already on Rescale, their questions were open together, and an answer could go to another
+  one than the one shown. An answer "for all" is the last question of its kind, and Abort is
+  the last of all. After an Abort the summary lists every file that failed, with its reason.
+- `folders upload-dir --sequential --merge-folder-conflicts` skips the files that are already on
+  Rescale, as the default mode does. Without `--check-conflicts` it used to upload each again
+  beside the first.
 - A folder upload no longer keeps a CPU core busy while the last remote folders are
   created.
 - An S3 response that lacks expected fields (for example behind a proxy that strips
@@ -1085,6 +1157,13 @@ disk or a used-up quota in any display language, are classified as disk-full.
   that entry alone. GUI folder downloads show each refused entry as a failed transfer.
   In merge mode, an existing local file is downloaded again when its size differs from
   the known remote size; when the remote size is unknown, it is kept.
+- In the app, a folder download has a failed row, with the reason, when a folder could not be
+  listed to its end, and one for each folder that could not be made on this computer. It could
+  read as complete.
+- In the app, the question about a local folder that already exists says that **Merge** replaces
+  only files whose size differs. **Overwrite** deletes only the folders the question names, and
+  merges into any other. Files selected beside the folders are downloaded as single files,
+  which replace a local file of their name.
 - Every download verifies the byte count it received before it is reported complete, and
   the S3 and Azure download paths now share one implementation. Legacy-format S3
   downloads no longer hold the whole file in memory.
@@ -1176,6 +1255,9 @@ disk or a used-up quota in any display language, are classified as disk-full.
   the batch.
 - Concurrent downloads bound how far they fetch ahead of a slow part, so a stalled part
   no longer holds the rest of the file in memory.
+- A large upload or download could, rarely, end the program as its last part was sent or
+  received, with `sync: WaitGroup is reused before previous Wait has returned`, when other
+  transfers ended at the same moment. That is fixed.
 - Rejected storage credentials are refreshed once for the whole transfer instead of
   never, and upload progress no longer double-counts a retried part. S3 resume checks
   and aborts are retried like Azure's, so one transient error no longer fails a whole
@@ -1300,9 +1382,23 @@ The **Cores** control now steps through the core counts the selected coretype ac
   it stands there, and the tab does not say so. Starting a run or a Single Job is then
   refused with a message that says where to correct it.
 - In the app, let a run finish before you change the API key, the platform or the proxy. A
-  run creates its jobs with the settings it started with, but the input files it uploads
-  after the change go out with the new ones, so a job and its files can end up in different
-  accounts.
+  PUR run, or a Single Job with **Archive Directory**, creates its jobs with the settings it
+  started with, but the input files it uploads after the change go out with the new ones, so a
+  job and its files can end up in different accounts. A Single Job with **Select Files** that
+  is still uploading when the new settings come into use ends as failed, without a job, and
+  the files it has uploaded stay in the account each went to. A run that is still queued when
+  the API key or the platform is changed is kept, with the reason, until you click
+  **Start Again**.
+- Auto-download reads its API key and platform address as the command line does, also when the
+  app or the tray starts it: `--api-key`, then `RESCALE_API_KEY`, then the token file, and
+  `RESCALE_API_URL` before the platform in the settings. The app uses the saved key before
+  `RESCALE_API_KEY` and does not read `RESCALE_API_URL`, so where these variables are set
+  auto-download can work with another account than the one the app shows. On macOS and Linux,
+  auto-download in the background has no terminal to show the warning about keys that differ;
+  on Windows the warning is in `daemon-stderr.log`.
+- The Single Job tab does not show how a job that waited in the queue ended, not even when it
+  failed after the platform had created it. **Run History** in the Activity tab gives its job
+  ID and the reason: look there before you submit the job again.
 - After a cancel in the app, a folder that is being archived is archived to its end, and no
   other run can start until then. When the cancelled run never stops, for example because a
   network drive does not answer, restart the app to start another.
@@ -1331,7 +1427,14 @@ The **Cores** control now steps through the core counts the selected coretype ac
   same local folder, after the question about a folder that already exists.
 - In the app, when a folder download refused a file because a local folder has its name, move
   that folder away before you click **Retry**. With the folder still there, the file is saved
-  inside it.
+  inside it, and a file of that name in the folder is replaced.
+- A file in the legacy format (one that Interlink's default upload did not write) is first
+  downloaded, still encrypted, as `<name>.encrypted` into the folder `<name>` goes to, and
+  that file is removed once `<name>` is written. A file of your own called `<name>.encrypted`
+  in that folder is overwritten and removed: move it away first.
+- When a folder on Rescale holds two files of one name, answering **Overwrite** for that name in
+  `folders upload-dir` replaces one of them. The other stays, and the question does not say
+  that there are two.
 - A local file that an earlier version wrote from two files of one name stays as it is, and
   auto-download does not fetch a job again that it has recorded as downloaded. Download the
   folder again, or the job with `jobs download`: both files arrive under names of their own,
