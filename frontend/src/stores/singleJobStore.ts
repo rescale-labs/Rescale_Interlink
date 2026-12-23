@@ -9,7 +9,7 @@ import { makePendingJobRow } from '../utils/jobs'
 import { DEFAULT_JOB_TEMPLATE } from './jobStore'
 
 // Single job workflow states
-export type SingleJobState =
+type SingleJobState =
   | 'initial'
   | 'jobConfigured'
   | 'inputsReady'
@@ -18,7 +18,7 @@ export type SingleJobState =
   | 'failed'
 
 // Input mode for single job
-export type InputMode = 'directory' | 'localFiles' | 'remoteFiles'
+type InputMode = 'directory' | 'localFiles' | 'remoteFiles'
 
 // File info for displaying sizes
 export interface FileInfo {

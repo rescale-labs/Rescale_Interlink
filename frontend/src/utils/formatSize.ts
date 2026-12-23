@@ -8,7 +8,7 @@
 // than overflowing the unit list.
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB']
 
-export interface FormatSizeOptions {
+interface FormatSizeOptions {
   // Rendered for exactly 0 bytes.
   zero: string
   // Rendered for a non-number, a non-finite number, or a negative size.

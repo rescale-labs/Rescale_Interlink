@@ -4,7 +4,7 @@ import { wailsapp } from '../../wailsjs/go/models'
 import { EventsOn } from '../../wailsjs/runtime/runtime'
 import { TransferEventDTO, EnumerationEventDTO, BatchProgressEventDTO, EVENT_NAMES } from '../types/events'
 
-export type TransferErrorType = 'disk_space' | 'generic'
+type TransferErrorType = 'disk_space' | 'generic'
 
 export function classifyError(error: string | undefined): TransferErrorType {
   if (!error) return 'generic'
@@ -58,7 +58,7 @@ export interface TransferTask extends wailsapp.TransferTaskDTO {
 }
 
 // Transfer statistics
-export interface TransferStats extends wailsapp.TransferStatsDTO {
+interface TransferStats extends wailsapp.TransferStatsDTO {
   totalActive: number
 }
 

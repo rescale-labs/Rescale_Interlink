@@ -5,7 +5,7 @@ import { formatSize } from '../../utils/formatSize'
 // What the list shows of one entry: Single Job's FileInfo, or the
 // LocalFileInfoDTO GetLocalFilesInfo returns, whose error means the entry
 // cannot be read.
-export interface SelectedFileInfo {
+interface SelectedFileInfo {
   name: string
   isDir: boolean
   size: number

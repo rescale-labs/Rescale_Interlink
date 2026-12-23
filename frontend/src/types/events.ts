@@ -56,7 +56,7 @@ export interface EnumerationEventDTO {
   foldersCreated?: number;
 }
 
-export interface SanitizedTimelineEntry {
+interface SanitizedTimelineEntry {
   timestamp: string;
   type: string;
   summary: string;

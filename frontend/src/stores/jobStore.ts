@@ -11,7 +11,7 @@ import { makePendingJobRow, normalizeJobSpec } from '../utils/jobs'
 // The entries of the account catalogs are the generated binding types; see
 // JobSpec in types/jobs.ts for why. AnalysisCode is spelled out because its
 // binding type also has a conversion method, which a mapped object lacks.
-export type CoreType = wailsapp.CoreTypeDTO
+type CoreType = wailsapp.CoreTypeDTO
 
 export interface AnalysisCode {
   code: string
@@ -21,7 +21,7 @@ export interface AnalysisCode {
   versions: wailsapp.AnalysisVersionDTO[]
 }
 
-export type Automation = wailsapp.AutomationDTO
+type Automation = wailsapp.AutomationDTO
 
 // remainingAmounts are the platform's own budget lines
 // ("(no budget)", "All: My budget ($100.00 available)") — display strings.
@@ -46,13 +46,13 @@ interface AccountCatalogs {
 }
 
 // Secondary pattern for file scanning mode
-export interface SecondaryPattern {
+interface SecondaryPattern {
   pattern: string   // Glob pattern, may include subpath (e.g., "*.mesh", "../meshes/*.cfg")
   required: boolean // If true, skip job when file missing; if false, warn and continue
 }
 
 // PUR run options (beyond job list)
-export interface PURRunOptions {
+interface PURRunOptions {
   commonInputFiles: string   // Comma-separated paths and/or id:fileId, shared by all jobs
   decompressCommon: boolean
   rmTarOnSuccess: boolean
@@ -73,7 +73,7 @@ export interface DOEParameter {
 
 // A DOE sampling method, described by the backend so this list cannot drift
 // from what generation accepts.
-export interface DOEMethod {
+interface DOEMethod {
   method: string
   label: string
   description: string
@@ -84,7 +84,7 @@ export interface DOEMethod {
 }
 
 // DOE sweep configuration
-export interface DOEOptions {
+interface DOEOptions {
   method: string
   parameters: DOEParameter[]
   samples: number
@@ -101,7 +101,7 @@ export interface DOEOptions {
 }
 
 // One generated case
-export interface DOECase {
+interface DOECase {
   index: number
   values: Record<string, string>
   jobName: string
@@ -110,7 +110,7 @@ export interface DOECase {
 }
 
 // One validation finding. Errors block generation; warnings do not.
-export interface DOEProblem {
+interface DOEProblem {
   code: string
   param: string
   message: string
@@ -118,7 +118,7 @@ export interface DOEProblem {
 
 // Result of previewing or generating a sweep. caseCount is the whole design;
 // cases may be truncated for preview.
-export interface DOEResult {
+interface DOEResult {
   ok: boolean
   caseCount: number
   truncated: boolean
@@ -129,10 +129,10 @@ export interface DOEResult {
 
 // How many cases the live preview asks for. The whole sweep is generated only
 // when the user commits to it.
-export const DOE_PREVIEW_LIMIT = 25
+const DOE_PREVIEW_LIMIT = 25
 
 // Scan options
-export interface ScanOptions {
+interface ScanOptions {
   rootDir: string
   pattern: string
   validationPattern: string
@@ -184,7 +184,7 @@ export const DEFAULT_JOB_TEMPLATE: JobSpec = {
 }
 
 // Workflow memory - persisted values between sessions
-export interface WorkflowMemory {
+interface WorkflowMemory {
   lastTemplate: JobSpec
   lastScanDir: string
   lastPattern: string

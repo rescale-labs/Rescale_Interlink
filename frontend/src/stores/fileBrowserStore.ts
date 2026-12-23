@@ -11,14 +11,14 @@ const PAGE_CACHE_TTL = 5 * 60 * 1000  // 5 minutes
 const MAX_CACHED_PAGES = 10           // Limit memory usage
 
 // Cached page entry for fast back/forward navigation without re-fetching
-export interface CachedPage {
+interface CachedPage {
   items: wailsapp.FileItemDTO[]
   hasMore: boolean
   timestamp: number
 }
 
 // Selection state for file list
-export interface SelectionState {
+interface SelectionState {
   selectedIds: Set<string>
   lastSelectedId: string | null
 }
@@ -89,7 +89,7 @@ export interface RemoteBrowserState {
 }
 
 // Where a remote write (upload, new folder) is allowed to go.
-export interface RemoteDestination {
+interface RemoteDestination {
   destFolderId: string  // Empty whenever ready is false — there is no destination to fall back to
   destLabel: string     // Names the folder that will actually receive the write
   ready: boolean
