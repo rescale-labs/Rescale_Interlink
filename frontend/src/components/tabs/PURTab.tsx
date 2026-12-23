@@ -242,8 +242,6 @@ export function PURTab() {
     loadMemory,
     loadJobsFromCSV,
     saveJobsToCSV,
-    saveJobToJSON,
-    saveJobToSGE,
     purRunOptions,
     setPURRunOptions,
   } = useJobStore()
@@ -421,11 +419,11 @@ export function PURTab() {
       if (!path) return
       setLoadSaveError(null)
 
-      await saveJobToJSON(path, template)
+      await App.SaveJobToJSON(path, template)
     } catch (error) {
       setLoadSaveError(error instanceof Error ? error.message : String(error))
     }
-  }, [template, saveJobToJSON])
+  }, [template])
 
   const handleSaveTemplateToSGE = useCallback(async () => {
     setShowSaveMenu(false)
@@ -434,11 +432,11 @@ export function PURTab() {
       if (!path) return
       setLoadSaveError(null)
 
-      await saveJobToSGE(path, template)
+      await App.SaveJobToSGE(path, template)
     } catch (error) {
       setLoadSaveError(error instanceof Error ? error.message : String(error))
     }
-  }, [template, saveJobToSGE])
+  }, [template])
 
   // Handle template save from builder
   const handleTemplateSave = useCallback(
@@ -512,18 +510,6 @@ export function PURTab() {
     }
   }, [addCommonEntries])
 
-  // Handle scan
-  const handleScan = useCallback(async () => {
-    await scanDirectory()
-  }, [scanDirectory])
-
-  // Handle sweep generation. A sweep produces the same job list a scan does, so
-  // it lands in the same 'directoriesScanned' state and the rest of the workflow
-  // is unchanged.
-  const handleGenerateSweep = useCallback(async () => {
-    await generateDOE()
-  }, [generateDOE])
-
   // Handle validation
   const handleValidate = useCallback(async () => {
     setIsValidating(true)
@@ -534,11 +520,6 @@ export function PURTab() {
       setIsValidating(false)
     }
   }, [validateJobs])
-
-  // Handle run
-  const handleRun = useCallback(async () => {
-    await startBulkRun()
-  }, [startBulkRun])
 
   // Handle export to CSV
   const handleExportCSV = useCallback(async () => {
@@ -1412,7 +1393,7 @@ export function PURTab() {
 
           {scanOptions.scanMode === 'doe' ? (
             <button
-              onClick={handleGenerateSweep}
+              onClick={generateDOE}
               disabled={isGeneratingDOE || !doePreview?.ok}
               className={clsx(
                 'flex items-center gap-2 px-4 py-2 rounded',
@@ -1437,7 +1418,7 @@ export function PURTab() {
             </button>
           ) : (
             <button
-              onClick={handleScan}
+              onClick={scanDirectory}
               disabled={!scanOptions.rootDir || isScanning}
               className={clsx(
                 'flex items-center gap-2 px-4 py-2 rounded',
@@ -1575,7 +1556,7 @@ export function PURTab() {
                 </button>
               ) : (
                 <button
-                  onClick={handleRun}
+                  onClick={startBulkRun}
                   className="flex items-center gap-2 px-4 py-2 bg-green-500 text-white rounded hover:bg-green-600"
                 >
                   <PlayIcon className="w-5 h-5" />

@@ -789,27 +789,12 @@ export function TransfersTab() {
     }
   }, [tasks, lastFingerprint])
 
-  // Handle cancel
-  const handleCancel = useCallback((taskId: string) => {
-    cancelTransfer(taskId)
-  }, [cancelTransfer])
-
-  // Handle retry
-  const handleRetry = useCallback((taskId: string) => {
-    retryTransfer(taskId)
-  }, [retryTransfer])
-
   // Handle cancel all
   const handleCancelAll = useCallback(() => {
     if (stats.totalActive > 0) {
       cancelAllTransfers()
     }
   }, [stats.totalActive, cancelAllTransfers])
-
-  // Handle clear completed
-  const handleClearCompleted = useCallback(() => {
-    clearCompletedTransfers()
-  }, [clearCompletedTransfers])
 
   // Count completed/failed/cancelled for clear button. Finished enumeration rows
   // count too: a folder scan that failed before queueing anything leaves a row
@@ -853,7 +838,7 @@ export function TransfersTab() {
           )}
           {finishedCount > 0 && (
             <button
-              onClick={handleClearCompleted}
+              onClick={clearCompletedTransfers}
               className="flex items-center gap-1 px-3 py-1.5 text-sm text-gray-600 border border-gray-300 dark:border-gray-600 rounded hover:bg-gray-100 dark:hover:bg-gray-700"
             >
               <TrashIcon className="w-4 h-4" />
@@ -913,8 +898,8 @@ export function TransfersTab() {
                   const current = batchTasks.get(batch.batchID) || []
                   fetchBatchTasks(batch.batchID, current.length, BATCH_PAGE_SIZE)
                 }}
-                onCancelTask={handleCancel}
-                onRetryTask={handleRetry}
+                onCancelTask={cancelTransfer}
+                onRetryTask={retryTransfer}
                 onFilterChange={(filter) => setBatchStatusFilter(batch.batchID, filter)}
               />
             ))}
@@ -927,8 +912,8 @@ export function TransfersTab() {
               <TransferRow
                 key={task.id}
                 task={task}
-                onCancel={handleCancel}
-                onRetry={handleRetry}
+                onCancel={cancelTransfer}
+                onRetry={retryTransfer}
               />
             ))}
           </div>

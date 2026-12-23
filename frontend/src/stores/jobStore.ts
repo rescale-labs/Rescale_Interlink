@@ -281,8 +281,6 @@ interface JobStore {
   // Actions - File Operations
   loadJobsFromCSV: (path: string) => Promise<void>
   saveJobsToCSV: (path: string) => Promise<void>
-  saveJobToJSON: (path: string, job: JobSpec) => Promise<void>
-  saveJobToSGE: (path: string, job: JobSpec) => Promise<void>
 
   // Actions - API Cache
   fetchCoreTypes: () => Promise<void>
@@ -819,14 +817,6 @@ export const useJobStore = create<JobStore>((set, get) => ({
     }
 
     await App.SaveJobsToCSV(path, scannedJobs)
-  },
-
-  saveJobToJSON: async (path: string, job: JobSpec) => {
-    await App.SaveJobToJSON(path, job)
-  },
-
-  saveJobToSGE: async (path: string, job: JobSpec) => {
-    await App.SaveJobToSGE(path, job)
   },
 
   // API Cache Actions

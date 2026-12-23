@@ -42,8 +42,6 @@ export function SingleJobTab() {
   // this tab on any change to any field of that store, and every useCallback
   // below that named the store object was rebuilt on the same schedule.
   const loadMemory = useJobStore((s) => s.loadMemory)
-  const saveJobToJSON = useJobStore((s) => s.saveJobToJSON)
-  const saveJobToSGE = useJobStore((s) => s.saveJobToSGE)
 
   const config = useConfigStore((s) => s.config)
   const updateConfig = useConfigStore((s) => s.updateConfig)
@@ -174,11 +172,11 @@ export function SingleJobTab() {
       const path = await App.SaveFile('Save Job JSON')
       if (!path) return
 
-      await saveJobToJSON(path, job)
+      await App.SaveJobToJSON(path, job)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     }
-  }, [setShowSaveMenu, setError, job, saveJobToJSON])
+  }, [setShowSaveMenu, setError, job])
 
   // Save to SGE script
   const handleSaveToSGE = useCallback(async () => {
@@ -187,11 +185,11 @@ export function SingleJobTab() {
       const path = await App.SaveFile('Save SGE Script')
       if (!path) return
 
-      await saveJobToSGE(path, job)
+      await App.SaveJobToSGE(path, job)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     }
-  }, [setShowSaveMenu, setError, job, saveJobToSGE])
+  }, [setShowSaveMenu, setError, job])
 
   // Save to CSV
   const handleSaveToCSV = useCallback(async () => {
@@ -282,11 +280,6 @@ export function SingleJobTab() {
       setDialogInFlight(false)
     }
   }, [addLocalFiles, localFiles, fetchFileInfo, dialogInFlight])
-
-  // Handle input mode change
-  const handleInputModeChange = useCallback((mode: 'directory' | 'localFiles' | 'remoteFiles') => {
-    setInputMode(mode)
-  }, [setInputMode])
 
   // Handle remote file selection from picker
   const handleRemoteFilesSelected = useCallback((fileIds: string[]) => {
@@ -520,7 +513,7 @@ export function SingleJobTab() {
             <label className="block text-sm font-medium mb-2">Input Mode</label>
             <div className="flex gap-4">
               <button
-                onClick={() => handleInputModeChange('directory')}
+                onClick={() => setInputMode('directory')}
                 className={clsx(
                   'flex flex-col items-center gap-2 p-4 border-2 rounded-lg transition-colors flex-1',
                   inputMode === 'directory'
@@ -533,7 +526,7 @@ export function SingleJobTab() {
                 <span className="text-xs text-gray-500">Tar and upload a folder as a single archive</span>
               </button>
               <button
-                onClick={() => handleInputModeChange('localFiles')}
+                onClick={() => setInputMode('localFiles')}
                 className={clsx(
                   'flex flex-col items-center gap-2 p-4 border-2 rounded-lg transition-colors flex-1',
                   inputMode === 'localFiles'
@@ -546,7 +539,7 @@ export function SingleJobTab() {
                 <span className="text-xs text-gray-500">Upload files and folder contents individually</span>
               </button>
               <button
-                onClick={() => handleInputModeChange('remoteFiles')}
+                onClick={() => setInputMode('remoteFiles')}
                 className={clsx(
                   'flex flex-col items-center gap-2 p-4 border-2 rounded-lg transition-colors flex-1',
                   inputMode === 'remoteFiles'

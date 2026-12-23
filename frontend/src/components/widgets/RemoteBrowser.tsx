@@ -123,11 +123,6 @@ export function RemoteBrowser() {
     }
   }, [isTrash, navigateRemoteTo])
 
-  // Handle selection change
-  const handleSelectionChange = useCallback((ids: Set<string>, lastId: string | null) => {
-    setRemoteSelection(ids, lastId)
-  }, [setRemoteSelection])
-
   // Handle create folder. A refused name stays in the dialog, to be changed.
   const handleCreateFolder = useCallback(async () => {
     if (!newFolderName.trim()) return
@@ -300,7 +295,7 @@ export function RemoteBrowser() {
           items={items}
           selectedIds={selection.selectedIds}
           lastSelectedId={selection.lastSelectedId}
-          onSelectionChange={handleSelectionChange}
+          onSelectionChange={setRemoteSelection}
           onFolderOpen={handleFolderOpen}
           isLoading={isLoading}
           error={error}

@@ -50,11 +50,6 @@ export function LocalBrowser() {
     }
   }, [navigateLocalTo])
 
-  // Handle selection change
-  const handleSelectionChange = useCallback((ids: Set<string>, lastId: string | null) => {
-    setLocalSelection(ids, lastId)
-  }, [setLocalSelection])
-
   return (
     <div className="flex flex-col h-full">
       {/* Navigation bar */}
@@ -131,7 +126,7 @@ export function LocalBrowser() {
           items={items}
           selectedIds={selection.selectedIds}
           lastSelectedId={selection.lastSelectedId}
-          onSelectionChange={handleSelectionChange}
+          onSelectionChange={setLocalSelection}
           onFolderOpen={handleFolderOpen}
           isLoading={isLoading}
           error={error}
