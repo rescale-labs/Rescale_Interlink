@@ -30,11 +30,8 @@ func (a *App) ensureAllConfigPersisted() error {
 		return nil
 	}
 
-	configPath := config.GetDefaultConfigPath()
-	if configPath != "" {
-		if err := config.SaveConfigCSV(a.config, configPath); err != nil {
-			return fmt.Errorf("%s: %w", ipc.CanonicalText[ipc.CodeConfigInvalid], err)
-		}
+	if err := config.SaveConfigCSV(a.config, config.GetDefaultConfigPath()); err != nil {
+		return fmt.Errorf("%s: %w", ipc.CanonicalText[ipc.CodeConfigInvalid], err)
 	}
 
 	tokenPath := config.GetDefaultTokenPath()

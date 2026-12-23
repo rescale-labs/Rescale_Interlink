@@ -133,9 +133,6 @@ func CloseFileLogger() {
 
 // WriteToLogFileUnsafe writes without locking (caller must hold lock).
 func WriteToLogFileUnsafe(level, stage, message string) {
-	if fileLogger == nil {
-		return
-	}
 	timestamp := time.Now().Format("2006-01-02 15:04:05.000")
 	logLine := fmt.Sprintf("[%s] [%s] %s: %s\n", timestamp, level, stage, message)
 	fileLogger.Write([]byte(logLine))

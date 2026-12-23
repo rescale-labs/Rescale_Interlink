@@ -52,9 +52,6 @@ func (a *App) BuildErrorReport(requestJSON string) (string, error) {
 
 	builder := reporting.NewBuilder("gui")
 	report := builder.Build(classified, req.Timeline, req.UserNote)
-	if report == nil {
-		return "", fmt.Errorf("failed to build report")
-	}
 
 	// Attach workspace context from the frontend config store.
 	report.WorkspaceName = req.WorkspaceName
