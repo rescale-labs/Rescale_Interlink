@@ -4,11 +4,13 @@ package cli
 import (
 	"context"
 	"crypto/fips140"
+	"errors"
 	"fmt"
 	"io"
 	"log"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/spf13/cobra"
@@ -371,16 +373,61 @@ func AddCommands(rootCmd *cobra.Command) {
 
 // refuseStrayArguments gives every command below cmd that sets no Args the
 // refusal noArguments makes, since cobra lets such a command pass over what it
-// does not read. A command that reads arguments has to say so with Args. Groups
-// are left alone: an argument to one is a subcommand's name.
+// does not read. A command that reads arguments has to say so with Args. An
+// argument to a group is a subcommand's name; see refuseUnknownSubcommand.
 func refuseStrayArguments(cmd *cobra.Command) {
 	for _, sub := range cmd.Commands() {
 		if sub.HasSubCommands() {
+			refuseUnknownSubcommand(sub)
 			refuseStrayArguments(sub)
 		} else if sub.Args == nil {
 			sub.Args = noArguments(fmt.Sprintf("see '%s --help' for them, and quote a value that contains spaces", sub.CommandPath()))
 		}
 	}
+}
+
+// refuseUnknownSubcommand makes group refuse a word that names none of its
+// subcommands. Cobra does that for the root command only: any other group
+// prints its help and succeeds, and a script never learns of its typo.
+func refuseUnknownSubcommand(group *cobra.Command) {
+	unknown := func(word string) error {
+		group.SuggestionsMinimumDistance = 2 // cobra's own for the root command
+		msg := fmt.Sprintf("unknown command %q for %q", word, group.CommandPath())
+		if near := group.SuggestionsFor(word); len(near) > 0 {
+			msg += "\n\nDid you mean this?\n\t" + strings.Join(near, "\n\t") + "\n"
+		}
+		return reporting.UsageError(errors.New(msg))
+	}
+
+	// Cobra reads a command's Args only if the command runs. The group's usage
+	// text is written as if it did not, since on its own it does nothing. The
+	// commands below the group inherit both functions set here.
+	group.Args = func(_ *cobra.Command, args []string) error {
+		if len(args) > 0 {
+			return unknown(args[0])
+		}
+		return nil
+	}
+	group.RunE = func(cmd *cobra.Command, _ []string) error { return cmd.Help() }
+	usage := group.UsageFunc()
+	group.SetUsageFunc(func(cmd *cobra.Command) error {
+		if cmd == group {
+			run := group.RunE
+			group.RunE = nil
+			defer func() { group.RunE = run }()
+		}
+		return usage(cmd)
+	})
+
+	// The mistyped subcommand's flags are unknown to the group, and are read
+	// first: the word before them is what is wrong.
+	flagError := group.FlagErrorFunc()
+	group.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
+		if cmd == group && group.Flags().NArg() > 0 {
+			return unknown(group.Flags().Arg(0))
+		}
+		return flagError(cmd, err)
+	})
 }
 
 // noArguments refuses a command line that carries an argument the command

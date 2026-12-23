@@ -24,6 +24,7 @@ func TestUsageTextOnlyAfterMistakesAtTheKeyboard(t *testing.T) {
 		{[]string{"jobs", "stop"}, "rescale-int jobs stop [flags]"},   // required --job-id not set
 		{[]string{"jobs", "watch"}, "rescale-int jobs watch [flags]"}, // the command's own refusal
 		{[]string{"jobs", "submit", "--script", "run.sh", "--job-id", "BcDeFg"}, "rescale-int jobs submit [flags]"},
+		{[]string{"jobs", "downlaod"}, "rescale-int jobs [command]"},
 		{[]string{"no-such-command"}, ""}, // cobra points to --help instead
 	} {
 		printed := captureStderr(t, func() {

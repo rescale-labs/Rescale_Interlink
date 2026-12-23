@@ -41,6 +41,17 @@ func commandLines(cmd *cobra.Command) (lines []string) {
 	return lines
 }
 
+// groupLines returns, without the program's name, each command below cmd that
+// has subcommands.
+func groupLines(cmd *cobra.Command) (lines []string) {
+	for _, sub := range cmd.Commands() {
+		if sub.HasSubCommands() {
+			lines = append(append(lines, strings.TrimPrefix(sub.CommandPath(), "rescale-int ")), groupLines(sub)...)
+		}
+	}
+	return lines
+}
+
 // runCommandLine runs args through the command tree the binary builds, with
 // each command's work left out. It returns whether the command got as far as
 // its work, what it printed and its error.
@@ -85,6 +96,47 @@ func TestEveryCommandRefusesArgumentsItDoesNotRead(t *testing.T) {
 		ran, _, err := runCommandLine(append(strings.Fields(line), "stray")...)
 		if ran || !reporting.IsUsageError(err) || !strings.HasPrefix(err.Error(), `unexpected argument "stray": the command reads only flags; `) {
 			t.Errorf("%s stray: ran %v, error %v; want the argument refused", line, ran, err)
+		}
+	}
+}
+
+// A group refuses a word that is none of its subcommands, as a usage error
+// that names both, whatever flags are typed with it; with no word it prints
+// its help and succeeds. The groups come from the tree too.
+func TestEveryGroupRefusesAWordThatIsNoSubcommand(t *testing.T) {
+	root := NewRootCmd()
+	AddCommands(root)
+	groups := groupLines(root)
+	for _, line := range []string{"jobs", "files tags", "daemon config", "completion"} {
+		if !slices.Contains(groups, line) {
+			t.Errorf("%q is not in the list of groups: %q", line, groups)
+		}
+	}
+	for _, line := range groups {
+		want := `unknown command "stray" for "rescale-int ` + line + `"`
+		for _, typed := range []string{" stray", " stray list", " --max-threads 4 stray", " stray --no-such-flag X"} {
+			ran, printed, err := runCommandLine(strings.Fields(line + typed)...)
+			if ran || printed != "" || !reporting.IsUsageError(err) || !strings.HasPrefix(err.Error(), want) {
+				t.Errorf("%s: ran %v, error %v, printed %q; want only the error %s", line+typed, ran, err, printed, want)
+			}
+		}
+		ran, printed, err := runCommandLine(strings.Fields(line)...)
+		if ran || err != nil || !strings.Contains(printed, "\nUsage:\n") || strings.Contains(printed, line+" [flags]") {
+			t.Errorf("%s: ran %v, error %v, printed\n%s\nwant its help, as of a command that does nothing alone", line, ran, err, printed)
+		}
+	}
+}
+
+// The refusal offers the subcommand the word is close to.
+func TestAnUnknownSubcommandComesWithTheNearestOne(t *testing.T) {
+	for line, want := range map[string]string{
+		"jobs downlaod":            "download",
+		"jobs downlaod --job-id X": "download",
+		"files tags remvoe FILE1":  "remove",
+		"daemon config shwo":       "show",
+	} {
+		if _, _, err := runCommandLine(strings.Fields(line)...); err == nil || !strings.HasSuffix(err.Error(), "\n\nDid you mean this?\n\t"+want+"\n") {
+			t.Errorf("%s: error %v, want %q suggested", line, err, want)
 		}
 	}
 }
