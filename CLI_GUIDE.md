@@ -480,7 +480,9 @@ failure:
   A cancel while the upload's own folder is looked up or created, or with `--sequential`
   its subfolders, ends with that step's error.
 - `folders download-dir` fails when any file failed, including a file conflict it
-  could not resolve, and when you cancel it.
+  could not resolve, and when you cancel it. After a failure its error gives the number
+  of failed files and names the first with its reason (see
+  [folders download-dir](#folders-download-dir)).
 - `pur run` and `pur resume` fail when any job in the pipeline failed, and when you
   cancel them: a cancelled run exits `1` with `Error: run cancelled: context canceled`,
   or with the error of the step the cancel cut off; see [`pur run`](#pur-run) for how a
@@ -576,7 +578,8 @@ caller unchanged, and so is a 5xx on a job creation or submission `POST`: those
 requests are not idempotent, so retrying one could create the job twice. The
 server's own error is reported instead. A proxy that refuses its credentials
 (answering `407 Proxy Authentication Required`) is not retried either: the call
-fails at once.
+fails at once. So does a transfer when the local disk is full or refuses to read or
+write a file; only a network drive that reports a timeout is tried again.
 
 Every retried operation has its own 90-second wall-clock budget. A storage
 transfer starts counting at its first failure, so a range or part that breaks
@@ -1178,8 +1181,9 @@ S3 refused the ranged request because the range header was changed on the way; d
 That download keeps no resume record. It is given up after ten minutes in which no data
 arrives, and in any case after ten minutes for each 32MB of
 the file. If it fails too, the partial file is removed and the error is S3's refusal of
-the ranges, to which `files download` and `jobs download` add a line starting `Changed on
-the way:` that says what S3 received.
+the ranges, to which `files download`, `jobs download` and `folders download-dir` add a
+line starting `Changed on the way:` that says what S3 received and one starting
+`Downloading it in one request instead failed too:` that says why.
 
 The single request is not used, and the download ends with that refusal, for:
 
@@ -1226,6 +1230,25 @@ time and expected checksum, so the file is not re-hashed on every poll.
 resumes, and again before it puts the finished file in place, a download refuses
 to write through a symbolic link or special file at its destination or its
 `.partial` path: `refusing to download to <path>: it is a symbolic link`.
+
+**What a failed download says.** When the transfer of a file fails, the error names the file
+with its ID, its job where it has one and its storage, then the step that failed, the cause
+and what to try:
+
+```
+Error: download failed for "results.dat" (file AbCdEf, job GgHhI, storage: S3Storage)
+  Step: downloading from storage
+  Cause: the download broke off after 1048576 bytes: unexpected EOF
+  Try: rerun with --debug for details, or verify you have access to this job
+```
+
+The cause is the storage service's own answer where it gave one. For a file that comes in
+one request it says how much had arrived when the download broke off, and for a local file
+the system refused to open or write it names that file. Lines below the cause say what was
+tried or done afterwards, such as where a file that failed its checksum was moved. Each
+failed transfer also prints a line of its own; `files download` and `jobs download` end
+with the first failure of the batch. A file refused before its transfer, for its name, for
+an ID that does not exist or for a link at its destination, has that refusal as its error.
 
 #### files list
 List files
@@ -1484,19 +1507,35 @@ The folder's contents go into a folder named after its ID under `--outdir`:
   holds files needs `--skip`, `--overwrite` or `--merge`; a new or empty destination is
   downloaded as with `--merge`, and `--dry-run` needs none
 
+Files that would land on one local path, for their names or, on macOS and Windows, for
+names that differ only in letter case, each get their file ID in the name, as in
+[jobs download](#jobs-download). A notice on standard error says so, `--dry-run` counts
+by the same names, and a later `--merge` finds the files under them.
+
 `--overwrite` replaces an existing file even when its size already matches. A
 file conflict that cannot be resolved counts as a failed file and prints its
 cause, and a name from the platform that this computer cannot use is refused
 for that file, or for that folder and everything in it (see
-[jobs download](#jobs-download)). Without `--continue-on-error`
-the first failure stops the download, and Abort at a prompt always does. Once the
-download has stopped no file is removed. A file the stop cut off says `not
-downloaded: the download stopped`; it and the files that never started are counted
-under `Not downloaded:` in the summary, which then adds the line
-`Stopped:            before every file was downloaded`, as after Ctrl-C. The command
-exits `1` when any file failed or the download was cancelled.
+[jobs download](#jobs-download)). Without `--continue-on-error` the first failure
+stops the download, except a refused name, which stops nothing else; Abort at a
+prompt always stops it. Once the download has stopped no file is removed. A file
+the stop cut off says `not downloaded: the download stopped`; it and the files that
+never started are counted under `Not downloaded:` in the summary, which then adds the line
+`Stopped:            before every file was downloaded`, as after Ctrl-C.
 A conflict prompt that is already waiting for your answer does not notice that
 another file's failure has stopped the download; answer it to finish.
+
+The command exits `1` when any file failed or the download was cancelled. A cancel ends
+with `Error: download cancelled: context canceled`, or with `failed to scan remote folder:
+…` while the folder is still being listed. Otherwise the error gives the number of failed
+files and names the first with its reason, worded as for [files download](#files-download):
+
+```
+Error: some files failed to download: 2 failed, the first: download failed for "b.dat" (file AbCdEf, storage: S3Storage)
+  Step: downloading from storage
+  Cause: …
+  Try: rerun with --debug for details, or verify you have access to this file
+```
 
 **Examples:**
 ```bash
@@ -1743,12 +1782,15 @@ its quoted name and the reason; the rest of the batch downloads and the command 
 WRF's `wrfout_d01_2026-12-12_00:00:00` does. A download also refuses to write through a
 symbolic link or special file at its destination.
 
-Two files that land on one destination are told apart by inserting the file ID before
-the extension — `results.dat` becomes `results_AbCdEf.dat` — and the command reports
+Files of one download that land on one destination are told apart by inserting the file ID
+before the extension — `results.dat` becomes `results_AbCdEf.dat` — and the command reports
 `⚠️  Found N files with duplicate names. File IDs will be appended to ensure unique
 downloads.` On macOS and Windows, names that differ only in letter case, such as
 `Results.dat` and `results.dat`, count as one destination, and each file keeps its own
-spelling. `files download` checks names and tells files apart the same way.
+spelling. Where another file of the download is already named `results_AbCdEf.dat`, the ID
+is inserted once more. `files download`, `folders download-dir`, the app and auto-download
+check names and tell files apart the same way; `folders download-dir` prints the notice on
+standard error, and auto-download writes it to its log.
 
 **Examples:**
 ```bash
@@ -1806,7 +1848,10 @@ rescale-int jobs watch --newer-than OlDjOb -d ./results
 
 Downloads use skip-existing semantics — a file already in the output directory at
 its expected size is not fetched again, and one of the wrong size is removed and
-fetched again. Press Ctrl+C to stop watching.
+fetched again. Files that land on one destination are told apart as in
+[jobs download](#jobs-download): when a second file of the same name appears during the watch,
+both are fetched under names that hold their IDs, and the copy already saved under the
+plain name stays. Press Ctrl+C to stop watching.
 
 In single-job mode (`-j`), `jobs watch` exits `0` only when the job ends as
 `Completed`. `Failed`, `Stopped`, `Force Stopped` and `Terminated` are terminal
@@ -4365,7 +4410,7 @@ requires roughly 2x the file size plus a 15% margin. The reported `need` figure 
 requirement that was actually enforced, and the available figure is measured on the
 filesystem holding the output directory — including when that directory is its own mount
 point. If `need` looks larger than the file, that is the 2x-plus-margin rule, not an
-error in the message.
+error in the message. The refusal writes no error report.
 
 ### Non-Interactive Runs
 
