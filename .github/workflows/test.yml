@@ -84,6 +84,18 @@ jobs:
             done
           done
 
+      # One job is enough: gofmt reads every file, whatever system it is built
+      # for. Runs after a failure above too, so that neither hides the other.
+      - name: Check Go formatting
+        if: ${{ !cancelled() }}
+        run: |
+          unformatted=$(git ls-files -z '*.go' | xargs -0 gofmt -l)
+          if [ -n "$unformatted" ]; then
+            echo "::error::these files need gofmt -w:"
+            echo "$unformatted"
+            exit 1
+          fi
+
       - name: Save Go modules and build output
         if: ${{ !cancelled() && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6.1.0
