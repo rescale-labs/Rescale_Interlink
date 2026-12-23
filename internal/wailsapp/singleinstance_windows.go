@@ -1,4 +1,4 @@
-// +build windows
+//go:build windows
 
 // Package wailsapp provides the Wails-based GUI for Rescale Interlink.
 // This file implements single-instance enforcement on Windows using named mutexes.
@@ -10,13 +10,13 @@ import (
 )
 
 var (
-	kernel32        = syscall.NewLazyDLL("kernel32.dll")
-	user32          = syscall.NewLazyDLL("user32.dll")
-	createMutex     = kernel32.NewProc("CreateMutexW")
-	findWindow      = user32.NewProc("FindWindowW")
-	setForeground   = user32.NewProc("SetForegroundWindow")
-	showWindow      = user32.NewProc("ShowWindow")
-	isIconic        = user32.NewProc("IsIconic")
+	kernel32      = syscall.NewLazyDLL("kernel32.dll")
+	user32        = syscall.NewLazyDLL("user32.dll")
+	createMutex   = kernel32.NewProc("CreateMutexW")
+	findWindow    = user32.NewProc("FindWindowW")
+	setForeground = user32.NewProc("SetForegroundWindow")
+	showWindow    = user32.NewProc("ShowWindow")
+	isIconic      = user32.NewProc("IsIconic")
 )
 
 const (
@@ -41,8 +41,8 @@ func EnsureSingleInstance() bool {
 
 	// Try to create a named mutex
 	handle, _, err := createMutex.Call(
-		0,                          // lpMutexAttributes
-		0,                          // bInitialOwner
+		0, // lpMutexAttributes
+		0, // bInitialOwner
 		uintptr(unsafe.Pointer(mutexNamePtr)),
 	)
 

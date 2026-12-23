@@ -15,8 +15,8 @@ import (
 
 var errPortalUnavailable = errors.New("portal: unavailable")
 
-func portalEnabled() bool                      { return false }
-func isPortalUnavailable(err error) bool       { return false }
+func portalEnabled() bool                { return false }
+func isPortalUnavailable(err error) bool { return false }
 func portalOpenFile(parent, title string) (string, error) {
 	return "", errPortalUnavailable
 }

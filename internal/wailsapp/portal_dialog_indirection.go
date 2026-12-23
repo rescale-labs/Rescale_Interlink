@@ -17,10 +17,10 @@ import (
 )
 
 var (
-	portalEnabledFunc           func() bool                                                  = portalEnabled
-	portalOpenFileFunc          func(parent, title string) (string, error)                   = portalOpenFile
-	portalOpenDirectoryFunc     func(parent, title string) (string, error)                   = portalOpenDirectory
-	portalOpenMultipleFilesFunc func(parent, title string) ([]string, error)                 = portalOpenMultipleFiles
+	portalEnabledFunc           func() bool                                                                           = portalEnabled
+	portalOpenFileFunc          func(parent, title string) (string, error)                                            = portalOpenFile
+	portalOpenDirectoryFunc     func(parent, title string) (string, error)                                            = portalOpenDirectory
+	portalOpenMultipleFilesFunc func(parent, title string) ([]string, error)                                          = portalOpenMultipleFiles
 	portalSaveFileFunc          func(parent, title, defaultName string, filters []runtime.FileFilter) (string, error) = portalSaveFile
-	isPortalUnavailableFunc     func(error) bool                                             = isPortalUnavailable
+	isPortalUnavailableFunc     func(error) bool                                                                      = isPortalUnavailable
 )

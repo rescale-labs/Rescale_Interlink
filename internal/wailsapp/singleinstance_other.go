@@ -1,4 +1,4 @@
-// +build !windows
+//go:build !windows
 
 // Package wailsapp provides the Wails-based GUI for Rescale Interlink.
 // This file provides a no-op implementation of single-instance checking
