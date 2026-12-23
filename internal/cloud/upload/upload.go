@@ -690,10 +690,10 @@ func uploadStreaming(ctx context.Context, provider cloud.CloudTransfer, params U
 	// writes it, and each entry reaches the collector below through the same
 	// channel sends that carry the part it belongs to.
 	//
-	// recordChainIV is what keeps a source that grew under the upload from
-	// indexing past the end of it. That case is caught properly by the
-	// completeness check below and by checkSourceUnchanged after it; nothing
-	// about it should be a panic in a goroutine.
+	// The bounds in recordChainIV are a backstop. The encryption goroutine
+	// refuses a source that grew under the upload before it encrypts a part past
+	// the planned count, so no index falls outside. If one ever did, it should
+	// cost a checkpoint and not be a panic in a goroutine.
 	chainIV := make([][]byte, uploadState.TotalParts)
 	recordChainIV := func(partIndex int64) {
 		if partIndex >= 0 && partIndex < int64(len(chainIV)) {
@@ -934,10 +934,10 @@ func uploadStreaming(ctx context.Context, provider cloud.CloudTransfer, params U
 	// them as the last Offer left them.
 	checkpoints := transfer.NewCheckpointThrottle(func() {
 		// A provider that does not expose its chain position leaves chainIV
-		// empty; its uploads run exactly as before, they just cannot be resumed,
-		// because nothing would know where to pick the chain back up. A prefix
-		// past the planned part count means the source grew under the upload,
-		// which the completeness check below is what answers.
+		// empty; its uploads still work, they just cannot be resumed, because
+		// nothing would know where to pick the chain back up. The bound on
+		// prefix is a backstop like the one in recordChainIV: the encryption
+		// goroutine lets no part past the planned count reach the workers.
 		if prefix <= uploadState.TotalParts && chainIV[prefix-1] != nil {
 			checkpoint.save(orderedParts(partsMap, prefix), chainIV[prefix-1])
 		}
