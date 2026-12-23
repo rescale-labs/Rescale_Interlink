@@ -40,8 +40,7 @@ type UploadResult struct {
 	// Callers must treat it as a failure: files were left unprocessed on purpose.
 	Aborted bool
 
-	// Cancelled is what a run that a signal cut short ends with, nil when it
-	// got to every file. The files it never started leave no error in Errors.
+	// Cancelled is what a run that a signal cut short ends with; see endCancelled.
 	Cancelled error
 }
 
@@ -95,6 +94,33 @@ func isCancellation(err error) bool {
 	return strings.Contains(strings.ToLower(err.Error()), "context canceled")
 }
 
+// endCancelled sets Cancelled when a signal cut the run short: when stopped
+// says so, or a file was cut off as it uploaded. It counts the files that never
+// started, which leave no error in Errors, and, apart from the cancel, the ones
+// that failed.
+func (r *UploadResult) endCancelled(ctx context.Context, stopped bool, notStarted int) {
+	if ctx.Err() == nil {
+		return
+	}
+	failed := 0
+	judged := make([]error, len(r.Errors))
+	for i, e := range r.Errors {
+		judged[i] = e.Error
+		if isCancellation(e.Error) {
+			stopped = true
+		} else {
+			failed++
+		}
+	}
+	if stopped {
+		r.Cancelled = cancelledTransferError(ctx, "upload", notStarted, uploadsFailed(failed), judged)
+	}
+}
+
+// uploadsFailed is what a folder upload in which n files failed ends with, once
+// its summary has named each.
+func uploadsFailed(n int) error { return fmt.Errorf("%d file(s) failed to upload", n) }
+
 // uploadDirOutcome turns an upload result into the command's exit status.
 // A printed failure list with a zero exit status is invisible to scripts, so
 // anything the summary reports as not uploaded must fail the command.
@@ -105,10 +131,13 @@ func uploadDirOutcome(result *UploadResult) error {
 	if result.Aborted {
 		return fmt.Errorf("upload aborted by user")
 	}
-	if errs := result.reportableErrors(); len(errs) > 0 {
-		return fmt.Errorf("%d file(s) failed to upload", len(errs))
+	if result.Cancelled != nil {
+		return result.Cancelled
 	}
-	return result.Cancelled
+	if errs := result.reportableErrors(); len(errs) > 0 {
+		return uploadsFailed(len(errs))
+	}
+	return nil
 }
 
 // warmUploadCredentials pre-warms the credential caches. No client, nothing to warm
@@ -423,12 +452,10 @@ func uploadDirectoryPipelined(
 
 	// Every file the batch started counts as completed: its worker returns nil.
 	notStarted := orchResult.DiscoveredFiles - unmapped - batch.Completed
-	switch {
-	case ctx.Err() == nil:
-	case orchResult.Cancelled: // not every file was found, so there is no count to give
-		result.Cancelled = cancelledTransferError(ctx, "upload", 0, nil, nil)
-	case notStarted > 0:
-		result.Cancelled = cancelledTransferError(ctx, "upload", notStarted, nil, nil)
+	if orchResult.Cancelled {
+		result.endCancelled(ctx, true, 0) // not every file was found, so there is no count to give
+	} else {
+		result.endCancelled(ctx, notStarted > 0, notStarted)
 	}
 
 	result.FoldersCreated = orchResult.FoldersCreated
@@ -571,7 +598,7 @@ func uploadFiles(
 		}
 
 		if cfg.CheckConflictsBeforeUpload && checkErr != nil {
-			if continueOnError {
+			if continueOnError || ctx.Err() != nil { // a stopped run asks nothing
 				recordError(fpath, checkErr)
 				logger.Error().Str("file", fpath).Err(checkErr).Msg("Error checking file existence")
 				return nil
@@ -769,7 +796,7 @@ func uploadFiles(
 			}
 
 			// Handle other upload errors
-			if continueOnError {
+			if continueOnError || ctx.Err() != nil { // a stopped run asks nothing
 				recordError(fpath, uploadErr)
 				logger.Error().Str("file", fpath).Err(uploadErr).Msg("Upload failed")
 				return nil
@@ -802,9 +829,8 @@ func uploadFiles(
 		resultMutex.Unlock()
 		return nil
 	})
-	if notStarted := len(items) - batch.Completed; ctx.Err() != nil && notStarted > 0 {
-		result.Cancelled = cancelledTransferError(ctx, "upload", notStarted, nil, nil)
-	}
+	notStarted := len(items) - batch.Completed
+	result.endCancelled(ctx, notStarted > 0, notStarted)
 
 	return result, nil
 }
