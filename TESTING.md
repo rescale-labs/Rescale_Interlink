@@ -208,9 +208,10 @@ Go tests sit beside the packages they test, under `internal/`, `installer/` and
 |------|--------------|
 | `stores/transferStore.test.ts` | Poll scheduling (no overlapping ticks, expanded-batch refresh cadence), a refresh of every row on screen, local-vs-daemon fetch namespaces, daemon rows mapped field by field, the rows of an expanded daemon batch, what Cancel, Cancel All and Retry say when they could not do it, error classification, enumeration reconciliation |
 | `stores/fileBrowserStore.test.ts` | Local directory load (errors, slow path, stale responses), Trash browser, My Library search pagination, Legacy Files owner filter and sorting, per-mode setter scoping |
-| `stores/runStart.test.ts` | Every way to start a run, a queued run included, waits until the last settings are applied, but not until they are on disk, and is refused when they were not accepted; a start the backend refuses keeps its jobs; a queued run starts once, after every way the run before it can end, and one that was refused starts only when asked to; a cancel ends one run |
+| `stores/runStart.test.ts` | Every way to start a run, a queued run included, waits until the last settings are applied, but not until they are on disk, and is refused when they were not accepted; a start the backend refuses keeps its jobs; a queued run starts once, after every way the run before it can end, and one that was refused starts only when asked to; a cancel ends one run; a start, and Start Again, while a cancelled run is still stopping |
 | `stores/runStore.test.ts` | `mergePolledJobRow` — a polled row must not downgrade an in-progress upload, but must accept terminal updates; the job numbers in a window that reconnects to a run; a run with jobs whose end was not reported; what a cancelled run ends with, however late its pipeline stops |
 | `stores/errorReportStore.test.ts` | Report modal open/dismiss, duplicate suppression cooldown |
+| `App.test.tsx` | The status bar while a cancelled run is still stopping |
 | `components/tabs/JobStatusTab.test.tsx` | Fetch on tab activation, "Load next" paging, Refresh disabled during a page load, recovery when a tab-switch refresh supersedes an in-flight page |
 | `components/tabs/FileBrowserTab.test.tsx` | Upload gating (job output folders, in-flight and failed folder loads) and destination resolution — the confirmation dialog names the folder the current view resolved, not the previous one; uploads into an existing folder; folder uploads and downloads that are refused, and the rest of the selection, which goes on, or stops when the destination is refused and is then named; folders of one selection with the same name |
 | `components/tabs/TransfersTab.test.tsx` | Auto-download batches: their files, file counts, the header's count, the disk space banner, Retry; why a Retry did nothing; long names and names in wide letters, cut before their end, and copied as one line; short names and names written from right to left, not cut in two |
@@ -392,6 +393,7 @@ RESCALE_ALLOW_NON_FIPS=true wails generate module
    - Queue run when another run is active
    - A queued run is shown at the top of both job tabs, the Run Monitor and the results included, until it has started, with Discard while it waits; one that is refused is kept there, with the reason and the buttons Start Again and Discard
    - Cancel Pipeline with a run queued: the queued run starts and goes on. A queued single job goes on after Start New Pipeline too, and until then the results of the PUR run stay
+   - Cancel Pipeline while a large folder is archived: both job tabs and the status bar say that the run is still stopping, and a start is refused with that reason until it has stopped
 
 3. **Single Job Tab**
    - Three input modes: directory, local files, remote files
