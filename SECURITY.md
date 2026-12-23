@@ -397,8 +397,9 @@ credentials and keeps the surrounding text:
   plain or HTML-, percent- or JSON-escaped → `name=REDACTED`
 - Storage and AWS keys (`AccountKey=`, `accessKey`, `secretKey`, `sessionToken`, also as
   JSON fields) → `REDACTED`
-- `Authorization` and `Proxy-Authorization` values of any scheme → the scheme is kept,
-  the value becomes `REDACTED`
+- `Authorization` and `Proxy-Authorization` values of any scheme, and bearer and token
+  credentials on a line or in a field of their own, plain or JSON-escaped → the scheme is
+  kept, the value becomes `REDACTED`
 - AWS access key IDs (`AKIA…`) → `[REDACTED_AWS_KEY]`
 
 Reports then apply these rules as well:
