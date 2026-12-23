@@ -194,20 +194,12 @@ func executeFileDownload(
 		fmt.Printf("⚠️  Found %d files with duplicate names. File IDs will be appended to ensure unique downloads.\n", collisionCount)
 	}
 
-	// Build map from file ID to resolved path
-	fileIDToPath := make(map[string]string)
-	fileIDToMeta := make(map[string]fileMetadata)
-	for i, df := range downloadFiles {
-		fileIDToPath[df.FileID] = df.LocalPath
-		fileIDToMeta[df.FileID] = validFiles[i]
-	}
-
 	fmt.Printf("Downloading %d file(s) to: %s\n\n", len(validFiles), outputDir)
 
 	// Build work items for the batch runner
 	items := make([]cliDownloadItem, len(downloadFiles))
 	for i, df := range downloadFiles {
-		meta := fileIDToMeta[df.FileID]
+		meta := validFiles[i]
 		items[i] = cliDownloadItem{
 			idx:       i,
 			fileID:    df.FileID,
@@ -337,12 +329,6 @@ func executeJobDownload(
 		fmt.Printf("⚠️  Found %d files with duplicate names. File IDs will be appended to ensure unique downloads.\n", collisionCount)
 	}
 
-	// Build map from file ID to resolved path
-	fileOutputPaths := make(map[string]string, len(downloadFiles))
-	for _, df := range downloadFiles {
-		fileOutputPaths[df.FileID] = df.LocalPath
-	}
-
 	logger.Info().
 		Int("count", len(files)).
 		Str("job_id", jobID).
@@ -364,7 +350,7 @@ func executeJobDownload(
 			fileID:    file.ID,
 			name:      file.Name,
 			size:      file.DecryptedSize,
-			localPath: fileOutputPaths[file.ID],
+			localPath: downloadFiles[i].LocalPath,
 			jobFile:   &file,
 		}
 	}

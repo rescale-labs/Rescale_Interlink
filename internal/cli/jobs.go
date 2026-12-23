@@ -959,11 +959,6 @@ Examples:
 
 			// MODE 1: Download all files if no specific file ID provided
 			if fileID == "" {
-				// Determine output directory
-				if outputDir == "" {
-					outputDir = "."
-				}
-
 				// Parse filter patterns
 				filterList := filter.ParsePatternList(filterPatterns)
 				excludeList := filter.ParsePatternList(excludePatterns)
