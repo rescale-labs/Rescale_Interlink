@@ -16,18 +16,7 @@
 //   - Communicates with the daemon via IPC (\\.\pipe\rescale-interlink-<SID>, one per user)
 package main
 
-import (
-	"fmt"
-	"os"
-	"runtime"
-)
-
 func main() {
-	if runtime.GOOS != "windows" {
-		fmt.Fprintln(os.Stderr, "The tray companion is only supported on Windows")
-		os.Exit(1)
-	}
-
-	// Windows-specific implementation in tray_windows.go
+	// tray_windows.go has it; on other systems tray_stub.go refuses to run.
 	runTray()
 }
