@@ -1440,7 +1440,7 @@ rescale-int folders upload-dir <directory> [flags]
 **Conflict Handling Modes:**
 - **Skip** (`-S`): Skip subfolders that already exist on Rescale. The root folder cannot be skipped — if it already exists, the upload is cancelled with an error
 - **Merge** (`-m`): Use existing folders and skip files that already exist
-- **Interactive mode (no flags)**: Prompts for conflict handling mode when a folder exists
+- **Interactive mode (no flags)**: Prompts for conflict handling mode when a folder exists. Choosing to overwrite a file deletes the one on Rescale before the upload; when the local file cannot be read, the one on Rescale is kept and the file is listed as failed
 - **Non-interactive**: With no terminal to prompt on, an upload into a folder that already exists fails and names `--skip-folder-conflicts` / `--merge-folder-conflicts`; one that creates its folder needs neither
 
 Only one of `--skip-folder-conflicts`, `--merge-folder-conflicts` and
@@ -1462,9 +1462,14 @@ summary (`Entries skipped: N`), which also counts a skipped system folder.
 failed files with the reason, `cannot read this folder, so files in it are not uploaded:
 … (make it readable, then upload again)`. The rest is uploaded, and the command exits `1`
 without an error report. A file in a folder that can be listed but not entered fails by its
-own name. Uploading a whole drive or your home folder therefore exits `1` when the system
-does not let you read one of its folders; a hidden folder counts only with
-`--include-hidden`.
+own name. A hidden folder counts only with `--include-hidden`.
+
+A folder the system keeps for itself on a volume is no failure when it, or a folder in it,
+cannot be read. It is skipped with `Skipped folder <path>: it belongs to the system and
+cannot be read`, and the exit code is that of the rest of the upload. Such folders are
+`lost+found`, `System Volume Information`, `$RECYCLE.BIN` and, with `--include-hidden`,
+`.Trashes`, `.Spotlight-V100`, `.fseventsd`, `.DocumentRevisions-V100` and
+`.TemporaryItems`.
 
 **Resume and lock files:** the files Interlink keeps beside a file whose upload was
 interrupted (`<file>.upload.resume`, `<file>.upload.resume.tmp` and
@@ -3413,22 +3418,25 @@ tenth, rather than a copy some command has rewritten.
 jobs CSV, reach the platform or create the upload folder, `pur run` and `pur resume`
 check every `--common-input-files` entry for its file information and file type, and
 expand each folder. The run is refused, naming the entry, for a path whose file
-information cannot be read, a special file, a folder that holds no files once hidden
-ones are left out, an `id:` with no file ID, and two local files that would be uploaded
-under one name:
+information cannot be read, a special file, a folder that is, or holds, one Interlink
+cannot read, a folder that holds no files once hidden ones are left out, an `id:` with no
+file ID, and two local files that would be uploaded under one name:
 
 ```
 Error: common input files /data/m1/model.inp and /data/m2/model.inp would both be uploaded as "model.inp"
 ```
 
 The other refusals read `common input file <path> cannot be read: <reason>`,
-`common input file <path> is not a regular file`, `common input folder <path> holds
-no files (hidden ones are left out)` and `common input file id: names no file ID`. A
-folder given as a link is followed. Inside a folder, a link to a file is uploaded like
-a file, a link to a folder is refused as `common input file <path> is a directory, not
-a file`, and a subfolder that cannot be read is passed over. The same checks run when
-the PUR tab starts a run. File contents are read during upload, so an unreadable regular
-file can pass this check.
+`common input file <path> is not a regular file`, `common input folder <path>: cannot
+read <folder> (<reason>), so a job would run without the files in there: make each folder
+readable, or give the other files and folders one by one`, `common input folder <path>
+holds no files (hidden ones are left out)` and `common input file id: names no file ID`.
+Up to ten folders that cannot be read are named. A hidden folder is left out unread, and
+one the system keeps for itself on a volume, such as `lost+found`, is passed over when it
+cannot be read. A folder given as a link is followed. Inside a folder, a link to a file is
+uploaded like a file, and a link to a folder is refused as `common input file <path> is a
+directory, not a file`. The same checks run when the PUR tab starts a run. File contents
+are read during upload, so an unreadable regular file can pass this check.
 
 **Common input files transfer once per invocation, not once per batch.** Local
 files given to `--common-input-files`, those a folder adds included, are uploaded
