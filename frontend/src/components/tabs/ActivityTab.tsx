@@ -2,7 +2,7 @@ import { useEffect, useRef, useMemo, useState } from 'react';
 import { useLogStore } from '../../stores';
 import { useRunStore } from '../../stores/runStore';
 import { useTabNavigation } from '../../App';
-import type { LogLevel } from '../../types';
+import type { LogLevel } from '../../types/events';
 import type { JobRow } from '../../types/jobs';
 import { GetDaemonStatus, GetDaemonLogs, GetRunHistory, GetHistoricalJobRows, SaveLogExport } from '../../../wailsjs/go/wailsapp/App';
 import type { wailsapp } from '../../../wailsjs/go/models';

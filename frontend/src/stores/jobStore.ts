@@ -5,18 +5,8 @@ import { wailsapp } from '../../wailsjs/go/models'
 // imports this store back, and one of the two is always the partial one.
 import { useConfigStore } from './configStore'
 
-import type {
-  WorkflowState,
-  WorkflowPath,
-  JobSpec,
-  JobRow,
-  PipelineLogEntry,
-  PipelineStageStats,
-} from '../types/jobs'
-
+import type { WorkflowState, WorkflowPath, JobSpec, JobRow } from '../types/jobs'
 import { makePendingJobRow, normalizeJobSpec } from '../utils/jobs'
-
-export type { WorkflowState, WorkflowPath, JobSpec, JobRow, PipelineLogEntry, PipelineStageStats }
 
 // Core type from API
 export interface CoreType {

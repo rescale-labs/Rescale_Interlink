@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { EventsOn } from '../../wailsjs/runtime/runtime';
 import { EVENT_NAMES } from '../types/events';
-import type { LogEventDTO, LogLevel, StateChangeEventDTO, TransferEventDTO } from '../types';
+import type { LogEventDTO, LogLevel, StateChangeEventDTO, TransferEventDTO } from '../types/events';
 
 // Two-tier ring buffer: WARN/ERROR entries are never evicted by DEBUG/INFO volume.
 // Total capacity remains 10,000 entries (same memory footprint).
