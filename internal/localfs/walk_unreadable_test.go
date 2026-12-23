@@ -82,6 +82,37 @@ func TestWalkPassesOverAFolderRemovedMeanwhile(t *testing.T) {
 	}
 }
 
+// atEachEntry is a walk's context that does something as the walk asks it
+// whether to go on, which it does for a root it could not find too.
+type atEachEntry struct {
+	context.Context
+	do func() error
+}
+
+func (c atEachEntry) Err() error { return c.do() }
+
+// A walk whose root is gone when it starts, also when it is back later, or by
+// the time it ends, or is a file by then, fails: the upload would otherwise pass
+// for one of an empty or a smaller folder.
+func TestWalkFailsForAMissingRoot(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "root")
+	nothing := func() error { return nil }
+	for name, tc := range map[string]struct{ start, during func() error }{
+		"gone":           {nothing, nothing},
+		"gone, but back": {nothing, func() error { return os.MkdirAll(root, 0o755) }},
+		"a file":         {func() error { return os.WriteFile(root, nil, 0o644) }, nothing},
+		"gone midway":    {func() error { return os.MkdirAll(filepath.Join(root, "a", "b"), 0o755) }, func() error { return os.RemoveAll(root) }},
+	} {
+		if err := errors.Join(os.RemoveAll(root), tc.start()); err != nil {
+			t.Fatal(err)
+		}
+		w := walker{ctx: atEachEntry{context.Background(), tc.during}, emit: func(FileEntry) error { return nil }}
+		if err := w.walkRoot(root); err == nil {
+			t.Errorf("%s: the walk returned no error", name)
+		}
+	}
+}
+
 // A folder the system keeps for itself on a volume is passed over when it, or a
 // folder in it, cannot be read, whatever the case of its name. One that can be
 // read is walked as any folder is, and one the walk starts at is reported.

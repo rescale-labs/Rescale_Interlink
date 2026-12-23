@@ -492,7 +492,16 @@ type walker struct {
 // directory that contains it (ancestryMap.below).
 func (w walker) walkRoot(root string) error {
 	realRoot, _ := realPath(root)
-	return w.walk(root, root, newAncestryMap().below(realRoot), false)
+	if err := w.walk(root, root, newAncestryMap().below(realRoot), false); err != nil {
+		return err
+	}
+	// What is removed during the walk is passed over, so a root that is gone by
+	// its end would pass for an empty or a smaller one.
+	info, err := os.Stat(root)
+	if err == nil && !info.IsDir() {
+		err = fmt.Errorf("%s is no longer a folder", root)
+	}
+	return err
 }
 
 // walk walks dir and reports each entry under shown, the path the caller sees
@@ -518,6 +527,9 @@ func (w walker) walk(dir, shown string, ancestry *ancestryMap, linked bool) erro
 		}
 		shownPath := filepath.Join(shown, rel)
 		if err != nil {
+			if path == dir && errors.Is(err, fs.ErrNotExist) {
+				return err // also when it is back by the end of the walk
+			}
 			return w.unreadable(shownPath, err)
 		}
 		name := d.Name()

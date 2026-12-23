@@ -92,6 +92,22 @@ func TestUploadDirFailsForAFolderItCannotRead(t *testing.T) {
 	}
 }
 
+// A folder that is gone by the time it is walked, as one on a drive that was
+// unplugged, fails the command, which would otherwise report an empty upload.
+func TestUploadDirFailsForAFolderThatIsGone(t *testing.T) {
+	for _, flags := range [][]string{nil, {"--sequential"}} {
+		t.Run(strings.Join(flags, " "), func(t *testing.T) {
+			root := treeWithModes(t, []string{"a.txt"}, nil)
+			useFolderTreeAPI(t, &folderTreeAPI{children: map[string][]string{}, onCreate: func(string) { _ = os.RemoveAll(root) }})
+			e := transferRun{}.runCommand(t, "rescale-int folders upload-dir", newFoldersUploadDirCmd(),
+				append([]string{root, "--parent-id", "lib"}, flags...)...)
+			if e.err == nil || e.report {
+				t.Errorf("the command returned %v (error report: %v), want a failure and no report", e.err, e.report)
+			}
+		})
+	}
+}
+
 // A folder the system keeps for itself, such as a volume's lost+found, holds
 // nothing of the user's. One that cannot be read is named as skipped, is not
 // created on the platform and does not fail the upload. An ordinary folder
