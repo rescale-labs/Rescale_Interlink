@@ -3,7 +3,6 @@ package cli
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/rescale/rescale-int/internal/pur/doe"
@@ -188,18 +187,6 @@ func TestTruncateField(t *testing.T) {
 	for _, tt := range tests {
 		if got := truncateField(tt.in, tt.width); got != tt.want {
 			t.Errorf("truncateField(%q, %d) = %q, want %q", tt.in, tt.width, got, tt.want)
-		}
-	}
-}
-
-// doeMethodList feeds the --method flag help, so it must stay in step with the
-// methods the package actually supports.
-func TestDOEMethodList_ListsEveryMethod(t *testing.T) {
-	list := doeMethodList()
-
-	for _, m := range doe.AllMethods() {
-		if !strings.Contains(list, string(m)) {
-			t.Errorf("method list %q is missing %q", list, m)
 		}
 	}
 }

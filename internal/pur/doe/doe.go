@@ -17,6 +17,8 @@
 package doe
 
 import (
+	"strings"
+
 	"github.com/rescale/rescale-int/internal/models"
 )
 
@@ -60,8 +62,7 @@ const (
 	MethodExplicit Method = "explicit"
 )
 
-// AllMethods lists every supported method, for CLI help and validation. The GUI
-// menu is built from Methods.
+// AllMethods lists every supported method. The GUI menu is built from Methods.
 func AllMethods() []Method {
 	return []Method{
 		MethodFullFactorial,
@@ -73,6 +74,17 @@ func AllMethods() []Method {
 		MethodBoxBehnken,
 		MethodExplicit,
 	}
+}
+
+// MethodList names every supported method in one line, for the CLI's flag help
+// and for the refusal of an unknown one.
+func MethodList() string {
+	all := AllMethods()
+	names := make([]string, len(all))
+	for i, m := range all {
+		names[i] = string(m)
+	}
+	return strings.Join(names, ", ")
 }
 
 // Parameter is one swept input. Name must match a {{Name}} token in the

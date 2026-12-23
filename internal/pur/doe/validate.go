@@ -107,7 +107,7 @@ func validateOptions(opts Options) (errs []Problem, warns []Problem) {
 	if !slices.Contains(AllMethods(), opts.Method) {
 		errs = append(errs, Problem{
 			Code:    CodeBadMethod,
-			Message: fmt.Sprintf("unknown method %q; expected one of %s", opts.Method, methodList()),
+			Message: fmt.Sprintf("unknown method %q; expected one of %s", opts.Method, MethodList()),
 		})
 	}
 
@@ -636,15 +636,6 @@ func closestFold(name string, candidates map[string]bool) string {
 	// Sorted so the message is stable across map iteration order.
 	sort.Strings(matches)
 	return matches[0]
-}
-
-func methodList() string {
-	all := AllMethods()
-	names := make([]string, len(all))
-	for i, m := range all {
-		names[i] = string(m)
-	}
-	return strings.Join(names, ", ")
 }
 
 // usesLevels reports whether a method samples on a grid of discrete levels.

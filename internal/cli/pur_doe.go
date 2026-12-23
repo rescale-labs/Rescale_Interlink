@@ -227,7 +227,7 @@ Examples:
 	cmd.Flags().StringVarP(&templatePath, "template", "t", "", "Template jobs CSV whose first row is the base job (required)")
 	cmd.Flags().StringVarP(&outputPath, "output", "o", "", "Output jobs CSV file (required unless --preview)")
 	cmd.Flags().BoolVar(&overwrite, "overwrite", false, "Overwrite existing output file")
-	cmd.Flags().StringVarP(&method, "method", "m", string(doe.MethodFullFactorial), "Sampling method: "+doeMethodList())
+	cmd.Flags().StringVarP(&method, "method", "m", string(doe.MethodFullFactorial), "Sampling method: "+doe.MethodList())
 	cmd.Flags().StringArrayVar(&paramSpecs, "param", nil, "Swept parameter, e.g. \"alpha=10:20:5\" or \"model=a,b,c\" (can repeat)")
 	cmd.Flags().StringArrayVar(&paramFormats, "param-format", nil, "Numeric rendering format, e.g. \"alpha=%.3f\" (can repeat)")
 	cmd.Flags().IntVar(&samples, "samples", 0, "Number of design points for latin-hypercube, sobol and monte-carlo")
@@ -244,16 +244,6 @@ Examples:
 	cmd.MarkFlagRequired("template")
 
 	return cmd
-}
-
-// doeMethodList renders the supported methods for flag help.
-func doeMethodList() string {
-	all := doe.AllMethods()
-	names := make([]string, len(all))
-	for i, m := range all {
-		names[i] = string(m)
-	}
-	return strings.Join(names, ", ")
 }
 
 // parseParamSpecs parses every --param value, applying any matching
