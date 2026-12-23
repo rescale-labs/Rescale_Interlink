@@ -191,7 +191,7 @@ func runNewerThanWatch(
 		return statuses[0].Status, nil
 	}
 
-	lister := func(ctx context.Context, refID string) ([]watch.JobInfo, error) {
+	lister := func(ctx context.Context, refID string) ([]string, error) {
 		refJob, err := apiClient.GetJob(ctx, refID)
 		if err != nil {
 			return nil, fmt.Errorf("failed to get reference job %s: %w", refID, err)
@@ -209,7 +209,7 @@ func runNewerThanWatch(
 			return nil, fmt.Errorf("failed to list jobs: %w", err)
 		}
 
-		var result []watch.JobInfo
+		var result []string
 		for _, j := range allJobs {
 			if j.ID == refID {
 				continue // exclude the reference job itself
@@ -220,24 +220,17 @@ func runNewerThanWatch(
 					continue // older than reference
 				}
 			}
-			result = append(result, watch.JobInfo{
-				ID:     j.ID,
-				Name:   j.Name,
-				Status: j.JobStatus.Status,
-			})
+			result = append(result, j.ID)
 		}
 		return result, nil
 	}
 
-	dlFactory := func(jID string) watch.DownloadFunc {
-		jobOutdir := filepath.Join(outdir, fmt.Sprintf("job_%s", jID))
-		return func(ctx context.Context, _ string) error {
-			return executeJobDownload(ctx, jID, jobOutdir, maxConcurrent,
-				false, true, false, false, // skip-existing
-				nil, nil, nil, nil,
-				apiClient, logger)
-		}
+	downloadFn := func(ctx context.Context, jID string) error {
+		return executeJobDownload(ctx, jID, filepath.Join(outdir, fmt.Sprintf("job_%s", jID)), maxConcurrent,
+			false, true, false, false, // skip-existing
+			nil, nil, nil, nil,
+			apiClient, logger)
 	}
 
-	return watch.WatchNewerThan(ctx, refJobID, cfg, lister, statusFn, dlFactory, cb)
+	return watch.WatchNewerThan(ctx, refJobID, cfg, lister, statusFn, downloadFn, cb)
 }

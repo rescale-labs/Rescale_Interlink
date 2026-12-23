@@ -121,17 +121,17 @@ func (cl *callbackLog) callbacks() *Callbacks {
 
 // --- WatchNewerThan tests ---
 
-func mockLister(jobs ...JobInfo) JobLister {
-	return func(_ context.Context, _ string) ([]JobInfo, error) {
+func mockLister(jobs ...string) JobLister {
+	return func(_ context.Context, _ string) ([]string, error) {
 		return jobs, nil
 	}
 }
 
 // growingLister returns an empty list on first call, then the full list on subsequent calls.
-func growingLister(firstCall []JobInfo, laterCalls []JobInfo) JobLister {
+func growingLister(firstCall, laterCalls []string) JobLister {
 	var mu sync.Mutex
 	callCount := 0
-	return func(_ context.Context, _ string) ([]JobInfo, error) {
+	return func(_ context.Context, _ string) ([]string, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		callCount++
@@ -140,10 +140,6 @@ func growingLister(firstCall []JobInfo, laterCalls []JobInfo) JobLister {
 		}
 		return laterCalls, nil
 	}
-}
-
-func simpleFactory(dlFn DownloadFunc) DownloadFuncFactory {
-	return func(_ string) DownloadFunc { return dlFn }
 }
 
 // completeOnCall reports "Running" until each job has been polled n times,
@@ -342,11 +338,8 @@ func TestWatchNewerThan(t *testing.T) {
 			nilCB:    true,
 		},
 		{
-			name: "all terminal",
-			lister: mockLister(
-				JobInfo{ID: "j1", Name: "Job1", Status: "Completed"},
-				JobInfo{ID: "j2", Name: "Job2", Status: "Completed"},
-			),
+			name:   "all terminal",
+			lister: mockLister("j1", "j2"),
 			// Both jobs return Completed immediately.
 			status: mockStatusSequence("Completed"),
 			check: func(t *testing.T, log *callbackLog, dlCount int) {
@@ -359,11 +352,8 @@ func TestWatchNewerThan(t *testing.T) {
 			},
 		},
 		{
-			name: "mixed states",
-			lister: mockLister(
-				JobInfo{ID: "j1", Name: "Job1"},
-				JobInfo{ID: "j2", Name: "Job2"},
-			),
+			name:   "mixed states",
+			lister: mockLister("j1", "j2"),
 			// j1 is terminal at once; j2 transitions to Completed on its 2nd call.
 			status: func() StatusFunc {
 				running := completeOnCall(2)
@@ -378,11 +368,8 @@ func TestWatchNewerThan(t *testing.T) {
 			nilCB:    true,
 		},
 		{
-			name: "new job discovery",
-			lister: growingLister(
-				[]JobInfo{{ID: "j1", Name: "Job1"}},
-				[]JobInfo{{ID: "j1", Name: "Job1"}, {ID: "j2", Name: "Job2"}},
-			),
+			name:     "new job discovery",
+			lister:   growingLister([]string{"j1"}, []string{"j1", "j2"}),
 			status:   completeOnCall(2), // all jobs complete on 2nd status check
 			download: noopDownload,
 			check: func(t *testing.T, log *callbackLog, _ int) {
@@ -402,7 +389,7 @@ func TestWatchNewerThan(t *testing.T) {
 		{
 			// All jobs terminal + no new jobs on re-discovery -> exits.
 			name:     "exit condition",
-			lister:   mockLister(JobInfo{ID: "j1", Name: "Job1"}),
+			lister:   mockLister("j1"),
 			status:   mockStatusSequence("Completed"),
 			download: noopDownload,
 			nilCB:    true,
@@ -411,7 +398,7 @@ func TestWatchNewerThan(t *testing.T) {
 		{
 			// Every job is still watched to its end.
 			name:   "last download pass of one job failed",
-			lister: mockLister(JobInfo{ID: "j1", Name: "Job1"}, JobInfo{ID: "j2", Name: "Job2"}),
+			lister: mockLister("j1", "j2"),
 			status: mockStatusSequence("Completed"),
 			download: func(ctx context.Context, jobID string) error {
 				if jobID == "j1" {
@@ -428,7 +415,7 @@ func TestWatchNewerThan(t *testing.T) {
 		},
 		{
 			name:     "earlier download error made good",
-			lister:   mockLister(JobInfo{ID: "j1", Name: "Job1"}),
+			lister:   mockLister("j1"),
 			status:   completeOnCall(2),
 			download: failFirstDownload(),
 		},
@@ -454,8 +441,7 @@ func TestWatchNewerThan(t *testing.T) {
 				download = countingDownload(&dlCount)
 			}
 
-			err := WatchNewerThan(ctx, "ref1", shortConfig(), tc.lister, tc.status,
-				simpleFactory(download), cb)
+			err := WatchNewerThan(ctx, "ref1", shortConfig(), tc.lister, tc.status, download, cb)
 			if got := fmt.Sprint(err); err != nil && got != tc.wantErr || err == nil && tc.wantErr != "" {
 				t.Fatalf("got error %v, want %q", err, tc.wantErr)
 			}

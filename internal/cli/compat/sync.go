@@ -154,7 +154,7 @@ func runCompatNewerThan(cmd *cobra.Command, refJobID, outputDir string, syncInte
 		cfg.Interval = constants.MinWatchInterval
 	}
 
-	lister := func(ctx context.Context, refID string) ([]watch.JobInfo, error) {
+	lister := func(ctx context.Context, refID string) ([]string, error) {
 		refJob, err := client.GetJob(ctx, refID)
 		if err != nil {
 			return nil, fmt.Errorf("failed to get reference job %s: %w", refID, err)
@@ -172,7 +172,7 @@ func runCompatNewerThan(cmd *cobra.Command, refJobID, outputDir string, syncInte
 			return nil, fmt.Errorf("failed to list jobs: %w", err)
 		}
 
-		var result []watch.JobInfo
+		var result []string
 		for _, j := range allJobs {
 			if j.ID == refID {
 				continue
@@ -183,23 +183,16 @@ func runCompatNewerThan(cmd *cobra.Command, refJobID, outputDir string, syncInte
 					continue
 				}
 			}
-			result = append(result, watch.JobInfo{
-				ID:     j.ID,
-				Name:   j.Name,
-				Status: j.JobStatus.Status,
-			})
+			result = append(result, j.ID)
 		}
 		return result, nil
 	}
 
-	dlFactory := func(jID string) watch.DownloadFunc {
-		jobOutdir := filepath.Join(outputDir, fmt.Sprintf("rescale_job_%s", jID))
-		return func(ctx context.Context, _ string) error {
-			opts := compatDownloadOpts{OutputDir: jobOutdir}
-			return compatDownloadByJobID(ctx, jID, opts, client, cc)
-		}
+	downloadFn := func(ctx context.Context, jID string) error {
+		opts := compatDownloadOpts{OutputDir: filepath.Join(outputDir, fmt.Sprintf("rescale_job_%s", jID))}
+		return compatDownloadByJobID(ctx, jID, opts, client, cc)
 	}
 
-	return watch.WatchNewerThan(ctx, refJobID, cfg, lister, compatSyncStatusFn(client), dlFactory,
+	return watch.WatchNewerThan(ctx, refJobID, cfg, lister, compatSyncStatusFn(client), downloadFn,
 		compatSyncCallbacks(cc, "sync error"))
 }

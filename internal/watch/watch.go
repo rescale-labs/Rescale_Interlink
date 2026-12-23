@@ -85,20 +85,9 @@ type StatusFunc func(ctx context.Context, jobID string) (string, error)
 // DownloadFunc runs one download pass for a job (skip-existing semantics).
 type DownloadFunc func(ctx context.Context, jobID string) error
 
-// JobInfo is a lightweight job descriptor returned by a JobLister.
-type JobInfo struct {
-	ID     string
-	Name   string
-	Status string
-}
-
-// JobLister discovers jobs newer than a reference job ID. Called each tick to
-// pick up newly-created jobs.
-type JobLister func(ctx context.Context, referenceJobID string) ([]JobInfo, error)
-
-// DownloadFuncFactory creates a DownloadFunc for a specific job ID. The watch
-// engine caches the result per job so the factory is called at most once per job.
-type DownloadFuncFactory func(jobID string) DownloadFunc
+// JobLister returns the IDs of the jobs newer than a reference job. Called each
+// tick to pick up newly-created jobs.
+type JobLister func(ctx context.Context, referenceJobID string) ([]string, error)
 
 // WatchJob polls a single job until it reaches a terminal status, running a
 // download pass after each status check. Returns nil for Completed with a last
@@ -174,14 +163,13 @@ func WatchJob(ctx context.Context, jobID string, cfg Config, statusFn StatusFunc
 // WatchNewerThan discovers all jobs newer than referenceJobID and watches them
 // until all reach terminal status (and no new jobs appear on re-discovery).
 // Returns an error when the last download pass of any of them failed.
-func WatchNewerThan(ctx context.Context, refJobID string, cfg Config, lister JobLister, statusFn StatusFunc, dlFactory DownloadFuncFactory, cb *Callbacks) error {
+func WatchNewerThan(ctx context.Context, refJobID string, cfg Config, lister JobLister, statusFn StatusFunc, downloadFn DownloadFunc, cb *Callbacks) error {
 	cfg.applyDefaults()
 
 	// Per-job state
-	jobStatus := make(map[string]string)         // last known status
-	jobTerminal := make(map[string]bool)         // reached terminal?
-	jobDownload := make(map[string]DownloadFunc) // cached download closures
-	lastPass := make(map[string]error)           // result of the last download pass
+	jobStatus := make(map[string]string) // last known status
+	jobTerminal := make(map[string]bool) // reached terminal?
+	lastPass := make(map[string]error)   // result of the last download pass
 
 	// Initial discovery
 	jobs, err := lister(ctx, refJobID)
@@ -192,13 +180,12 @@ func WatchNewerThan(ctx context.Context, refJobID string, cfg Config, lister Job
 		return nil
 	}
 
-	for _, j := range jobs {
-		jobStatus[j.ID] = ""
-		jobDownload[j.ID] = dlFactory(j.ID)
+	for _, jobID := range jobs {
+		jobStatus[jobID] = ""
 	}
 
 	// Process all known jobs once immediately
-	processJobs(ctx, jobStatus, jobTerminal, jobDownload, lastPass, statusFn, cb)
+	processJobs(ctx, jobStatus, jobTerminal, lastPass, statusFn, downloadFn, cb)
 
 	// If all terminal after first pass, exit
 	if allTerminal(jobTerminal, jobStatus) {
@@ -220,15 +207,14 @@ func WatchNewerThan(ctx context.Context, refJobID string, cfg Config, lister Job
 				continue
 			}
 
-			for _, j := range newJobs {
-				if _, exists := jobStatus[j.ID]; !exists {
-					jobStatus[j.ID] = ""
-					jobDownload[j.ID] = dlFactory(j.ID)
+			for _, jobID := range newJobs {
+				if _, exists := jobStatus[jobID]; !exists {
+					jobStatus[jobID] = ""
 				}
 			}
 
 			// Process all non-terminal jobs
-			processJobs(ctx, jobStatus, jobTerminal, jobDownload, lastPass, statusFn, cb)
+			processJobs(ctx, jobStatus, jobTerminal, lastPass, statusFn, downloadFn, cb)
 
 			// Exit once every job, including any discovered this tick, is terminal
 			if allTerminal(jobTerminal, jobStatus) {
@@ -239,7 +225,7 @@ func WatchNewerThan(ctx context.Context, refJobID string, cfg Config, lister Job
 }
 
 // processJobs iterates non-terminal jobs: status check, download pass.
-func processJobs(ctx context.Context, statuses map[string]string, terminal map[string]bool, downloads map[string]DownloadFunc, lastPass map[string]error, statusFn StatusFunc, cb *Callbacks) {
+func processJobs(ctx context.Context, statuses map[string]string, terminal map[string]bool, lastPass map[string]error, statusFn StatusFunc, downloadFn DownloadFunc, cb *Callbacks) {
 	for jobID := range statuses {
 		if terminal[jobID] {
 			continue
@@ -257,7 +243,7 @@ func processJobs(ctx context.Context, statuses map[string]string, terminal map[s
 			statuses[jobID] = status
 		}
 
-		dlErr := downloads[jobID](ctx, jobID)
+		dlErr := downloadFn(ctx, jobID)
 		lastPass[jobID] = dlErr
 		cb.downloadPass(jobID, dlErr)
 
