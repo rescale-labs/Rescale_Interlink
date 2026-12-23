@@ -245,27 +245,6 @@ func (m *Manager) dropStorageCreds(match func(*storageCreds) bool) bool {
 	return false
 }
 
-// ForceRefresh forces an immediate credential refresh, bypassing the cache
-// Useful for recovering from token expiration errors or when credentials are known to be invalid
-func (m *Manager) ForceRefresh(ctx context.Context) error {
-	// Warm proxy before credential refresh API call
-	inthttp.WarmupProxyIfNeeded(ctx, m.apiClient.GetConfig())
-
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	s3Creds, azureCreds, err := m.apiClient.GetStorageCredentials(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("failed to force refresh credentials: %w", err)
-	}
-
-	m.s3Credentials = s3Creds
-	m.azureCredentials = azureCreds
-	m.lastCredsRefresh = time.Now()
-
-	return nil
-}
-
 // EnsureFresh proactively refreshes credentials if older than
 // CredentialFreshnessThreshold. Uses double-checked locking to prevent
 // redundant API calls when multiple goroutines detect staleness simultaneously.

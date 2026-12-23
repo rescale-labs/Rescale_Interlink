@@ -31,7 +31,6 @@ type RescaleCredentialProvider struct {
 	fileInfo    *models.CloudFile // Optional: for file-specific credentials
 	mu          sync.RWMutex
 	creds       aws.Credentials
-	lastFetch   time.Time
 }
 
 // NewRescaleCredentialProvider creates a new auto-refreshing credential provider
@@ -90,7 +89,6 @@ func (p *RescaleCredentialProvider) Retrieve(ctx context.Context) (aws.Credentia
 		CanExpire:       true,
 		Expires:         expiresAt,
 	}
-	p.lastFetch = time.Now()
 
 	return p.creds, nil
 }
