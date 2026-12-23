@@ -658,7 +658,9 @@ func (q *Queue) CancelAll() {
 
 // Retry resets a failed or cancelled task and re-queues it for execution.
 // Reuses the same task entry instead of creating a duplicate.
-// Returns the same task ID (not a new one).
+// Returns the same task ID (not a new one). A row with no source stands for no
+// file (a folder that could not be read, a scan that was cancelled) and is
+// refused, so that it keeps what it says.
 //
 // The claim is made in one step with the retryable check, under q.mu: two
 // requests for the same task used to both pass the check and start an executor,
@@ -692,6 +694,10 @@ func (q *Queue) Retry(taskID string) (string, error) {
 	if !task.CanRetry() {
 		q.mu.Unlock()
 		return "", errors.New("task cannot be retried")
+	}
+	if task.Source == "" {
+		q.mu.Unlock()
+		return "", errors.New("there is no single file behind this row; start the upload or download again")
 	}
 	if _, running := q.runningAttempts[taskID]; running {
 		q.claimedRetries[taskID] = struct{}{}
@@ -1325,7 +1331,8 @@ func (q *Queue) CleanupBatch(batchID string) {
 	delete(q.batchStartedAt, batchID)
 }
 
-// RetryFailedInBatch retries all failed tasks in a batch.
+// RetryFailedInBatch retries all failed tasks in a batch. When it could retry
+// none of them it returns why.
 func (q *Queue) RetryFailedInBatch(batchID string) error {
 	q.mu.RLock()
 	var failedTaskIDs []string
@@ -1336,10 +1343,19 @@ func (q *Queue) RetryFailedInBatch(batchID string) error {
 	}
 	q.mu.RUnlock()
 
-	for _, taskID := range failedTaskIDs {
-		_, _ = q.Retry(taskID) // one task that cannot be retried does not stop the rest
+	var refusal error
+	retried := false
+	for _, taskID := range failedTaskIDs { // one task that cannot be retried does not stop the rest
+		if _, err := q.Retry(taskID); err != nil {
+			refusal = err
+		} else {
+			retried = true
+		}
 	}
-	return nil
+	if retried {
+		return nil
+	}
+	return refusal
 }
 
 // ensureBatchTicker starts the batch progress ticker if not already running.

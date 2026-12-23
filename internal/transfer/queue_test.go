@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -817,6 +818,37 @@ func TestRetryFailedInBatch(t *testing.T) {
 		t.Errorf("Expected retried task %s, got %s", t1.ID, executed[0].ID)
 	}
 	_ = t3 // Queued task should not be retried
+}
+
+// A row with no source has no file to run again: a retry is refused with the
+// reason, and the row keeps its own. A batch's retry passes it over, and gives
+// the reason when there was nothing else to retry.
+func TestRetryRefusesARowWithNoFile(t *testing.T) {
+	queue := NewQueue(nil)
+	executor := newMockRetryExecutor()
+	queue.SetRetryExecutor(executor)
+	folder := queue.TrackTransferWithBatch("locked", 0, TaskTypeUpload, "", "", "FileBrowser", "batch1", "Folder")
+	queue.Fail(folder.ID, errors.New("cannot read this folder"))
+
+	const reason = "no single file behind this row"
+	if _, err := queue.Retry(folder.ID); err == nil || !strings.Contains(err.Error(), reason) {
+		t.Errorf("Retry returned %v, want it to say %q", err, reason)
+	}
+	if err := queue.RetryFailedInBatch("batch1"); err == nil || !strings.Contains(err.Error(), reason) {
+		t.Errorf("RetryFailedInBatch with nothing to retry returned %v, want it to say %q", err, reason)
+	}
+
+	file := queue.TrackTransferWithBatch("a.txt", 1, TaskTypeUpload, "/a.txt", "f", "FileBrowser", "batch1", "Folder")
+	queue.Fail(file.ID, errors.New("test error"))
+	if err := queue.RetryFailedInBatch("batch1"); err != nil {
+		t.Errorf("RetryFailedInBatch with a file to retry: %v", err)
+	}
+	if !executor.waitForExecutions(1, 5*time.Second) || executor.getExecuted()[0].ID != file.ID {
+		t.Errorf("retried %v, want the file alone", executor.getExecuted())
+	}
+	if row, _ := queue.GetTask(folder.ID); row.State != TaskFailed || row.Error.Error() != "cannot read this folder" {
+		t.Errorf("the folder's row is %s: %v, want it as it was", row.State, row.Error)
+	}
 }
 
 func TestBatchProgressSuppressesIndividual(t *testing.T) {
