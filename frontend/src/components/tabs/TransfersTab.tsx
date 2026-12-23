@@ -620,7 +620,9 @@ const TransferRow = memo(function TransferRow({ task, onCancel, onRetry, indent 
   const statusInfo = getStatusInfo(task.state)
   const StatusIcon = statusInfo.icon
   const isActive = ['queued', 'initializing', 'active', 'paused'].includes(task.state)
-  const canRetry = ['failed', 'cancelled'].includes(task.state)
+  // The daemon retries failed files only, and all of a job's at once.
+  const isDaemon = task.sourceLabel === 'Daemon'
+  const canRetry = task.state === 'failed' || (task.state === 'cancelled' && !isDaemon)
 
   // Truncate name if too long
   const displayName = task.name.length > 30 ? task.name.slice(0, 27) + '...' : task.name
@@ -700,6 +702,7 @@ const TransferRow = memo(function TransferRow({ task, onCancel, onRetry, indent 
         {canRetry && (
           <button
             onClick={() => onRetry(task.id)}
+            title={isDaemon ? 'Retries every failed file of this job' : undefined}
             className="flex items-center gap-1 px-2 py-1 text-xs text-blue-600 hover:bg-blue-100 dark:hover:bg-blue-900/30 rounded"
           >
             <ArrowPathIcon className="w-4 h-4" />

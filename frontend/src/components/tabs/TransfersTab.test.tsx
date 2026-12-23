@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { TransfersTab } from './TransfersTab'
 import { wailsapp } from '../../../wailsjs/go/models'
 import { useTransferStore } from '../../stores'
@@ -16,6 +16,8 @@ const app = vi.hoisted(() => ({
     queued: 0, initializing: 0, active: 0, paused: 0, completed: 0, failed: 0, cancelled: 0, total: 0,
   })),
   GetDaemonTransferSnapshot: vi.fn(),
+  RetryFailedInDaemonBatch: vi.fn(() => Promise.resolve()),
+  RetryTransfer: vi.fn(() => Promise.resolve('')),
 }))
 vi.mock('../../../wailsjs/go/wailsapp/App', () => app)
 
@@ -71,5 +73,24 @@ describe('TransfersTab auto-download failures', () => {
 
     expect(await screen.findByText('2 downloads failed: insufficient disk space.')).toBeInTheDocument()
     expect(screen.getAllByText('No disk space')).toHaveLength(2)
+  })
+
+  it('retries a failed file through the daemon, and says what else that retries', async () => {
+    showDaemon({ tasks: [failedTask('a', 1_790_000_002_000)] })
+
+    const retry = await screen.findByRole('button', { name: 'Retry' })
+    expect(retry).toHaveAttribute('title', 'Retries every failed file of this job')
+    fireEvent.click(retry)
+
+    expect(app.RetryFailedInDaemonBatch).toHaveBeenCalledWith('daemon-batch')
+    expect(app.RetryTransfer).not.toHaveBeenCalled()
+  })
+
+  // The daemon's retry leaves cancelled files alone, so the button would do nothing.
+  it('offers no Retry on a cancelled file', async () => {
+    showDaemon({ tasks: [{ ...failedTask('a', 1_790_000_002_000), state: 'cancelled', error: '' }] })
+
+    expect(await screen.findByText('Cancelled')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
   })
 })

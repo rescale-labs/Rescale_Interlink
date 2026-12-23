@@ -555,13 +555,13 @@ export const useTransferStore = create<TransferStore>((set, get) => ({
 
   retryTransfer: async (taskId: string) => {
     try {
-      // Daemon retry is batch-scoped; individual task retry falls back to local
-      // engine only. Daemon-initiated tasks retry via the daemon's batch retry
-      // mechanism (next poll cycle reruns failed jobs) rather than per-task.
       const task = get().tasks.find(t => t.id === taskId)
       if (task?.sourceLabel === 'Daemon') {
-        // No daemon-side single-task retry; no-op for now.
-        return null
+        // The daemon retries by batch only, so the job's other failed files are
+        // retried with this one. The row's Retry button says so.
+        await App.RetryFailedInDaemonBatch(task.batchID ?? '')
+        get().fetchDaemonSnapshot()
+        return taskId
       }
       const newTaskId = await App.RetryTransfer(taskId)
       get().fetchUngroupedTasks()
