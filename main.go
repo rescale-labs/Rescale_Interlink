@@ -3,7 +3,7 @@
 //
 // - No args + display available → GUI mode
 // - No args + no display → CLI help
-// - --gui → GUI mode; a CLI command beside it is refused
+// - --gui → GUI mode; a CLI command beside it is not run
 // - --cli → CLI mode (force): the rest of the command line is the CLI's
 // - CLI subcommands/flags → CLI mode
 //
@@ -73,7 +73,7 @@ func main() {
 		os.Setenv("RESCALE_TIMING", "1")
 	}
 
-	gui, args, err := launch.Mode(os.Args)
+	gui, args := launch.Mode(os.Args)
 	os.Args = args // without --cli and --gui, when --cli chose the CLI
 
 	// Compat mode detection (before GUI/CLI mode check)
@@ -86,10 +86,6 @@ func main() {
 		return
 	}
 
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-		os.Exit(1)
-	}
 	if !gui {
 		// CLI mode - use the proper CLI root command with all persistent flags
 		if err := cli.Execute(); err != nil {

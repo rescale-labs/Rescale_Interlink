@@ -3,11 +3,9 @@
 package launch
 
 import (
-	"fmt"
 	"os"
 	"runtime"
 	"slices"
-	"strings"
 )
 
 // Mode reads --gui and --cli, the app's own two flags, from its command line
@@ -17,21 +15,17 @@ import (
 // whatever else is there, and rest is then the command line without the two
 // flags, which the CLI does not know; otherwise rest is args.
 //
-// The window runs no command, so one typed with --gui is an error rather than
-// left undone without a word.
-func Mode(args []string) (gui bool, rest []string, err error) {
+// The window reads no arguments. What stands beside --gui is passed over rather
+// than refused: on Windows the app has no console, so a refusal would show only
+// as a window that does not open.
+func Mode(args []string) (gui bool, rest []string) {
 	switch {
 	case slices.Contains(args, "--cli"):
-		return false, slices.DeleteFunc(slices.Clone(args), func(arg string) bool { return arg == "--cli" || arg == "--gui" }), nil
+		return false, slices.DeleteFunc(slices.Clone(args), func(arg string) bool { return arg == "--cli" || arg == "--gui" })
 	case slices.Contains(args, "--gui"):
-		for _, arg := range args[1:] {
-			if !strings.HasPrefix(arg, "-") {
-				return true, args, fmt.Errorf("--gui opens the app's window, which runs no command, so %q would be ignored; leave out --gui to run it", arg)
-			}
-		}
-		return true, args, nil
+		return true, args
 	case len(args) > 1:
-		return false, args, nil
+		return false, args
 	}
-	return runtime.GOOS != "linux" || os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "", args, nil
+	return runtime.GOOS != "linux" || os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "", args
 }
