@@ -13,6 +13,7 @@ import type {
   QueuedJob,
   PersistedActiveRun,
 } from '../types/run'
+import { useConfigStore } from './configStore'
 import { makePendingJobRow } from '../utils/jobs'
 import { computeStageStats } from '../utils/stageStats'
 import { EVENT_NAMES, type StateChangeEventDTO, type LogEventDTO, type CompleteEventDTO } from '../types/events'
@@ -679,6 +680,9 @@ async function startQueuedJobWithRetry(maxAttempts = 5) {
     try {
       const status = await App.GetRunStatus()
       if (status.state === 'running') continue // EndRun hasn't cleared yet
+
+      const saveError = await useConfigStore.getState().waitForSave()
+      if (saveError) throw new Error(saveError)
 
       // Safe to start
       if (queuedJob.runType === 'single') {

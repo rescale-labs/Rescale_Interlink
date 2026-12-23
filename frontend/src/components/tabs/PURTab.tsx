@@ -1572,6 +1572,12 @@ export function PURTab() {
             </div>
           )}
 
+          {errorMessage && (
+            <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded text-red-700 dark:text-red-400 text-sm">
+              {errorMessage}
+            </div>
+          )}
+
           {queueStatus && (
             <div className={clsx(
               'mb-3 p-2 text-sm rounded',

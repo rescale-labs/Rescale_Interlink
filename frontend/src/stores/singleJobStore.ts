@@ -6,6 +6,7 @@ import * as App from '../../wailsjs/go/wailsapp/App'
 import { wailsapp } from '../../wailsjs/go/models'
 import type { JobSpec, JobRow } from '../types/jobs'
 import { makePendingJobRow } from '../utils/jobs'
+import { useConfigStore } from './configStore'
 import { DEFAULT_JOB_TEMPLATE } from './jobStore'
 
 // Single job workflow states
@@ -37,6 +38,7 @@ interface SingleJobStore {
   localFiles: string[]
   remoteFileIds: string[]
   error: string | null
+  startError: string | null // Why the submit step did not start the job; gone once the step is left
   fileInfoMap: Record<string, FileInfo>
 
   // UI state
@@ -76,6 +78,7 @@ export const useSingleJobStore = create<SingleJobStore>((set, get) => ({
   localFiles: [],
   remoteFileIds: [],
   error: null,
+  startError: null,
   fileInfoMap: {},
 
   showTemplateBuilder: false,
@@ -83,7 +86,7 @@ export const useSingleJobStore = create<SingleJobStore>((set, get) => ({
   showSaveMenu: false,
   showRemoteFilePicker: false,
 
-  setState: (s) => set({ state: s }),
+  setState: (s) => set({ state: s, startError: null }),
   setJob: (j) => set({ job: j }),
   setInputMode: (m) => set({
     inputMode: m,
@@ -136,7 +139,13 @@ export const useSingleJobStore = create<SingleJobStore>((set, get) => ({
     const { job, inputMode, directory, localFiles, remoteFileIds, isInputsValid } = get()
     if (!isInputsValid()) return null
 
-    set({ error: null, state: 'executing' })
+    set({ error: null, startError: null, state: 'executing' })
+
+    const saveError = await useConfigStore.getState().waitForSave()
+    if (saveError) {
+      set({ startError: saveError, state: 'inputsReady' })
+      return null
+    }
 
     try {
       const input = {
@@ -206,6 +215,7 @@ export const useSingleJobStore = create<SingleJobStore>((set, get) => ({
       localFiles: [],
       remoteFileIds: [],
       error: null,
+      startError: null,
       fileInfoMap: {},
       showTemplateBuilder: false,
       showLoadMenu: false,

@@ -1,13 +1,13 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import { SingleJobTab } from './SingleJobTab'
-import { useRunStore } from '../../stores'
+import { useConfigStore, useRunStore } from '../../stores'
 import { useSingleJobStore } from '../../stores/singleJobStore'
 import type { JobRow } from '../../types/jobs'
 import type { RunState } from '../../types/run'
 import { computeStageStats } from '../../utils/stageStats'
 import * as App from '../../../wailsjs/go/wailsapp/App'
-import type { wailsapp } from '../../../wailsjs/go/models'
+import { wailsapp } from '../../../wailsjs/go/models'
 
 afterEach(() => {
   cleanup()
@@ -164,5 +164,28 @@ describe('SingleJobTab loading job settings from a file', () => {
     fireEvent.click(screen.getByRole('button', { name: 'SGE Script' }))
 
     expect(await screen.findByText('FAKE: not an SGE script')).toBeInTheDocument()
+  })
+})
+
+describe('SingleJobTab starting a job whose settings were refused', () => {
+  it('stays on the review step and shows why nothing started, until the step is left', async () => {
+    let refuse!: (err: Error) => void
+    vi.mocked(App.UpdateConfig).mockReturnValueOnce(new Promise((_, reject) => { refuse = reject }))
+    useConfigStore.setState({ config: new wailsapp.ConfigDTO({}) })
+    useSingleJobStore.setState({ state: 'jobConfigured', directory: '/scratch/Sim_A' })
+
+    render(<SingleJobTab />)
+    const exclude = screen.getByPlaceholderText('*.tmp,*.log')
+    fireEvent.change(exclude, { target: { value: '*.bak' } })
+    fireEvent.blur(exclude)
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Job' }))
+    refuse(new Error('FAKE: refused'))
+
+    expect(await screen.findByText(/^The run was not started because .*FAKE: refused/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(screen.queryByText(/The run was not started/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Submit Job' })).toBeInTheDocument()
   })
 })

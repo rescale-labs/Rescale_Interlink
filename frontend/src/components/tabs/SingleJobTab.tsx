@@ -62,6 +62,7 @@ export function SingleJobTab() {
   const localFiles = useSingleJobStore((s) => s.localFiles)
   const remoteFileIds = useSingleJobStore((s) => s.remoteFileIds)
   const error = useSingleJobStore((s) => s.error)
+  const startError = useSingleJobStore((s) => s.startError)
   const fileInfoMap = useSingleJobStore((s) => s.fileInfoMap)
   const showTemplateBuilder = useSingleJobStore((s) => s.showTemplateBuilder)
   const showLoadMenu = useSingleJobStore((s) => s.showLoadMenu)
@@ -803,6 +804,12 @@ export function SingleJobTab() {
               {queueStatus === 'starting' && 'Starting queued job...'}
               {queueStatus === 'started' && 'Queued job started successfully.'}
               {queueStatus.startsWith('failed') && `Queue failed: ${queueStatus.replace('failed: ', '')}`}
+            </div>
+          )}
+
+          {startError && (
+            <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded text-red-700 dark:text-red-400 text-sm">
+              {startError}
             </div>
           )}
 

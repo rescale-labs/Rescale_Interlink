@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import { PURTab } from './PURTab'
-import { useJobStore, useRunStore, DEFAULT_JOB_TEMPLATE } from '../../stores'
+import { useConfigStore, useJobStore, useRunStore, DEFAULT_JOB_TEMPLATE } from '../../stores'
+import { wailsapp } from '../../../wailsjs/go/models'
 import type { JobRow } from '../../types/jobs'
 import { computeStageStats } from '../../utils/stageStats'
 
@@ -16,6 +17,8 @@ const app = vi.hoisted(() => ({
   SelectMultipleFiles: vi.fn(),
   SelectDirectory: vi.fn(),
   GetLocalFilesInfo: vi.fn(),
+  UpdateConfig: vi.fn(),
+  StartBulkRunWithOptions: vi.fn(),
 }))
 
 vi.mock('../../../wailsjs/go/wailsapp/App', () => app)
@@ -36,7 +39,7 @@ afterEach(() => {
   cleanup()
   vi.clearAllMocks()
   useJobStore.setState({
-    workflowState: 'initial', scannedJobs: [], jobRows: [],
+    workflowState: 'initial', scannedJobs: [], jobRows: [], errorMessage: '',
     scanOptions: initialScanOptions, purRunOptions: initialPURRunOptions,
   })
   useRunStore.setState({ activeRun: null, purViewMode: 'auto' })
@@ -336,5 +339,26 @@ describe('PURTab results for unconfirmed creations', () => {
 
     expect(screen.getByText('Pipeline Complete!')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /jobs? failed/i })).toBeNull()
+  })
+})
+
+describe('PURTab starting a run whose settings were refused', () => {
+  it('stays on the step with the settings and shows why nothing started', async () => {
+    let refuse!: (err: Error) => void
+    app.UpdateConfig.mockReturnValueOnce(new Promise((_, reject) => { refuse = reject }))
+    useConfigStore.setState({ config: new wailsapp.ConfigDTO({ tarWorkers: 4 }) })
+    useJobStore.setState({ workflowState: 'jobsValidated', scannedJobs: [{ ...DEFAULT_JOB_TEMPLATE }] })
+
+    render(<PURTab />)
+    const [tarWorkers] = screen.getAllByRole('spinbutton')
+    fireEvent.change(tarWorkers, { target: { value: '-1' } })
+    fireEvent.blur(tarWorkers)
+    fireEvent.click(screen.getByRole('button', { name: 'Start Pipeline' }))
+    refuse(new Error('tar_workers must be at least 1 (got -1)'))
+
+    expect(await screen.findByText(/^The run was not started because .*tar_workers must be at least 1/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Start Pipeline' })).toBeInTheDocument()
+    expect(screen.getAllByRole('spinbutton')[0]).toHaveValue(-1)
+    expect(app.StartBulkRunWithOptions).not.toHaveBeenCalled()
   })
 })

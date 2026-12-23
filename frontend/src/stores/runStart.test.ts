@@ -1,0 +1,190 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useConfigStore } from './configStore'
+import { DEFAULT_JOB_TEMPLATE, useJobStore } from './jobStore'
+import { useRunStore } from './runStore'
+import { useSingleJobStore } from './singleJobStore'
+import { wailsapp } from '../../wailsjs/go/models'
+
+const runtime = vi.hoisted(() => ({ handlers: new Map<string, (data: unknown) => void>() }))
+vi.mock('../../wailsjs/runtime/runtime', () => ({
+  EventsOn: (name: string, cb: (data: unknown) => void) => {
+    runtime.handlers.set(name, cb)
+    return () => {}
+  },
+}))
+
+const app = vi.hoisted(() => ({
+  UpdateConfig: vi.fn(),
+  SaveConfig: vi.fn(),
+  GetConfig: vi.fn(() => Promise.resolve({ tarWorkers: 4 })),
+  GetCredentialSource: vi.fn(() => Promise.resolve({})),
+  StartBulkRunWithOptions: vi.fn(() => Promise.resolve('run_1')),
+  StartSingleJob: vi.fn(() => Promise.resolve('single_1')),
+  GetRunStatus: vi.fn(() => Promise.resolve({ state: 'idle' })),
+  GetJobRows: vi.fn(() => Promise.resolve([])),
+}))
+vi.mock('../../wailsjs/go/wailsapp/App', () => app)
+
+const job = { ...DEFAULT_JOB_TEMPLATE, jobName: 'job_1' }
+
+// Queues a run behind an active one, which then ends: the queued run starts by itself.
+const startQueued = (queuedJob: ReturnType<typeof useRunStore.getState>['queuedJob']) => {
+  useRunStore.getState().setupEventListeners()
+  useRunStore.getState().registerRun('run_0', 'pur', 1, [])
+  useRunStore.setState({ queuedJob })
+  runtime.handlers.get('interlink:complete')!({ totalJobs: 1, successJobs: 1, failedJobs: 0, unconfirmedJobs: 0 })
+}
+
+// Every way a run starts, the call it makes, and where it says why it did not.
+const starts = [
+  {
+    name: 'Start Pipeline',
+    start: () => {
+      useJobStore.setState({ workflowState: 'jobsValidated', scannedJobs: [job], jobRows: [] })
+      void useJobStore.getState().startBulkRun()
+    },
+    call: app.StartBulkRunWithOptions,
+    refusal: () => useJobStore.getState().errorMessage,
+    step: () => useJobStore.getState().workflowState,
+    stepAfterRefusal: 'jobsValidated',
+  },
+  {
+    name: 'Submit Job',
+    start: () => {
+      useSingleJobStore.setState({ state: 'inputsReady', job, inputMode: 'directory', directory: '/scratch/a' })
+      void useSingleJobStore.getState().submitJob()
+    },
+    call: app.StartSingleJob,
+    refusal: () => useSingleJobStore.getState().startError,
+    step: () => useSingleJobStore.getState().state,
+    stepAfterRefusal: 'inputsReady',
+  },
+  {
+    name: 'a queued PUR run',
+    start: () => startQueued({
+      runType: 'pur',
+      input: { jobs: [job], opts: useJobStore.getState().purRunOptions as wailsapp.PURRunOptionsDTO },
+    }),
+    call: app.StartBulkRunWithOptions,
+    refusal: () => useRunStore.getState().queueStatus,
+    step: () => useRunStore.getState().queuedJob,
+    stepAfterRefusal: null,
+  },
+  {
+    name: 'a queued single job',
+    start: () => startQueued({ runType: 'single', input: { job } as wailsapp.SingleJobInputDTO }),
+    call: app.StartSingleJob,
+    refusal: () => useRunStore.getState().queueStatus,
+    step: () => useRunStore.getState().queuedJob,
+    stepAfterRefusal: null,
+  },
+]
+
+// Holds back one answer of the backend until the test gives it.
+function held(call: typeof app.UpdateConfig) {
+  let answer!: { ok: () => void; error: (err: Error) => void }
+  call.mockReturnValueOnce(new Promise<void>((resolve, reject) => {
+    answer = { ok: resolve, error: reject }
+  }))
+  return answer
+}
+
+// Leaving a settings field saves the settings and drops the promise, so a
+// rejection nothing handles would fail these tests.
+function editAndLeaveField() {
+  useConfigStore.getState().updateConfig({ tarWorkers: 8 })
+  void useConfigStore.getState().saveConfig()
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.clearAllMocks()
+  app.UpdateConfig.mockResolvedValue(undefined)
+  app.SaveConfig.mockResolvedValue(undefined)
+  useConfigStore.setState({ config: new wailsapp.ConfigDTO({ tarWorkers: 4 }), _lastSave: Promise.resolve(null) })
+})
+
+afterEach(() => {
+  useRunStore.getState().stopPolling()
+  useRunStore.setState({
+    activeRun: null, completedRuns: [], queuedJob: null, queueStatus: null, _eventListenersSetup: false,
+  })
+  useJobStore.setState({ workflowState: 'initial', errorMessage: '', scannedJobs: [] })
+  useSingleJobStore.getState().reset()
+  vi.useRealTimers()
+})
+
+describe.each(starts)('$name and the settings', ({ start, call, refusal, step, stepAfterRefusal }) => {
+  it('starts only once the save in flight has ended', async () => {
+    const apply = held(app.UpdateConfig)
+    editAndLeaveField()
+    start()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(call).not.toHaveBeenCalled()
+
+    apply.ok()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(call).toHaveBeenCalledTimes(1)
+    expect(app.SaveConfig.mock.invocationCallOrder[0]).toBeLessThan(call.mock.invocationCallOrder[0])
+    expect(app.UpdateConfig).toHaveBeenCalledTimes(1) // no second save
+  })
+
+  // The backend holds the settings on screen then, and runs with those.
+  it('starts when the settings were applied and only writing them to disk failed', async () => {
+    const write = held(app.SaveConfig)
+    editAndLeaveField()
+    start()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(call).not.toHaveBeenCalled()
+
+    write.error(new Error('FAKE: read-only config.csv'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(call).toHaveBeenCalledTimes(1)
+    expect(refusal() ?? '').not.toContain('FAKE')
+  })
+
+  it('does not start when the settings in flight are refused, and says why', async () => {
+    const apply = held(app.UpdateConfig)
+    editAndLeaveField()
+    start()
+    await vi.advanceTimersByTimeAsync(1000)
+    apply.error(new Error('tar_workers must be at least 1 (got -1)'))
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(call).not.toHaveBeenCalled()
+    expect(refusal()).toContain('tar_workers must be at least 1 (got -1)')
+    expect(step()).toBe(stepAfterRefusal)
+  })
+})
+
+// A refusal is quicker than a click, so it is often in by the time Start is
+// handled. The field still shows the refused value then.
+describe('settings refused before the start', () => {
+  const refuseSettings = async () => {
+    app.UpdateConfig.mockRejectedValueOnce(new Error('FAKE: refused'))
+    editAndLeaveField()
+    await vi.advanceTimersByTimeAsync(0)
+  }
+
+  it('stop it until settings are applied, also by a save that fails to write them', async () => {
+    await refuseSettings()
+    starts[0].start()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(app.StartBulkRunWithOptions).not.toHaveBeenCalled()
+
+    app.SaveConfig.mockRejectedValueOnce(new Error('FAKE: disk full'))
+    await expect(useConfigStore.getState().saveConfig()).rejects.toThrow('FAKE: disk full')
+    starts[0].start()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(app.StartBulkRunWithOptions).toHaveBeenCalledTimes(1)
+    expect(useJobStore.getState().errorMessage).toBe('')
+  })
+
+  it('are forgotten once the settings on screen are read back from the backend', async () => {
+    await refuseSettings()
+    expect(await useConfigStore.getState().waitForSave()).toContain('FAKE: refused')
+    await useConfigStore.getState().fetchConfig()
+
+    expect(await useConfigStore.getState().waitForSave()).toBeNull()
+  })
+})

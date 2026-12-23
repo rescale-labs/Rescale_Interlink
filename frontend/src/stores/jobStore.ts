@@ -515,13 +515,14 @@ export const useJobStore = create<JobStore>((set, get) => ({
     if (workflowState === 'jobsValidated' && workflowPath === 'loadCSV') {
       set({
         workflowState: 'pathChosen',
+        errorMessage: '',
         scannedJobs: [],
         jobRows: [],
       })
       return
     }
 
-    set({ workflowState: target })
+    set({ workflowState: target, errorMessage: '' })
 
     // Clear state as we go back
     if (target === 'initial') {
@@ -758,9 +759,16 @@ export const useJobStore = create<JobStore>((set, get) => ({
       return null
     }
 
-    try {
-      set({ workflowState: 'executing' })
+    set({ workflowState: 'executing', errorMessage: '' })
 
+    const saveError = await useConfigStore.getState().waitForSave()
+    if (saveError) {
+      // Back to the step it was started from, which has the settings to correct.
+      set({ workflowState: 'jobsValidated', errorMessage: saveError })
+      return null
+    }
+
+    try {
       const runId = await App.StartBulkRunWithOptions(
         scannedJobs,
         get().purRunOptions as wailsapp.PURRunOptionsDTO,

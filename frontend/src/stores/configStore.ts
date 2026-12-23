@@ -27,9 +27,16 @@ interface ConfigState {
   fetchCredentialSource: () => Promise<void>;
   updateConfig: (updates: Partial<wailsapp.ConfigDTO>) => void;
   saveConfig: () => Promise<void>;
+  // Waits for the last save to end. Resolves to null, or to why no run may start:
+  // the backend did not take the settings on screen and would run with others.
+  waitForSave: () => Promise<string | null>;
   clearSavedAPIKey: () => Promise<wailsapp.ClearSavedAPIKeyResultDTO>;
   loadConfigFromFile: (path: string) => Promise<void>;
   testConnection: () => Promise<void>;
+
+  // Internal. Ends with the last save, and never rejects: null when the backend
+  // took the settings, written to disk or not, else why it refused them.
+  _lastSave: Promise<string | null>;
 }
 
 // The one guard for every path that replaces the effective API key: a typed key,
@@ -54,6 +61,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
   lastConnectionTest: null,
   isLoading: false,
   isSaving: false,
+  _lastSave: Promise.resolve(null),
 
   fetchConfig: async () => {
     set({ isLoading: true });
@@ -63,7 +71,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         App.GetCredentialSource(),
       ]);
       syncCatalogsToAPIKey(config.apiKey || '');
-      set({ config, credentialSource, isLoading: false });
+      set({ config, credentialSource, isLoading: false, _lastSave: Promise.resolve(null) });
     } catch {
       set({ isLoading: false });
     }
@@ -118,20 +126,35 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
     set(stateUpdates);
   },
 
-  saveConfig: async () => {
+  saveConfig: () => {
     const { config } = get();
-    if (!config) return;
+    if (!config) return Promise.resolve();
 
     set({ isSaving: true });
-    try {
-      await App.UpdateConfig(config);
-      await App.SaveConfig();
-      await get().fetchCredentialSource();
-      set({ isSaving: false });
-    } catch (err) {
-      set({ isSaving: false });
-      throw err;
-    }
+    let applied = false;
+    const save = (async () => {
+      try {
+        await App.UpdateConfig(config);
+        applied = true;
+        await App.SaveConfig();
+        await get().fetchCredentialSource();
+      } finally {
+        set({ isSaving: false });
+      }
+    })();
+    set({
+      _lastSave: save.then(
+        () => null,
+        (err) => applied ? null : err instanceof Error ? err.message : String(err),
+      ),
+    });
+    return save;
+  },
+
+  waitForSave: async () => {
+    const refusal = await get()._lastSave;
+    return refusal && `The run was not started because the settings were not accepted: ${refusal}. ` +
+      'Correct this, leave the settings field to apply it, then start the run again.';
   },
 
   clearSavedAPIKey: async () => {
@@ -149,6 +172,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         workspaceName: null,
         connectionError: null,
         isSaving: false,
+        _lastSave: Promise.resolve(null),
       });
       return result;
     } catch (err) {
