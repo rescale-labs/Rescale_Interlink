@@ -13,15 +13,7 @@ import {
 } from '@heroicons/react/24/outline'
 import { useJobStore, JobSpec, DEFAULT_JOB_TEMPLATE, AnalysisCode, Project } from '../../stores'
 import * as App from '../../../wailsjs/go/wailsapp/App'
-
-interface TemplateInfo {
-  name: string
-  path: string
-  software: string
-  hardware: string
-  modTime: string
-  job?: JobSpec
-}
+import type { wailsapp } from '../../../wailsjs/go/models'
 
 interface TemplateBuilderProps {
   isOpen: boolean
@@ -219,7 +211,7 @@ export function TemplateBuilder({ isOpen, initialTemplate, onClose, onSave }: Te
     setLicenseAutoSwitchHint(null)
   }, [licenseType])
 
-  const [savedTemplates, setSavedTemplates] = useState<TemplateInfo[]>([])
+  const [savedTemplates, setSavedTemplates] = useState<wailsapp.TemplateInfoDTO[]>([])
   const [showSavedTemplates, setShowSavedTemplates] = useState(false)
   const [saveTemplateName, setSaveTemplateName] = useState('')
   const [showSaveDialog, setShowSaveDialog] = useState(false)
@@ -286,7 +278,7 @@ export function TemplateBuilder({ isOpen, initialTemplate, onClose, onSave }: Te
     }
   }, [])
 
-  const handleLoadSavedTemplate = useCallback((templateInfo: TemplateInfo) => {
+  const handleLoadSavedTemplate = useCallback((templateInfo: wailsapp.TemplateInfoDTO) => {
     if (!templateInfo.job) return
     applyTemplate(templateInfo.job)
     setShowSavedTemplates(false)

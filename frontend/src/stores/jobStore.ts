@@ -8,48 +8,24 @@ import { useConfigStore } from './configStore'
 import type { WorkflowState, WorkflowPath, JobSpec, JobRow } from '../types/jobs'
 import { makePendingJobRow, normalizeJobSpec } from '../utils/jobs'
 
-// Core type from API
-export interface CoreType {
-  code: string
-  name: string
-  displayOrder: number
-  isActive: boolean
-  cores: number[]
-}
+// The entries of the account catalogs are the generated binding types; see
+// JobSpec in types/jobs.ts for why. AnalysisCode is spelled out because its
+// binding type also has a conversion method, which a mapped object lacks.
+export type CoreType = wailsapp.CoreTypeDTO
 
-// Analysis code from API
 export interface AnalysisCode {
   code: string
   name: string
   description: string
   vendorName: string
-  versions: AnalysisVersion[]
+  versions: wailsapp.AnalysisVersionDTO[]
 }
 
-export interface AnalysisVersion {
-  id: string
-  version: string
-  versionCode: string
-  allowedCoreTypes: string[]
-}
+export type Automation = wailsapp.AutomationDTO
 
-// Automation from API
-export interface Automation {
-  id: string
-  name: string
-  description: string
-  executeOn: string
-  scriptName: string
-}
-
-// Project from API. remainingAmounts are the platform's own budget lines
+// remainingAmounts are the platform's own budget lines
 // ("(no budget)", "All: My budget ($100.00 available)") — display strings.
-export interface Project {
-  id: string
-  name: string
-  isDefault: boolean
-  remainingAmounts: string[]
-}
+export type Project = wailsapp.ProjectDTO
 
 // Everything one API key's account answered with: the four lists, the flags that
 // say a scan was attempted and whatever each scan reported. Kept as a single

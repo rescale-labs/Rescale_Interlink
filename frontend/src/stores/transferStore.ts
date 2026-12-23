@@ -47,29 +47,7 @@ export interface Enumeration {
   foldersCreated?: number   // Folders created so far
 }
 
-export interface TransferBatch {
-  batchID: string
-  batchLabel: string
-  direction: string
-  sourceLabel: string
-  total: number
-  queued: number
-  active: number
-  completed: number
-  failed: number
-  cancelled: number
-  totalBytes: number
-  progress: number
-  speed: number
-  totalKnown: boolean // True when scan complete, total is final
-  filesPerSec: number // File completion rate (windowed)
-  etaSeconds: number // Estimated time remaining (-1 = unknown)
-  discoveredTotal: number // Files discovered by scan
-  discoveredBytes: number // Bytes discovered by scan
-  startedAtUnix: number // Batch start time (Unix seconds)
-  skipped: number // Entries the walker skipped (junctions, unresolvable links)
-  cancelRequested: boolean // User cancelled this batch (stays true for its lifetime)
-}
+export type TransferBatch = wailsapp.TransferBatchDTO
 
 // Extended transfer task with UI state
 export interface TransferTask extends wailsapp.TransferTaskDTO {
