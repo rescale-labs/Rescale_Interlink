@@ -106,7 +106,6 @@ func TestLoadConfigCSV(t *testing.T) {
 	}
 }
 
-// MergeWithFlags delegates to MergeWithFlagsAndTokenFile with no token file.
 // API-key precedence is TestMergeWithFlagsAndTokenFile's job; this covers the
 // flag application for URL and proxy settings. APIKey is only asserted where
 // the --api-key flag is set, because it is the one source that outranks a
@@ -146,7 +145,7 @@ func TestMergeWithFlags(t *testing.T) {
 			t.Setenv("HTTPS_PROXY", "")
 
 			cfg := tt.config
-			cfg.MergeWithFlags(tt.apiKey, tt.apiURL, tt.proxyMode, tt.proxyHost, tt.proxyPort)
+			cfg.MergeWithFlagsAndTokenFile(tt.apiKey, "", tt.apiURL, tt.proxyMode, tt.proxyHost, tt.proxyPort)
 
 			if tt.apiKey != "" && cfg.APIKey != tt.want.APIKey {
 				t.Errorf("APIKey = %q, want %q", cfg.APIKey, tt.want.APIKey)
@@ -202,7 +201,7 @@ func TestEnvironmentVariables(t *testing.T) {
 	t.Setenv("RESCALE_API_URL", "https://env.com")
 
 	cfg := &Config{}
-	cfg.MergeWithFlags("", "", "", "", 0)
+	cfg.MergeWithFlagsAndTokenFile("", "", "", "", "", 0)
 
 	if cfg.APIKey != "env_key" {
 		t.Errorf("APIKey from env = %q, want %q", cfg.APIKey, "env_key")
@@ -212,7 +211,7 @@ func TestEnvironmentVariables(t *testing.T) {
 	}
 
 	// Flags should override env
-	cfg.MergeWithFlags("flag_key", "", "", "", 0)
+	cfg.MergeWithFlagsAndTokenFile("flag_key", "", "", "", "", 0)
 	if cfg.APIKey != "flag_key" {
 		t.Errorf("APIKey with flag = %q, want %q", cfg.APIKey, "flag_key")
 	}

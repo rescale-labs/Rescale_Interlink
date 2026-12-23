@@ -386,12 +386,6 @@ func sameKey(values ...string) bool {
 	return true
 }
 
-// MergeWithFlags merges config with command-line flags and environment variables
-// Priority: flags > token-file > environment > defaults
-func (c *Config) MergeWithFlags(apiKey, apiBaseURL, proxyMode, proxyHost string, proxyPort int) {
-	c.MergeWithFlagsAndTokenFile(apiKey, "", apiBaseURL, proxyMode, proxyHost, proxyPort)
-}
-
 // MergeWithFlagsAndTokenFile merges config with flags, token file, and environment variables
 // Priority (highest to lowest):
 //  1. --api-key flag (command line)
