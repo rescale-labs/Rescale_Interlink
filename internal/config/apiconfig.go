@@ -11,9 +11,10 @@ import (
 	"gopkg.in/ini.v1"
 )
 
-// APIConfig holds the platform URL, notification settings, and the legacy
-// on-disk API key. Prefer ResolveAPIKey() for the key: this file is only one
-// of its sources.
+// APIConfig is what Interlink still reads from the apiconfig file of an older
+// version: the API key it kept there. Prefer ResolveAPIKey() for the key: this
+// file is only one of its sources. LoadCompatProfile reads the same file for
+// compat mode's profiles.
 //
 // Config file location:
 //   - Windows: %APPDATA%\Rescale\Interlink\apiconfig
@@ -21,28 +22,10 @@ import (
 //
 // INI format:
 //
-//	[interlink.notifications]
-//	enabled = true
-//	show_download_complete = true
-//	show_download_failed = true
-//
-// NOTE: API key is read from this file for backwards compatibility with older versions
-// that stored keys here. New code should use config.ResolveAPIKey() which prefers
-// the token file.
-// Platform URL comes from the main config.csv or defaults to https://platform.rescale.com
+//	[rescale]
+//	api_key = <key>
 type APIConfig struct {
-	// PlatformURL is kept for backwards compatibility with existing apiconfig files.
-	// New code should use the main config's APIBaseURL instead.
-	// Deprecated: will be removed in future version.
-	PlatformURL string `ini:"platform_url"`
-
-	// APIKey is kept for backwards compatibility with existing apiconfig files.
-	// New code should use config.ResolveAPIKey() instead.
-	// Deprecated: will be removed in future version.
-	APIKey string `ini:"api_key"`
-
-	// Notification settings
-	Notifications NotificationConfig
+	APIKey string
 }
 
 // NotificationConfig contains settings for desktop notifications.
@@ -100,36 +83,24 @@ func APIConfigPathForUser(userProfileDir string) string {
 	return filepath.Join(userProfileDir, ".config", "rescale", "apiconfig")
 }
 
-// NewAPIConfig creates a new APIConfig with default values.
-func NewAPIConfig() *APIConfig {
-	return &APIConfig{
-		PlatformURL: "https://platform.rescale.com",
-		Notifications: NotificationConfig{
-			Enabled:              true,
-			ShowDownloadComplete: true,
-			ShowDownloadFailed:   true,
-		},
-	}
-}
-
 // LoadAPIConfig loads configuration from an INI file.
-// If the file doesn't exist, returns a config with default values and no error.
+// If the file doesn't exist, returns an empty config and no error.
 // If the file exists but is invalid, returns an error.
 func LoadAPIConfig(path string) (*APIConfig, error) {
-	cfg := NewAPIConfig()
+	cfg := &APIConfig{}
 
 	// If no path provided, use default
 	if path == "" {
 		var err error
 		path, err = DefaultAPIConfigPath()
 		if err != nil {
-			return cfg, nil // Return defaults if we can't determine path
+			return cfg, nil // Return an empty config if we can't determine path
 		}
 	}
 
 	// Check if file exists
 	if _, err := os.Stat(path); os.IsNotExist(err) {
-		return cfg, nil // Return defaults if config doesn't exist
+		return cfg, nil // Return an empty config if the file doesn't exist
 	}
 
 	// Load INI file
@@ -138,17 +109,7 @@ func LoadAPIConfig(path string) (*APIConfig, error) {
 		return nil, fmt.Errorf("failed to load apiconfig: %w", err)
 	}
 
-	// Parse [rescale] section
-	rescaleSection := iniFile.Section("rescale")
-	cfg.PlatformURL = rescaleSection.Key("platform_url").MustString(cfg.PlatformURL)
-	cfg.APIKey = rescaleSection.Key("api_key").String()
-
-	// Parse [interlink.notifications] section
-	notifySection := iniFile.Section("interlink.notifications")
-	cfg.Notifications.Enabled = notifySection.Key("enabled").MustBool(true)
-	cfg.Notifications.ShowDownloadComplete = notifySection.Key("show_download_complete").MustBool(true)
-	cfg.Notifications.ShowDownloadFailed = notifySection.Key("show_download_failed").MustBool(true)
-
+	cfg.APIKey = iniFile.Section("rescale").Key("api_key").String()
 	return cfg, nil
 }
 

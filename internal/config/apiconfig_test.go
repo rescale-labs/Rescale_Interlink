@@ -7,26 +7,7 @@ import (
 	"testing"
 )
 
-func TestNewAPIConfig(t *testing.T) {
-	cfg := NewAPIConfig()
-
-	// Check defaults
-	if cfg.PlatformURL != "https://platform.rescale.com" {
-		t.Errorf("expected default PlatformURL to be https://platform.rescale.com, got %s", cfg.PlatformURL)
-	}
-	if !cfg.Notifications.Enabled {
-		t.Error("expected Notifications.Enabled to default to true")
-	}
-	if !cfg.Notifications.ShowDownloadComplete {
-		t.Error("expected Notifications.ShowDownloadComplete to default to true")
-	}
-	if !cfg.Notifications.ShowDownloadFailed {
-		t.Error("expected Notifications.ShowDownloadFailed to default to true")
-	}
-}
-
 func TestLoadAPIConfig(t *testing.T) {
-	defaults := NewAPIConfig().Notifications
 	tests := []struct {
 		name string
 		// content, when set, is written to a temp apiconfig, or to the default
@@ -35,26 +16,18 @@ func TestLoadAPIConfig(t *testing.T) {
 		atDefault  bool
 		path       string
 		wantErr    bool
-		wantURL    string
 		wantAPIKey string
-		wantNotify *NotificationConfig // nil: the defaults
 	}{
 		{
-			// A missing file is not an error: the defaults stand in.
-			name:    "nonexistent path returns defaults",
-			path:    "/path/that/does/not/exist/apiconfig",
-			wantURL: "https://platform.rescale.com",
+			// A missing file is not an error: it holds no key.
+			name: "nonexistent path returns an empty config",
+			path: "/path/that/does/not/exist/apiconfig",
 		},
 		{
-			name:      "empty path reads the default location",
-			content:   "[rescale]\nplatform_url = https://test.rescale.com\n",
-			atDefault: true,
-			wantURL:   "https://test.rescale.com",
-		},
-		{
-			name:       "notification settings load",
-			content:    "[interlink.notifications]\nenabled = true\nshow_download_complete = false\nshow_download_failed = true\n",
-			wantNotify: &NotificationConfig{Enabled: true, ShowDownloadComplete: false, ShowDownloadFailed: true},
+			name:       "empty path reads the default location",
+			content:    "[rescale]\napi_key = default-location-key\n",
+			atDefault:  true,
+			wantAPIKey: "default-location-key",
 		},
 		{
 			name:    "invalid INI is an error",
@@ -62,18 +35,11 @@ func TestLoadAPIConfig(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name: "partial config loads the rescale section",
-			content: `[rescale]
-platform_url = https://partial.rescale.com
-api_key = partial-key
-`,
-			wantURL: "https://partial.rescale.com", wantAPIKey: "partial-key",
-		},
-		{
-			// Legacy api_key values are still read for backwards compatibility.
-			name:    "legacy api_key is read",
-			content: "[rescale]\nplatform_url = https://test.rescale.com\napi_key = legacy-key-value\n",
-			wantURL: "https://test.rescale.com", wantAPIKey: "legacy-key-value",
+			// The key an older version kept is read, among its other settings.
+			name: "legacy api_key is read",
+			content: "[rescale]\nplatform_url = https://test.rescale.com\napi_key = legacy-key-value\n" +
+				"\n[interlink.notifications]\nenabled = true\n",
+			wantAPIKey: "legacy-key-value",
 		},
 	}
 
@@ -116,18 +82,8 @@ api_key = partial-key
 			if cfg == nil {
 				t.Fatal("LoadAPIConfig should return a config, not nil")
 			}
-			if tt.wantURL != "" && cfg.PlatformURL != tt.wantURL {
-				t.Errorf("PlatformURL = %q, want %q", cfg.PlatformURL, tt.wantURL)
-			}
-			if tt.wantAPIKey != "" && cfg.APIKey != tt.wantAPIKey {
+			if cfg.APIKey != tt.wantAPIKey {
 				t.Errorf("APIKey = %q, want %q", cfg.APIKey, tt.wantAPIKey)
-			}
-			wantNotify := defaults
-			if tt.wantNotify != nil {
-				wantNotify = *tt.wantNotify
-			}
-			if cfg.Notifications != wantNotify {
-				t.Errorf("Notifications = %+v, want %+v", cfg.Notifications, wantNotify)
 			}
 		})
 	}
