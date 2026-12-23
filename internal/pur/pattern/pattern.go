@@ -168,14 +168,9 @@ func validatePatternForIteration(pattern *PatternInfo) bool {
 	return numVal <= 9999
 }
 
-// IterateCommandPatterns iterates all valid patterns in a command
-// Args:
-//   - templateCommand: The original command from template
-//   - templateIndex: The index found in the template JobName (or 1 if none)
-//   - targetIndex: The target index for this row
-//
-// Returns: Updated command with patterns replaced
-func IterateCommandPatterns(templateCommand string, templateIndex, targetIndex int) string {
+// IterateCommandPatterns returns the template's command with the number in each
+// valid pattern replaced by targetIndex, the index of this row.
+func IterateCommandPatterns(templateCommand string, targetIndex int) string {
 	if templateCommand == "" {
 		return templateCommand
 	}

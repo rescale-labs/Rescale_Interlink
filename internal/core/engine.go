@@ -398,8 +398,6 @@ func (e *Engine) ScanToSpecs(template models.JobSpec, opts ScanOptions) ([]model
 
 	sort.Strings(validDirs)
 
-	// Extract template job index for pattern iteration
-	templateIdx := pattern.ExtractIndexFromJobName(template.JobName)
 	baseJobName := strings.TrimSuffix(template.JobName, "_1")
 
 	// Generate JobSpecs directly (instead of CSV rows)
@@ -434,7 +432,7 @@ func (e *Engine) ScanToSpecs(template models.JobSpec, opts ScanOptions) ([]model
 
 		// Iterate command patterns if requested
 		if opts.IteratePatterns {
-			job.Command = pattern.IterateCommandPatterns(template.Command, templateIdx, dirNum)
+			job.Command = pattern.IterateCommandPatterns(template.Command, dirNum)
 		}
 
 		if opts.TarSubpath != "" {

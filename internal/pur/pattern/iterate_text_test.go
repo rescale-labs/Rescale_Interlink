@@ -8,8 +8,8 @@ func TestIterateCommandPatterns_NonASCIIText(t *testing.T) {
 		"café run_1.sh":        "café run_7.sh",
 		"run_1.sh --label été": "run_7.sh --label été",
 	} {
-		if got := IterateCommandPatterns(command, 1, 7); got != want {
-			t.Errorf("IterateCommandPatterns(%q, 1, 7) = %q, want %q", command, got, want)
+		if got := IterateCommandPatterns(command, 7); got != want {
+			t.Errorf("IterateCommandPatterns(%q, 7) = %q, want %q", command, got, want)
 		}
 	}
 }

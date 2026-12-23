@@ -123,7 +123,7 @@ Examples:
 				fmt.Printf("\nTemplate index (from job name %q): %d\n", tmpl.JobName, templateIdx)
 				fmt.Println("\nPreview of iteration:")
 				for _, idx := range []int{1, 2, 3, 5, 10} {
-					iterated := pattern.IterateCommandPatterns(tmpl.Command, templateIdx, idx)
+					iterated := pattern.IterateCommandPatterns(tmpl.Command, idx)
 					fmt.Printf("  index=%d: %s\n", idx, iterated)
 				}
 				return nil
@@ -187,7 +187,6 @@ Examples:
 			}
 
 			// Convert ScanResults to JobSpecs
-			templateIdx := pattern.ExtractIndexFromJobName(tmpl.JobName)
 			var jobs []models.JobSpec
 			for _, r := range results {
 				job := tmpl
@@ -199,7 +198,7 @@ Examples:
 
 				// Iterate command patterns if requested
 				if iteratePatterns {
-					job.Command = pattern.IterateCommandPatterns(tmpl.Command, templateIdx, r.DirNumber)
+					job.Command = pattern.IterateCommandPatterns(tmpl.Command, r.DirNumber)
 				}
 
 				jobs = append(jobs, job)

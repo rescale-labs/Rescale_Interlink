@@ -166,97 +166,85 @@ func TestDetectNumericPatterns(t *testing.T) {
 
 func TestIterateCommandPatterns(t *testing.T) {
 	tests := []struct {
-		name        string
-		command     string
-		templateIdx int
-		currentIdx  int
-		expected    string
+		name       string
+		command    string
+		currentIdx int
+		expected   string
 	}{
 		{
-			name:        "Preserve padding 001",
-			command:     "process_001.py",
-			templateIdx: 1,
-			currentIdx:  10,
-			expected:    "process_010.py",
+			name:       "Preserve padding 001",
+			command:    "process_001.py",
+			currentIdx: 10,
+			expected:   "process_010.py",
 		},
 		{
-			name:        "Preserve padding 01",
-			command:     "data_01.txt",
-			templateIdx: 1,
-			currentIdx:  5,
-			expected:    "data_05.txt",
+			name:       "Preserve padding 01",
+			command:    "data_01.txt",
+			currentIdx: 5,
+			expected:   "data_05.txt",
 		},
 		{
-			name:        "Single digit",
-			command:     "run_1.sh",
-			templateIdx: 1,
-			currentIdx:  9,
-			expected:    "run_9.sh",
+			name:       "Single digit",
+			command:    "run_1.sh",
+			currentIdx: 9,
+			expected:   "run_9.sh",
 		},
 		{
-			name:        "Multiple patterns",
-			command:     "run_1.sh && data_01.txt",
-			templateIdx: 1,
-			currentIdx:  5,
-			expected:    "run_5.sh && data_05.txt",
+			name:       "Multiple patterns",
+			command:    "run_1.sh && data_01.txt",
+			currentIdx: 5,
+			expected:   "run_5.sh && data_05.txt",
 		},
 		{
-			name:        "No patterns (python3)",
-			command:     "python3 script.py",
-			templateIdx: 1,
-			currentIdx:  5,
-			expected:    "python3 script.py",
+			name:       "No patterns (python3)",
+			command:    "python3 script.py",
+			currentIdx: 5,
+			expected:   "python3 script.py",
 		},
 		{
-			name:        "Template index 5 to current 10",
-			command:     "process_005.py",
-			templateIdx: 5,
-			currentIdx:  10,
-			expected:    "process_010.py",
+			name:       "Padding 005 to a two-digit number",
+			command:    "process_005.py",
+			currentIdx: 10,
+			expected:   "process_010.py",
 		},
 
 		// A number followed by more text, not just an extension.
 		{
-			name:        "Complex filename with number then text",
-			command:     "Run_335_Fluid_Meas.avg.snc",
-			templateIdx: 335,
-			currentIdx:  400,
-			expected:    "Run_400_Fluid_Meas.avg.snc",
+			name:       "Complex filename with number then text",
+			command:    "Run_335_Fluid_Meas.avg.snc",
+			currentIdx: 400,
+			expected:   "Run_400_Fluid_Meas.avg.snc",
 		},
 		{
-			name:        "Padded number with trailing text",
-			command:     "Sim_010_Output_Data.avg.snc",
-			templateIdx: 10,
-			currentIdx:  25,
-			expected:    "Sim_025_Output_Data.avg.snc",
+			name:       "Padded number with trailing text",
+			command:    "Sim_010_Output_Data.avg.snc",
+			currentIdx: 25,
+			expected:   "Sim_025_Output_Data.avg.snc",
 		},
 		{
-			name:        "Dash separator with trailing text",
-			command:     "Case-005-Pressure-Results.dat",
-			templateIdx: 5,
-			currentIdx:  12,
-			expected:    "Case-012-Pressure-Results.dat",
+			name:       "Dash separator with trailing text",
+			command:    "Case-005-Pressure-Results.dat",
+			currentIdx: 12,
+			expected:   "Case-012-Pressure-Results.dat",
 		},
 		// Every pattern on every line of a multiline command is iterated.
 		{
-			name:        "Multiline command with multiple patterns",
-			command:     "solver --input Run_001_Mesh.inp\n--output Run_001_Results.csv",
-			templateIdx: 1,
-			currentIdx:  5,
-			expected:    "solver --input Run_005_Mesh.inp\n--output Run_005_Results.csv",
+			name:       "Multiline command with multiple patterns",
+			command:    "solver --input Run_001_Mesh.inp\n--output Run_001_Results.csv",
+			currentIdx: 5,
+			expected:   "solver --input Run_005_Mesh.inp\n--output Run_005_Results.csv",
 		},
 		{
-			name:        "Multiline with mixed pattern types",
-			command:     "preprocess data_10.txt\nsolver Run_10_Output_Data.avg.snc\npostprocess result_10.csv",
-			templateIdx: 10,
-			currentIdx:  20,
-			expected:    "preprocess data_20.txt\nsolver Run_20_Output_Data.avg.snc\npostprocess result_20.csv",
+			name:       "Multiline with mixed pattern types",
+			command:    "preprocess data_10.txt\nsolver Run_10_Output_Data.avg.snc\npostprocess result_10.csv",
+			currentIdx: 20,
+			expected:   "preprocess data_20.txt\nsolver Run_20_Output_Data.avg.snc\npostprocess result_20.csv",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := IterateCommandPatterns(tt.command, tt.templateIdx, tt.currentIdx)
+			result := IterateCommandPatterns(tt.command, tt.currentIdx)
 			if result != tt.expected {
 				t.Errorf("IterateCommandPatterns() = %q, want %q", result, tt.expected)
 			}
