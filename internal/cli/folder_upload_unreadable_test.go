@@ -142,6 +142,26 @@ func TestUploadDirPassesOverASystemFolderItCannotRead(t *testing.T) {
 	}
 }
 
+// Merging into a folder that is there leaves the files it holds alone, with
+// --sequential too: the platform would keep a second file of each name.
+func TestUploadDirMergeSkipsExistingFiles(t *testing.T) {
+	overwriteEverything(t)
+	uploadFileFn = func(_ context.Context, p upload.UploadParams) (*models.CloudFile, error) {
+		t.Errorf("%s was uploaded again", filepath.Base(p.LocalPath))
+		return &models.CloudFile{ID: "FAKEID"}, nil
+	}
+	for _, flags := range [][]string{{"-m"}, {"--sequential", "-m"}, {"--sequential", "--skip-existing"}} {
+		t.Run(strings.Join(flags, " "), func(t *testing.T) {
+			useFolderTreeAPI(t, &folderTreeAPI{children: map[string][]string{"lib": {"tree"}}})
+			e := transferRun{}.runCommand(t, "rescale-int folders upload-dir", newFoldersUploadDirCmd(),
+				append([]string{treeWithModes(t, []string{"a.txt"}, nil), "--parent-id", "lib"}, flags...)...)
+			if want := "  Files ignored:      1 (already existed)\n"; e.err != nil || !strings.Contains(e.printed, want) {
+				t.Errorf("the command returned %v and printed\n%s\nwant %q", e.err, e.printed, want)
+			}
+		})
+	}
+}
+
 // overwriteEverything makes every file of an upload meet a remote one of its
 // name, with the ID remote-<name>, and answers Overwrite for one test.
 func overwriteEverything(t *testing.T) {

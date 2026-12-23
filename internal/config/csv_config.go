@@ -67,7 +67,8 @@ type Config struct {
 	//   - Makes 1 API call per file (RegisterFile only)
 	//   - Faster: ~2.3 hours for 13,440 files
 	//
-	// When true (SAFE MODE - enabled with --check-conflicts flag):
+	// When true (SAFE MODE - enabled with --check-conflicts, or with --sequential and
+	// --merge-folder-conflicts):
 	//   - Check if files exist before uploading
 	//   - Present conflict options BEFORE starting upload
 	//   - Makes 1-2 API calls per file (a cached folder listing + RegisterFile)

@@ -272,7 +272,6 @@ Examples:
 				return err
 			}
 			cfg := apiClient.GetConfig()
-			cfg.CheckConflictsBeforeUpload = checkConflicts
 
 			ctx := GetContext()
 
@@ -422,6 +421,9 @@ Examples:
 				if mergeFolderConflicts {
 					initialFileMode = FileSkipAll
 				}
+				// Skipping them takes the check: the platform refuses no upload for
+				// a name that is taken, it keeps both files.
+				cfg.CheckConflictsBeforeUpload = checkConflicts || mergeFolderConflicts
 				fileConflictResolver := NewFileConflictResolver(initialFileMode)
 				errorResolver := NewErrorActionResolver(ErrorContinueOnce)
 				uploadResourceMgr := CreateResourceManager()
