@@ -1,6 +1,8 @@
 package paths
 
 import (
+	"errors"
+	"strings"
 	"testing"
 )
 
@@ -92,6 +94,17 @@ func TestResolveCollisions(t *testing.T) {
 			wantCount: 2,
 			wantPaths: []string{"/dest/data.tar_A.gz", "/dest/data.tar_B.gz"},
 		},
+		{
+			// As a folder holds them once an earlier download is uploaded to it.
+			name: "a file already named what a duplicate would get keeps its name",
+			files: []FileForDownload{
+				{FileID: "A", Name: "out.dat", LocalPath: "/dest/out.dat", Size: 100},
+				{FileID: "B", Name: "out.dat", LocalPath: "/dest/out.dat", Size: 200},
+				{FileID: "C", Name: "out_A.dat", LocalPath: "/dest/out_A.dat", Size: 100},
+			},
+			wantCount: 2,
+			wantPaths: []string{"/dest/out_A_A.dat", "/dest/out_B.dat", "/dest/out_A.dat"},
+		},
 	}
 
 	for _, tt := range tests {
@@ -110,5 +123,26 @@ func TestResolveCollisions(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A refused file takes no path from the others, and an ID that cannot be part of
+// a file name gets its file refused instead of a path.
+func TestResolveCollisionsRefuses(t *testing.T) {
+	files := []FileForDownload{
+		{FileID: "A", Name: "out.dat", LocalPath: "/dest/out.dat"},
+		{FileID: "B", Name: "out.dat", LocalPath: "/dest/out.dat", Refused: errors.New("why")},
+		{FileID: "C", Name: "two.dat", LocalPath: "/dest/two.dat"},
+		{FileID: "../D", Name: "two.dat", LocalPath: "/dest/two.dat"},
+	}
+	ResolveCollisions(files)
+	if files[0].LocalPath != "/dest/out.dat" || files[0].Renamed {
+		t.Errorf("a file beside a refused one of its name went to %s", files[0].LocalPath)
+	}
+	if files[2].LocalPath != "/dest/two_C.dat" || !files[2].Renamed || files[2].Refused != nil {
+		t.Errorf("a duplicate went to %s, refused %v; want its ID in its name", files[2].LocalPath, files[2].Refused)
+	}
+	if err := files[3].Refused; err == nil || !strings.Contains(err.Error(), "invalid file ID from API for two.dat") {
+		t.Errorf("an ID with a path in it: %v at %s, want the file refused", err, files[3].LocalPath)
 	}
 }

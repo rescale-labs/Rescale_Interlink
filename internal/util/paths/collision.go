@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/rescale/rescale-int/internal/validation"
 )
 
 // FileForDownload represents a file to be downloaded with source and destination
@@ -17,9 +19,12 @@ type FileForDownload struct {
 	LocalPath string // Full local destination path
 	Size      int64  // File size in bytes
 
-	// Refused is why the file is not downloaded; its caller sets it for a name
-	// that gives no safe path.
+	// Refused is why the file is not downloaded: its caller sets it for a name
+	// that gives no safe path, and ResolveCollisions for an ID that cannot be
+	// part of one.
 	Refused error
+	// Renamed is set when the file's ID was added to its local name.
+	Renamed bool
 }
 
 // ResolveCollisions takes a list of files and ensures all LocalPaths are unique.
@@ -33,7 +38,8 @@ type FileForDownload struct {
 //   - output_DEF456.zip
 //
 // This prevents concurrent downloads from corrupting each other when writing
-// to the same file path.
+// to the same file path. The names depend on nothing but the files, so a
+// download run again finds the ones it already has.
 //
 // Returns the modified list (same slice, modified in place) and count of files
 // that were involved in collisions.
@@ -66,10 +72,22 @@ func ResolveCollisions(files []FileForDownload) ([]FileForDownload, int) {
 		collisionCount += len(indices)
 		for _, idx := range indices {
 			f := &files[idx]
+			if err := validation.ValidateID(f.FileID); err != nil {
+				f.Refused = fmt.Errorf("invalid file ID from API for %s: %w", validation.QuoteUnsafe(f.Name), err)
+				continue
+			}
 			ext := filepath.Ext(f.LocalPath)
 			base := f.LocalPath[:len(f.LocalPath)-len(ext)]
-			// Insert FileID before extension: "file.zip" -> "file_ABC123.zip"
-			f.LocalPath = fmt.Sprintf("%s_%s%s", base, f.FileID, ext)
+			// Insert FileID before extension: "file.zip" -> "file_ABC123.zip",
+			// and again while that is another file's own name.
+			for {
+				base += "_" + f.FileID
+				f.LocalPath = base + ext
+				if len(pathToIndices[key(f.LocalPath)]) == 0 {
+					break
+				}
+			}
+			f.Renamed = true
 		}
 	}
 
