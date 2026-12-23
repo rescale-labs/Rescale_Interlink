@@ -235,15 +235,40 @@ func DownloadFolderRecursive(
 	// Create local directory structure
 	fmt.Println("📂 Creating local directory structure...")
 	foldersCreated, foldersMerged, foldersSkipped := 0, 0, 0
-	for _, folder := range allFolders {
+	isDir := func(path string) bool {
+		info, err := os.Stat(path)
+		return err == nil && info.IsDir()
+	}
+	// Looked up before any folder is made. A second remote folder of one name,
+	// or on some systems of one but for case, finds the first one's, which is
+	// no conflict to ask about or to skip.
+	existed := make([]bool, len(allFolders))
+	for i, folder := range allFolders {
+		existed[i] = isDir(filepath.Join(rootOutputDir, folder.RelativePath))
+	}
+	skipped := map[string]bool{} // folders left as they are, with all that is in them
+	inSkipped := func(relativePath string) bool {
+		for i := range len(relativePath) {
+			if os.IsPathSeparator(relativePath[i]) && skipped[relativePath[:i]] {
+				return true
+			}
+		}
+		return false
+	}
+	for i, folder := range allFolders {
 		// Validate folder path to prevent escaping output directory
 		if err := validation.ValidatePathInDirectory(folder.RelativePath, rootOutputDir); err != nil {
 			return nil, fmt.Errorf("invalid folder path from API: %w", err)
 		}
 		localPath := filepath.Join(rootOutputDir, folder.RelativePath)
+		// One answer goes for all remote folders of one path, which are next to
+		// each other here: they share the local one, and a question names no more.
+		if skipped[folder.RelativePath] || inSkipped(folder.RelativePath) {
+			foldersSkipped++
+			continue
+		}
 
-		// Check if folder already exists
-		if info, statErr := os.Stat(localPath); statErr == nil && info.IsDir() {
+		if existed[i] && (i == 0 || folder.RelativePath != allFolders[i-1].RelativePath) {
 			action, err := folderConflictResolver.Resolve(func() (FolderDownloadConflictAction, error) {
 				return promptFolderDownloadConflictFn(folder.Name, localPath)
 			})
@@ -254,13 +279,18 @@ func DownloadFolderRecursive(
 			switch action {
 			case FolderDownloadSkipOnce, FolderDownloadSkipAll:
 				foldersSkipped++
-				continue // Skip this folder
+				skipped[folder.RelativePath] = true
+				continue
 			case FolderDownloadAbort:
 				return nil, fmt.Errorf("download aborted by user")
 			case FolderDownloadMergeOnce, FolderDownloadMergeAll:
 				foldersMerged++
 				continue
 			}
+		}
+		if isDir(localPath) {
+			foldersMerged++ // into the one made above
+			continue
 		}
 
 		// Create new folder
@@ -310,6 +340,10 @@ func DownloadFolderRecursive(
 	// without --continue-on-error.
 	items := make([]folderDownloadWorkItem, 0, len(allFiles))
 	for i, file := range files {
+		if inSkipped(allFiles[i].RelativePath) {
+			result.FilesSkipped++
+			continue
+		}
 		if file.Refused != nil {
 			fmt.Fprintf(downloadUI.Writer(), "✗ %v\n", file.Refused)
 			result.FilesFailed++

@@ -411,3 +411,81 @@ func TestDownloadFolderRecursive_ScanCountsEverythingFound(t *testing.T) {
 		}
 	}
 }
+
+// "Skip folder" at the prompt for a subfolder leaves it alone with all that is
+// in it: no file is downloaded into it, replaced or asked about, and no folder
+// is made there. The files beside it are downloaded. A folder the download has
+// made itself, for another remote one of its name, is not asked about, and
+// neither is a second remote folder of the name of one that was there, skipped
+// or merged into.
+func TestFoldersDownloadDirLeavesASkippedFolderAlone(t *testing.T) {
+	contents := map[string]string{
+		"/root/": `{"type":"folder","item":{"id":"data","name":"Data"}},{"type":"folder","item":{"id":"again","name":"Data"}},{"type":"folder","item":{"id":"data2","name":"Data 2"}},` +
+			`{"type":"folder","item":{"id":"one","name":"Twice"}},{"type":"folder","item":{"id":"two","name":"Twice"}},` +
+			`{"type":"folder","item":{"id":"first","name":"Merged"}},{"type":"folder","item":{"id":"second","name":"Merged"}},{"type":"file","item":{"id":"f1","name":"top.dat"}}`,
+		"/data/": `{"type":"folder","item":{"id":"deep","name":"deep"}},{"type":"file","item":{"id":"f2","name":"new.dat"}},{"type":"file","item":{"id":"f3","name":"old.dat","decryptedSize":99}}`,
+		"/deep/": `{"type":"file","item":{"id":"f4","name":"d.dat"}}`, "/data2/": `{"type":"file","item":{"id":"f5","name":"beside.dat"}}`,
+		"/again/": `{"type":"file","item":{"id":"f8","name":"again.dat"}}`,
+		"/one/":   `{"type":"file","item":{"id":"f6","name":"one.dat"}}`, "/two/": `{"type":"file","item":{"id":"f7","name":"two.dat"}}`,
+		"/first/": `{"type":"file","item":{"id":"f9","name":"first.dat"}}`, "/second/": `{"type":"file","item":{"id":"f10","name":"second.dat"}}`,
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		for id, entries := range contents {
+			if strings.Contains(r.URL.Path, id) {
+				fmt.Fprint(w, `{"results":[`+entries+`]}`)
+			}
+		}
+	}))
+	defer server.Close()
+	origMode, origFolder, origFile, origDownload := askFolderDownloadMode, promptFolderDownloadConflictFn, promptDownloadConflictFn, downloadFileFn
+	t.Cleanup(func() {
+		askFolderDownloadMode, promptFolderDownloadConflictFn, promptDownloadConflictFn, downloadFileFn = origMode, origFolder, origFile, origDownload
+	})
+	askFolderDownloadMode = func(string) (FolderDownloadMode, error) { return FolderDownloadModePrompt, nil }
+	var asked []string
+	promptFolderDownloadConflictFn = func(name, _ string) (FolderDownloadConflictAction, error) {
+		asked = append(asked, name)
+		if name == "Data" {
+			return FolderDownloadSkipOnce, nil
+		}
+		return FolderDownloadMergeOnce, nil
+	}
+	promptDownloadConflictFn = func(name, _ string) (DownloadConflictAction, error) {
+		t.Errorf("asked about %s in a skipped folder", name)
+		return DownloadSkipOnce, nil
+	}
+	downloadFileFn = func(_ context.Context, params download.DownloadParams) error {
+		return os.WriteFile(params.LocalPath, []byte("remote"), 0o600)
+	}
+	outDir := t.TempDir()
+	root := filepath.Join(outDir, "ROOT")
+	if err := errors.Join(os.MkdirAll(filepath.Join(root, "Data"), 0o755), os.Mkdir(filepath.Join(root, "Merged"), 0o755)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "Data", "old.dat"), []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var result *DownloadResult
+	var err error
+	captureStderr(t, func() {
+		captureStdout(t, func() {
+			result, err = DownloadFolderRecursive(context.Background(), "root", "ROOT", outDir, false, false, false, false, 1, true, false,
+				api.NewClientForTest(&config.Config{APIBaseURL: server.URL, APIKey: "test"}), logging.NewLoggerWithWriter(io.Discard),
+				resources.NewManager(resources.Config{AutoScale: true, MaxThreads: 4}))
+		})
+	})
+	if err != nil || result.FilesDownloaded != 6 || result.FilesSkipped != 4 || result.FilesFailed != 0 || result.FilesNotStarted != 0 {
+		t.Errorf("result %+v, %v; want 6 files downloaded and 4 skipped", result, err)
+	}
+	if got := strings.Join(asked, ", "); got != "ROOT, Data, Merged" {
+		t.Errorf("asked about %s; want each folder that was there asked about once", got)
+	}
+	if got, _ := os.ReadFile(filepath.Join(root, "Data", "old.dat")); string(got) != "mine" {
+		t.Errorf("the file in the skipped folder now holds %q", got)
+	}
+	if entries, _ := os.ReadDir(filepath.Join(root, "Data")); len(entries) != 1 {
+		t.Errorf("the skipped folder now holds %v, want old.dat alone", entries)
+	}
+}
