@@ -110,7 +110,7 @@ func (p *Provider) getOrCreateAzureClient(ctx context.Context) (*AzureClient, er
 //   - S3 user downloading job outputs stored in Azure
 //   - Azure user downloading job outputs stored in a different Azure account
 //
-// The pattern mirrors S3Provider's getOrCreateS3ClientForFile() for consistency.
+// The pattern mirrors the S3 provider's getOrCreateS3ClientForFile for consistency.
 func (p *Provider) getOrCreateAzureClientForFile(ctx context.Context, fileInfo *models.CloudFile) (*AzureClient, error) {
 	// If no fileInfo provided, fall back to default client (user's storage)
 	if fileInfo == nil {
@@ -119,7 +119,7 @@ func (p *Provider) getOrCreateAzureClientForFile(ctx context.Context, fileInfo *
 
 	// Create a client with file-specific credentials
 	// Note: This client is NOT cached because different files may need different credentials
-	// (same pattern as S3Provider.getOrCreateS3ClientForFile)
+	// (same pattern as the S3 provider's getOrCreateS3ClientForFile)
 	p.azureClientMu.Lock()
 	obs := p.retryObserver
 	p.azureClientMu.Unlock()

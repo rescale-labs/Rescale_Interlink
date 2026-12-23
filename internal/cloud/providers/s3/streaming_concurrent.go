@@ -3,7 +3,7 @@
 // and StreamingPartDownloader interfaces for concurrent streaming uploads/downloads.
 //
 // CBC chaining format for Rescale platform compatibility.
-// Upload metadata uses `iv` field (like legacy format) instead of formatVersion/fileId/partSize.
+// Upload metadata carries `iv` (like legacy format), `streamingformat` and `partsize`.
 // Download supports both legacy and HKDF formats for backward compatibility.
 package s3
 
@@ -509,7 +509,7 @@ func versionFromFirstByte(ctx context.Context, s3Client *S3Client, remotePath st
 
 // DownloadEncryptedRange downloads a specific byte range of the encrypted file from S3.
 // This is used by the concurrent download orchestrator to download individual parts.
-// The range is inclusive: [offset, offset+length).
+// The range is: [offset, offset+length).
 // progressCallback (optional) is called with bytes downloaded for smooth progress.
 // Wraps request+read+close in single retry with progress rollback on failure.
 func (p *Provider) DownloadEncryptedRange(ctx context.Context, remotePath string, offset, length int64, version string, progressCallback func(int64)) ([]byte, string, error) {

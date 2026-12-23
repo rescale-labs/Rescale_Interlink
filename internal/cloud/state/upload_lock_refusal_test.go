@@ -56,7 +56,7 @@ func TestUploadLockRefusalsMatchErrUploadLocked(t *testing.T) {
 		}},
 		{"an owner the system will not answer about", true, func(t *testing.T) string {
 			withProcessLiveness(t, func(int) (processLiveness, error) {
-				return livenessUnknown, errors.New("access is denied")
+				return livenessUnknown, errors.New("not enough memory")
 			})
 			localPath := newSource(t)
 			writeLockFile(t, localPath, record(localPath, 424303, "unanswered"))

@@ -1362,15 +1362,14 @@ func readLockBytes(t *testing.T, localPath string) string {
 }
 
 // TestAcquireUploadLock_RefusesAnOwnerTheSystemWillNotAnswerAbout covers the
-// probe that cannot decide. Windows answers ERROR_ACCESS_DENIED for a live
-// process of another login, an elevated one or a protected one, and reading
-// that as "no such process" lets the next acquirer take a running upload's
-// lock. Only positive evidence of absence may reclaim.
+// probe that cannot decide. It failed without saying whether the process is
+// there, and reading that as "no such process" lets the next acquirer take a
+// running upload's lock. Only positive evidence of absence may reclaim.
 func TestAcquireUploadLock_RefusesAnOwnerTheSystemWillNotAnswerAbout(t *testing.T) {
 	const ownerPID = 424277
 	withProcessLiveness(t, func(pid int) (processLiveness, error) {
 		if pid == ownerPID {
-			return livenessUnknown, errors.New("cannot open the process with PID 424277: Access is denied.")
+			return livenessUnknown, errors.New("cannot open the process with PID 424277: Not enough memory resources are available.")
 		}
 		return livenessAlive, nil
 	})
@@ -1399,7 +1398,7 @@ func TestAcquireUploadLock_RefusesAnOwnerTheSystemWillNotAnswerAbout(t *testing.
 	}
 	for _, want := range []string{
 		fmt.Sprintf("%d", ownerPID), lockHost, lockOwner + "-someone-else",
-		acquired.Format(time.RFC3339), lockFilePath, "Access is denied.",
+		acquired.Format(time.RFC3339), lockFilePath, "Not enough memory resources are available.",
 	} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal %q does not name %q", err, want)

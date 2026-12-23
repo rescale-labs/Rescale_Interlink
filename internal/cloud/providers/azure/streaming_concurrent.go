@@ -3,7 +3,7 @@
 // and StreamingPartDownloader interfaces for concurrent streaming uploads/downloads.
 //
 // CBC chaining format for Rescale platform compatibility.
-// Upload metadata uses `iv` field (like legacy format) instead of formatVersion/fileId/partSize.
+// Upload metadata carries `iv` (like legacy format), `streamingformat` and `partsize`.
 // Download supports both legacy and HKDF formats for backward compatibility.
 package azure
 

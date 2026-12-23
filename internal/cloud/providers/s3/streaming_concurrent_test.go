@@ -20,7 +20,7 @@ import (
 	"github.com/rescale/rescale-int/internal/cloud/transfer"
 )
 
-// TestUploadProgressReaderSeek verifies that uploadProgressReader implements
+// TestUploadProgressReaderSeek verifies that UploadProgressReader implements
 // io.ReadSeeker: it can read all bytes, seek to 0, and re-read the same bytes.
 func TestUploadProgressReaderSeek(t *testing.T) {
 	data := []byte("hello, world — this is test data for seek verification")

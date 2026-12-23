@@ -34,8 +34,7 @@ var _ transfer.PreEncryptUploader = (*Provider)(nil)
 
 // UploadEncryptedFile uploads an already-encrypted file to S3.
 // This implements the PreEncryptUploader interface.
-// The encryption is already done by the orchestrator; this method handles the state.
-// Uses S3Client directly instead of wrapping state.S3Uploader.
+// The encryption is already done by the orchestrator; this method uploads the file.
 func (p *Provider) UploadEncryptedFile(ctx context.Context, params transfer.EncryptedFileUploadParams) (*cloud.UploadResult, error) {
 	// Get or create S3 client
 	s3Client, err := p.getOrCreateS3Client()
@@ -405,8 +404,8 @@ func (p *Provider) uploadEncryptedMultipartConcurrent(ctx context.Context, s3Cli
 		}
 		if resumable {
 			// Verify upload still exists on S3. A check that could not be made
-			// is not an answer: it used to start a fresh upload, throwing away
-			// parts that may all still be there and leaving that upload open.
+			// is not an answer: starting a fresh upload on it would throw away
+			// parts that may all still be there and leave that upload open.
 			live, existsErr := multipartUploadExists(ctx, s3Client, existingState.ObjectKey, existingState.UploadID)
 			if existsErr != nil {
 				return fmt.Errorf("failed to check the interrupted upload of %s: %w", objectKey, existsErr)

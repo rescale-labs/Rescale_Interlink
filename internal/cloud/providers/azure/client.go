@@ -101,7 +101,7 @@ func NewAzureClient(ctx context.Context, storageInfo *models.StorageInfo, apiCli
 		return nil, fmt.Errorf("failed to create HTTP client: %w", err)
 	}
 
-	// Get the global credential manager (for user's default storage)
+	// Get the global credential manager
 	credManager := credentials.GetManager(apiClient)
 
 	// Get initial credentials (using credential manager's cache for both default and file-specific)

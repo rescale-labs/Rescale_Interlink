@@ -36,7 +36,7 @@ type Provider struct {
 }
 
 // NewProvider creates a new S3 provider.
-// The uploader and downloader are lazily initialized on first upload/download.
+// The S3Client is lazily initialized on first use.
 func NewProvider(storageInfo *models.StorageInfo, apiClient *api.Client) (*Provider, error) {
 	if storageInfo == nil {
 		return nil, fmt.Errorf("storageInfo is required")

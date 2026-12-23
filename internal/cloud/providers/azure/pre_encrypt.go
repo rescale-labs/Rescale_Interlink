@@ -37,7 +37,7 @@ var _ transfer.PreEncryptUploader = (*Provider)(nil)
 
 // UploadEncryptedFile uploads an already-encrypted file to Azure.
 // This implements the PreEncryptUploader interface.
-// The encryption is already done by the orchestrator; this method handles the state.
+// The encryption is already done by the orchestrator; this method uploads the file.
 // Uses AzureClient directly.
 func (p *Provider) UploadEncryptedFile(ctx context.Context, params transfer.EncryptedFileUploadParams) (*cloud.UploadResult, error) {
 	// Get or create Azure client

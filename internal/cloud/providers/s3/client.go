@@ -43,14 +43,13 @@ func shouldUseFIPSEndpoint(platformURL string) bool {
 //
 // Thread-safe: All operations are safe for concurrent use.
 //
-// Added fileInfo and apiClient fields for cross-bucket credential refresh.
 // When fileInfo is set, EnsureFreshCredentials uses file-specific credentials instead
 // of the global credential manager's default storage credentials.
 type S3Client struct {
 	client      *s3.Client
 	storageInfo *models.StorageInfo
 	credManager *credentials.Manager
-	apiClient   *api.Client       // For file-specific credential refresh
+	apiClient   *api.Client       // Its base URL decides on the FIPS endpoint
 	fileInfo    *models.CloudFile // For cross-bucket credential fetching (nil for uploads)
 	httpClient  *nethttp.Client   // Shared HTTP client for connection reuse
 	clientMu    sync.Mutex        // Protects client updates during credential refresh
@@ -118,8 +117,8 @@ func NewS3Client(storageInfo *models.StorageInfo, apiClient *api.Client, fileInf
 		client:        client,
 		storageInfo:   storageInfo,
 		credManager:   credManager,
-		apiClient:     apiClient, // Store for file-specific credential refresh
-		fileInfo:      fileInfo,  // Store for cross-bucket downloads
+		apiClient:     apiClient,
+		fileInfo:      fileInfo, // Store for cross-bucket downloads
 		httpClient:    httpClient,
 		retryObserver: retryObserver,
 	}, nil

@@ -597,8 +597,8 @@ func reclaimStaleLock(lockFilePath, localPath string, owner uploadLockState, dat
 // and can carry one uid, and a PID recorded on one of them names a different
 // process — or none — on the other. Neither does anything this program writes
 // down: a home directory mounted on both machines carries one file to both. A
-// record naming no domain was written before v4.9.9, when there was none to
-// name.
+// record naming no domain was written by a release that recorded none, or by a
+// process whose system would not name one.
 func inThisPIDDomain(existing uploadLockState, domain string) bool {
 	return domain != "" && existing.PIDDomain == domain
 }
@@ -616,11 +616,12 @@ func foreignLockError(localPath, lockFilePath string, existing uploadLockState) 
 }
 
 // undecidedLockError refuses a lock whose owner this system would not answer
-// about. A probe that is refused has established nothing: Windows answers access
-// denied for a live process of another login, an elevated one or a protected
-// one, and taking that for "no such process" is what clears a running upload's
-// lock. So the answer is the same as for a lock this process may not judge —
-// who holds it, and the file to delete if nobody does.
+// about. A probe that fails has established nothing, and taking that for "no
+// such process" is what clears a running upload's lock. Being denied access to
+// the process is not such a failure: only a process that is there can deny it,
+// so that owner counts as running. The answer here is the same as for a lock
+// this process may not judge — who holds it, and the file to delete if nobody
+// does.
 func undecidedLockError(localPath, lockFilePath string, existing uploadLockState, err error) error {
 	return lockRefusal{fmt.Errorf("upload of %s is locked by PID %d on host %s as user %s since %s, "+
 		"and this system will not say whether that process is still running (%v); "+
