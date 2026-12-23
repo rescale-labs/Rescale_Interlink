@@ -148,14 +148,15 @@ func (e *Engine) GetConfig() *config.Config {
 // that a reader sees all of a change or none of it. change runs under the
 // engine's lock: it must be quick, and replace a list rather than edit it.
 //
-// It reports whether the change asks for a new API client, which the caller
-// then gets from RefreshAPIClient.
+// It reports whether the settings now ask for another API client than the one
+// in use, which the caller then gets from RefreshAPIClient. After a refresh that
+// failed, the same settings ask again.
 func (e *Engine) ChangeConfig(change func(cfg *config.Config)) (needsAPIClient bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	next := *e.config
 	change(&next)
-	needsAPIClient = !sameAPIClient(e.config, &next)
+	needsAPIClient = !sameAPIClient(e.apiClient.GetConfig(), &next)
 	e.config = &next
 	return needsAPIClient
 }

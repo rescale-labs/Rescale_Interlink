@@ -111,3 +111,45 @@ func TestRefreshHoldsNoLockWhileItBuildsTheClient(t *testing.T) {
 		t.Error("the settings could not be changed while the client was being built")
 	}
 }
+
+// A refresh that fails leaves the engine with the client of the earlier
+// settings, so applying the same settings again asks for a client again; once
+// one was built, they do not. Neither does any other setting, from the first
+// client on.
+func TestSettingsAskForAClientUntilTheyHaveOne(t *testing.T) {
+	engine, err := NewEngine(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asks := func(when string, want bool, change func(cfg *config.Config)) {
+		t.Helper()
+		if got := engine.ChangeConfig(change); got != want {
+			t.Errorf("%s: asks for a new client = %v, want %v", when, got, want)
+		}
+	}
+	otherWorkers := func(cfg *config.Config) { cfg.UploadWorkers++ }
+	asks("another worker count at start-up", false, otherWorkers)
+
+	unreachable := httptest.NewServer(nil)
+	unreachable.Close()
+	throughProxy := func(cfg *config.Config) {
+		cfg.ProxyMode, cfg.ProxyHost = "basic", "127.0.0.1"
+		cfg.ProxyPort = unreachable.Listener.Addr().(*net.TCPAddr).Port
+		cfg.ProxyUser, cfg.ProxyPassword, cfg.ProxyWarmup = "user", "password", true
+	}
+	asks("a proxy", true, throughProxy)
+	if err := engine.RefreshAPIClient(); err == nil {
+		t.Fatal("the refresh succeeded through a proxy that is not there")
+	}
+	asks("the same proxy after a refresh that failed", true, throughProxy)
+
+	withoutWarmup := func(cfg *config.Config) { throughProxy(cfg); cfg.ProxyWarmup = false }
+	asks("no warm-up", true, withoutWarmup)
+	client, err := api.NewClient(engine.GetConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine.useAPIClient(client)
+	asks("the same settings after a refresh that succeeded", false, withoutWarmup)
+	asks("another worker count after it", false, otherWorkers)
+}
