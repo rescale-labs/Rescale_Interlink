@@ -1,11 +1,15 @@
 package wailsapp
 
 import (
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rescale/rescale-int/internal/config"
 )
@@ -19,7 +23,7 @@ func TestCredentialSourceEnvironmentIsNotSaved(t *testing.T) {
 		t.Fatalf("expected environment source, got (%q, %q)", apiKey, source)
 	}
 
-	app := &App{config: &config.Config{APIKey: apiKey}}
+	app := appWithSettings(t, config.Config{APIKey: apiKey})
 	dto := app.GetCredentialSource()
 	if dto.Source != "environment" {
 		t.Fatalf("expected credential source environment, got %q", dto.Source)
@@ -41,7 +45,7 @@ func TestClearSavedAPIKeyFallsBackToEnvironment(t *testing.T) {
 		t.Fatalf("WriteTokenFile: %v", err)
 	}
 
-	app := &App{config: &config.Config{APIKey: "saved-key"}}
+	app := appWithSettings(t, config.Config{APIKey: "saved-key"})
 	result, err := app.ClearSavedAPIKey()
 	if err != nil {
 		t.Fatalf("ClearSavedAPIKey: %v", err)
@@ -49,8 +53,8 @@ func TestClearSavedAPIKeyFallsBackToEnvironment(t *testing.T) {
 	if !result.Removed {
 		t.Fatal("expected saved token removal")
 	}
-	if app.config.APIKey != "env-key" {
-		t.Fatalf("expected config to fall back to env key, got %q", app.config.APIKey)
+	if key := app.settings().APIKey; key != "env-key" {
+		t.Fatalf("expected config to fall back to env key, got %q", key)
 	}
 	if result.CredentialSource.Source != "environment" {
 		t.Fatalf("expected environment source after clear, got %q", result.CredentialSource.Source)
@@ -60,11 +64,49 @@ func TestClearSavedAPIKeyFallsBackToEnvironment(t *testing.T) {
 	}
 }
 
+// The settings changed after "Clear saved API key" reach the runs, as the ones
+// changed before it do: the clearing rebuilds the engine's API client, and
+// leaves the app and the engine with the same settings.
+func TestSettingsReachRunsAfterClearingTheSavedKey(t *testing.T) {
+	setIsolatedUserConfigEnv(t)
+	t.Setenv("RESCALE_API_KEY", "env-key")
+	if err := config.WriteTokenFile(config.GetDefaultTokenPath(), "saved-key"); err != nil {
+		t.Fatal(err)
+	}
+	// The new client asks the platform for the user's profile. A proxy on this
+	// machine that refuses every request keeps that one from leaving it.
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusProxyAuthRequired)
+	}))
+	defer proxy.Close()
+	app := appWithSettings(t, config.Config{APIKey: "saved-key", APIBaseURL: "https://platform.rescale.com",
+		ProxyMode: "basic", ProxyHost: "127.0.0.1", ProxyPort: proxy.Listener.Addr().(*net.TCPAddr).Port,
+		TarWorkers: 4, UploadWorkers: 4, JobWorkers: 4})
+
+	if _, err := app.ClearSavedAPIKey(); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(10 * time.Second); app.engine.API().GetConfig().APIKey != "env-key"; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the engine's API client does not use the key from the environment")
+		}
+	}
+	dto := app.GetConfig()
+	dto.TarWorkers = 7
+	if err := app.UpdateConfig(dto); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := app.runConfig(nil)
+	if err != nil || cfg.TarWorkers != 7 || cfg.APIKey != "env-key" {
+		t.Errorf("a run would use %d tar workers and key %q (%v), want 7 and the environment's", cfg.TarWorkers, cfg.APIKey, err)
+	}
+}
+
 func TestCredentialSourceWarning_NotShownOnNonWindows(t *testing.T) {
 	setIsolatedUserConfigEnv(t)
 	t.Setenv("RESCALE_API_KEY", "env-key")
 
-	app := &App{config: &config.Config{APIKey: "env-key"}}
+	app := appWithSettings(t, config.Config{APIKey: "env-key"})
 	dto := app.GetCredentialSource()
 
 	if runtime.GOOS == "windows" {

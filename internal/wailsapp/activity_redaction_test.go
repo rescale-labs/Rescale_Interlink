@@ -48,7 +48,9 @@ func TestGUICarriesNoCredentials(t *testing.T) {
 		}
 	}
 	// A configured URL the connection test refuses, which a pasted link can sign.
-	a.config = &config.Config{APIKey: "k", APIBaseURL: "https://acct.blob.core.windows.net/c/f?sp=r&sig=SECRETSIGNATURE"}
+	a.engine.ChangeConfig(func(cfg *config.Config) {
+		cfg.APIKey, cfg.APIBaseURL = "k", "https://acct.blob.core.windows.net/c/f?sp=r&sig=SECRETSIGNATURE"
+	})
 	connection := a.TestConnection().Error
 	if !strings.Contains(connection, "invalid platform URL") {
 		t.Errorf("the connection test says %q, want why it failed", connection)

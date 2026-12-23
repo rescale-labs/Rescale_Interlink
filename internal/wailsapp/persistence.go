@@ -27,11 +27,12 @@ import (
 //   - StartDaemon, ReloadDaemonConfig (handoffs).
 //   - SaveDaemonConfig (persistence is the point).
 func (a *App) ensureAllConfigPersisted() error {
-	if a.config == nil {
+	cfg := a.settings()
+	if cfg == nil {
 		return nil
 	}
 
-	if err := config.SaveConfigCSV(a.config, config.GetDefaultConfigPath()); err != nil {
+	if err := config.SaveConfigCSV(cfg, config.GetDefaultConfigPath()); err != nil {
 		return fmt.Errorf("%s: %w", ipc.CanonicalText[ipc.CodeConfigInvalid], err)
 	}
 
@@ -40,7 +41,7 @@ func (a *App) ensureAllConfigPersisted() error {
 		return nil
 	}
 
-	if a.config.APIKey == "" {
+	if cfg.APIKey == "" {
 		if removed, err := removeSavedAPIKeyTokenFiles(); err != nil {
 			return fmt.Errorf("%s: failed to remove stale token file: %w",
 				ipc.CanonicalText[ipc.CodeConfigInvalid], err)
@@ -51,10 +52,10 @@ func (a *App) ensureAllConfigPersisted() error {
 	}
 
 	existing, _ := config.ReadTokenFile(tokenPath)
-	if existing == a.config.APIKey {
+	if existing == cfg.APIKey {
 		return nil
 	}
-	if err := config.WriteTokenFile(tokenPath, a.config.APIKey); err != nil {
+	if err := config.WriteTokenFile(tokenPath, cfg.APIKey); err != nil {
 		return fmt.Errorf("%s: failed to write API key to token file: %w",
 			ipc.CanonicalText[ipc.CodeNoTokenFile], err)
 	}

@@ -124,7 +124,7 @@ func TestCheckForUpdatesPolicyGates(t *testing.T) {
 			resetVersionCache()
 			t.Cleanup(resetVersionCache)
 
-			app := &App{config: &config.Config{APIBaseURL: tt.baseURL}}
+			app := appWithSettings(t, config.Config{APIBaseURL: tt.baseURL})
 			result := app.CheckForUpdates()
 
 			if result.HasUpdate {
@@ -191,7 +191,7 @@ func TestVersionCheckHTTPBehavior(t *testing.T) {
 			resetVersionCache()
 			t.Cleanup(resetVersionCache)
 
-			app := &App{config: &config.Config{APIBaseURL: "https://platform.rescale.com"}}
+			app := appWithSettings(t, config.Config{APIBaseURL: "https://platform.rescale.com"})
 			result := app.CheckForUpdates()
 
 			if tt.wantErr {
@@ -243,7 +243,7 @@ func TestCacheHitPreventsHTTPCall(t *testing.T) {
 	defer server.Close()
 	withGithubAPIURL(t, server.URL)
 
-	app := &App{config: &config.Config{APIBaseURL: "https://platform.rescale.com"}}
+	app := appWithSettings(t, config.Config{APIBaseURL: "https://platform.rescale.com"})
 
 	// Pre-populate cache with a fresh successful result
 	versionCheckCache.mu.Lock()
@@ -288,7 +288,7 @@ func TestConcurrentChecksSingleHTTPCall(t *testing.T) {
 	defer server.Close()
 	withGithubAPIURL(t, server.URL)
 
-	app := &App{config: &config.Config{APIBaseURL: "https://platform.rescale.com"}}
+	app := appWithSettings(t, config.Config{APIBaseURL: "https://platform.rescale.com"})
 
 	var wg sync.WaitGroup
 	results := make([]VersionCheckDTO, 5)

@@ -46,8 +46,14 @@ var (
 // App is the main Wails application struct.
 // All public methods are exposed to the frontend as callable functions.
 type App struct {
-	ctx    context.Context
+	ctx context.Context
+
+	// The engine holds the settings, the only ones there are: read them with
+	// settings, change them with changeConfig.
 	engine *core.Engine
+
+	// config is the engine's current settings struct. changeConfig keeps it so
+	// for StartFolderDownload; everything else reads settings.
 	config *config.Config
 
 	// Event bridge for forwarding EventBus events to frontend
@@ -80,6 +86,42 @@ func (a *App) ensureStateComputer() *service.Computer {
 		a.stateComp = service.DefaultComputer(ipc.NewClient())
 	}
 	return a.stateComp
+}
+
+// settings returns a copy of the current settings, or nil without an engine.
+func (a *App) settings() *config.Config {
+	if a.engine == nil {
+		return nil
+	}
+	return a.engine.GetConfig()
+}
+
+// changeConfig edits the engine's settings. An API client that no longer fits
+// them is rebuilt in the background, since a proxy can take many seconds to
+// warm up.
+func (a *App) changeConfig(change func(cfg *config.Config)) {
+	newKey := false
+	needsAPIClient := a.engine.ChangeConfig(func(cfg *config.Config) {
+		oldKey := cfg.APIKey
+		change(cfg)
+		newKey = cfg.APIKey != oldKey
+		a.config = cfg
+	})
+	if newKey {
+		// The cached catalogs belong to the account the old key named. Test
+		// Connection also clears them, but it is optional: without this,
+		// changing keys and going straight to the job form shows account A's
+		// coretypes and software beside account B's projects.
+		a.clearCatalogCache()
+	}
+	if needsAPIClient {
+		wailsLogger.Info().Msg("API settings changed, updating the engine's client in the background")
+		go func() {
+			if err := a.engine.RefreshAPIClient(); err != nil {
+				wailsLogger.Error().Err(err).Msg("Failed to update the engine's API client")
+			}
+		}()
+	}
 }
 
 // transferService returns the engine's transfer service, or ErrNoEngine or
@@ -241,8 +283,8 @@ func (a *App) startup(ctx context.Context) {
 	}
 
 	// Initialize detailed logging from config
-	if a.config != nil {
-		cloud.SetDetailedLogging(a.config.DetailedLogging)
+	if cfg := a.settings(); cfg != nil {
+		cloud.SetDetailedLogging(cfg.DetailedLogging)
 	}
 
 	// Moves files an earlier version kept elsewhere; safe on every start.

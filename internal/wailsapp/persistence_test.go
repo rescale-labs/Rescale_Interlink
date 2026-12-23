@@ -9,9 +9,9 @@ import (
 	"github.com/rescale/rescale-int/internal/config"
 )
 
-// newTestApp builds a minimal App with an in-memory config and redirects
+// newTestApp builds a minimal App with these settings in memory and redirects
 // persistence to a temp directory.
-func newTestApp(t *testing.T, cfg *config.Config) (*App, string, string) {
+func newTestApp(t *testing.T, cfg config.Config) (*App, string, string) {
 	t.Helper()
 	setIsolatedUserConfigEnv(t)
 
@@ -20,11 +20,11 @@ func newTestApp(t *testing.T, cfg *config.Config) (*App, string, string) {
 	_ = os.MkdirAll(filepath.Dir(configPath), 0700)
 	_ = os.MkdirAll(filepath.Dir(tokenPath), 0700)
 
-	return &App{config: cfg}, configPath, tokenPath
+	return appWithSettings(t, cfg), configPath, tokenPath
 }
 
 func TestEnsureAllConfigPersisted_WritesTokenAndCSV(t *testing.T) {
-	cfg := &config.Config{
+	cfg := config.Config{
 		APIKey:     "test-api-key",
 		APIBaseURL: "https://platform.rescale.com",
 	}
@@ -44,7 +44,7 @@ func TestEnsureAllConfigPersisted_WritesTokenAndCSV(t *testing.T) {
 }
 
 func TestEnsureAllConfigPersisted_Idempotent(t *testing.T) {
-	cfg := &config.Config{APIKey: "same-key", APIBaseURL: "https://platform.rescale.com"}
+	cfg := config.Config{APIKey: "same-key", APIBaseURL: "https://platform.rescale.com"}
 	a, _, tokenPath := newTestApp(t, cfg)
 
 	if err := a.ensureAllConfigPersisted(); err != nil {
@@ -62,7 +62,7 @@ func TestEnsureAllConfigPersisted_Idempotent(t *testing.T) {
 }
 
 func TestEnsureAllConfigPersisted_ClearedKeyRemovesToken(t *testing.T) {
-	cfg := &config.Config{APIKey: "initial", APIBaseURL: "https://platform.rescale.com"}
+	cfg := config.Config{APIKey: "initial", APIBaseURL: "https://platform.rescale.com"}
 	a, _, tokenPath := newTestApp(t, cfg)
 
 	if err := a.ensureAllConfigPersisted(); err != nil {
@@ -73,7 +73,7 @@ func TestEnsureAllConfigPersisted_ClearedKeyRemovesToken(t *testing.T) {
 	}
 
 	// User clears the key in memory.
-	cfg.APIKey = ""
+	a.engine.ChangeConfig(func(cfg *config.Config) { cfg.APIKey = "" })
 
 	if err := a.ensureAllConfigPersisted(); err != nil {
 		t.Fatalf("cleared-key persist: %v", err)
@@ -84,7 +84,7 @@ func TestEnsureAllConfigPersisted_ClearedKeyRemovesToken(t *testing.T) {
 }
 
 func TestEnsureAllConfigPersisted_ProxyPasswordNotPersisted(t *testing.T) {
-	cfg := &config.Config{
+	cfg := config.Config{
 		APIKey:        "some-key",
 		APIBaseURL:    "https://platform.rescale.com",
 		ProxyPassword: "SECRET-PROXY-PASSWORD",
@@ -108,14 +108,14 @@ func TestEnsureAllConfigPersisted_ProxyPasswordNotPersisted(t *testing.T) {
 // value; what the App holds unsaved stays out of it, and the token file stays
 // even though the App's API key field has been cleared.
 func TestSetFlattenJobDownloadSavesOnlyThatOption(t *testing.T) {
-	a, configPath, tokenPath := newTestApp(t, &config.Config{ProxyHost: "saved.example.invalid"})
-	if err := config.SaveConfigCSV(a.config, configPath); err != nil {
+	a, configPath, tokenPath := newTestApp(t, config.Config{ProxyHost: "saved.example.invalid"})
+	if err := config.SaveConfigCSV(a.settings(), configPath); err != nil {
 		t.Fatal(err)
 	}
 	if err := config.WriteTokenFile(tokenPath, "SAVED-KEY"); err != nil {
 		t.Fatal(err)
 	}
-	a.config = &config.Config{ProxyHost: "unsaved.example.invalid"}
+	a.engine.ChangeConfig(func(cfg *config.Config) { cfg.ProxyHost = "unsaved.example.invalid" })
 
 	if err := a.SetFlattenJobDownload(true); err != nil {
 		t.Fatalf("SetFlattenJobDownload: %v", err)
@@ -127,7 +127,7 @@ func TestSetFlattenJobDownloadSavesOnlyThatOption(t *testing.T) {
 	if token, err := config.ReadTokenFile(tokenPath); err != nil || token != "SAVED-KEY" {
 		t.Errorf("token file holds %q (err %v), want it untouched", token, err)
 	}
-	if !a.config.FlattenJobDownload || a.config.ProxyHost != "unsaved.example.invalid" {
-		t.Errorf("the App holds flatten=%v and proxy host %q, want true and the unsaved host", a.config.FlattenJobDownload, a.config.ProxyHost)
+	if cfg := a.settings(); !cfg.FlattenJobDownload || cfg.ProxyHost != "unsaved.example.invalid" {
+		t.Errorf("the App holds flatten=%v and proxy host %q, want true and the unsaved host", cfg.FlattenJobDownload, cfg.ProxyHost)
 	}
 }

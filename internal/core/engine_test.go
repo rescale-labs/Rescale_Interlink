@@ -67,10 +67,11 @@ func TestNewEngine(t *testing.T) {
 }
 
 // TestEngine_Config covers the two ways a config reaches the engine — passed to
-// NewEngine, or swapped in later with UpdateConfig — and reads it back through
-// GetConfig. A zero want field is not asserted.
+// NewEngine, or set later with ChangeConfig and its API client with
+// RefreshAPIClient — and reads it back through GetConfig. A zero want field is
+// not asserted.
 func TestEngine_Config(t *testing.T) {
-	// UpdateConfig asks the platform for the user's profile, and the client takes
+	// The refresh asks the platform for the user's profile, and the client takes
 	// no address but a platform's. A proxy on this machine that refuses every
 	// request keeps that one from leaving it.
 	var proxied atomic.Int32
@@ -83,7 +84,7 @@ func TestEngine_Config(t *testing.T) {
 	tests := []struct {
 		name              string
 		mutate            func(cfg *config.Config)
-		viaUpdate         bool // NewEngine(nil) first, then UpdateConfig
+		viaUpdate         bool // NewEngine(nil) first, then ChangeConfig
 		wantTarWorkers    int
 		wantUploadWorkers int
 		wantAPIBaseURL    string
@@ -106,7 +107,7 @@ func TestEngine_Config(t *testing.T) {
 			wantAPIBaseURL: "https://eu.rescale.com",
 		},
 		{
-			name: "update config replaces values",
+			name: "a change replaces values",
 			mutate: func(cfg *config.Config) {
 				cfg.TarWorkers = 12
 				cfg.APIBaseURL = "https://platform.rescale.com"
@@ -127,8 +128,11 @@ func TestEngine_Config(t *testing.T) {
 			var engine *Engine
 			if tc.viaUpdate {
 				engine, _ = NewEngine(nil)
-				if err := engine.UpdateConfig(cfg); err != nil {
-					t.Fatalf("Failed to update config: %v", err)
+				if !engine.ChangeConfig(func(c *config.Config) { *c = *cfg }) {
+					t.Error("a change of the proxy asks for no new API client")
+				}
+				if err := engine.RefreshAPIClient(); err != nil {
+					t.Fatalf("Failed to refresh the API client: %v", err)
 				}
 				if proxied.Load() == 0 {
 					t.Error("the profile request did not go through the proxy on this machine")
@@ -155,11 +159,11 @@ func TestEngine_Config(t *testing.T) {
 	}
 }
 
-// The GUI checks a run's configuration before starting it, but shares that
-// configuration with the Setup tab, which can change it while the run is being
-// set up: here while the upload folder resolves, with the engine's lock
-// released. A worker count changed to -1 in that window panicked in make(chan …)
-// and 0 stalled the run, so the run is built from the copy that was checked.
+// The GUI checks a run's settings before starting it, and the Setup tab can
+// change the engine's while the run is being set up: here while the upload
+// folder resolves, with the engine's lock released. A worker count changed to -1
+// in that window panicked in make(chan …) and 0 stalled the run, so the run is
+// built from the settings that were checked.
 func TestRunIsBuiltFromTheCheckedConfig(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	cfg, _ := config.LoadConfigCSV("")
@@ -168,10 +172,10 @@ func TestRunIsBuiltFromTheCheckedConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checked := *cfg
+	checked := engine.GetConfig()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/FAKE-PARENT/contents/") {
-			cfg.TarWorkers = -1
+			engine.ChangeConfig(func(c *config.Config) { c.TarWorkers = -1 })
 			_, _ = io.WriteString(w, `{"results":[{"type":"folder","item":{"id":"FAKE-RUNS","name":"runs"}}]}`)
 			return
 		}
@@ -187,7 +191,7 @@ func TestRunIsBuiltFromTheCheckedConfig(t *testing.T) {
 
 	job := models.JobSpec{JobName: "job1", Directory: filepath.Join(t.TempDir(), "missing")}
 	err = engine.RunFromSpecsWithOptions(context.Background(), []models.JobSpec{job}, filepath.Join(t.TempDir(), "state.csv"),
-		RunOptions{Config: &checked, UploadFolderParent: "FAKE-PARENT", UploadFolder: "runs"})
+		RunOptions{Config: checked, UploadFolderParent: "FAKE-PARENT", UploadFolder: "runs"})
 	if err == nil || !strings.Contains(err.Error(), "1 of 1 job(s) failed") {
 		t.Errorf("run ended with %v, want its one job failed on the missing folder", err)
 	}

@@ -1,0 +1,113 @@
+package core
+
+import (
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"sync"
+	"testing"
+
+	"github.com/rescale/rescale-int/internal/api"
+	"github.com/rescale/rescale-int/internal/config"
+)
+
+// A reader gets all of a change or none of it, as a run that starts while the
+// settings are being edited does, and of two changes at once neither is lost.
+func TestSettingsChangeWhole(t *testing.T) {
+	engine, err := NewEngine(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := func(cfg *config.Config) {
+		cfg.TarWorkers++
+		cfg.ExcludePatterns = []string{strconv.Itoa(cfg.TarWorkers)}
+		cfg.UploadWorkers = cfg.TarWorkers
+	}
+	engine.ChangeConfig(next)
+	start := engine.GetConfig().TarWorkers
+
+	const writers, changes = 2, 2000
+	var writing sync.WaitGroup
+	for range writers {
+		writing.Go(func() {
+			for range changes {
+				engine.ChangeConfig(next)
+			}
+		})
+	}
+	done := make(chan struct{})
+	go func() { writing.Wait(); close(done) }()
+	for reading := true; reading; {
+		select {
+		case <-done:
+			reading = false
+		default:
+		}
+		cfg := engine.GetConfig()
+		if n := cfg.TarWorkers; cfg.UploadWorkers != n || cfg.ExcludePatterns[0] != strconv.Itoa(n) {
+			t.Fatalf("a reader got tar %d, upload %d and exclude %v: parts of different changes", n, cfg.UploadWorkers, cfg.ExcludePatterns)
+		}
+	}
+	if got := engine.GetConfig().TarWorkers; got != start+writers*changes {
+		t.Errorf("%d of %d changes are in the settings", got-start, writers*changes)
+	}
+}
+
+// Only a change of what the API client is built from asks for a new client.
+// Two such changes close together start two refreshes; the first one's client
+// can be ready last, and the engine then keeps the client for the settings it
+// has.
+func TestRefreshUsesTheClientOfTheCurrentSettings(t *testing.T) {
+	engine, err := NewEngine(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if engine.ChangeConfig(func(cfg *config.Config) { cfg.TarWorkers, cfg.FlattenTar = 9, true }) {
+		t.Error("a change of the pipeline settings asks for a new API client")
+	}
+	clientFor := func(key string) *api.Client {
+		if !engine.ChangeConfig(func(cfg *config.Config) { cfg.APIKey = key }) {
+			t.Error("a new API key asks for no new API client")
+		}
+		client, err := api.NewClient(engine.GetConfig())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return client
+	}
+	slow, current := clientFor("first"), clientFor("second")
+	if !engine.useAPIClient(current) || engine.useAPIClient(slow) || engine.API() != current {
+		t.Errorf("the engine uses the client of key %q, want the current settings' client", engine.API().GetConfig().APIKey)
+	}
+}
+
+// A proxy that takes long to warm up holds up nothing else: while it does, the
+// settings can be read and changed. This proxy answers only once they were.
+func TestRefreshHoldsNoLockWhileItBuildsTheClient(t *testing.T) {
+	engine, err := NewEngine(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := make(chan struct{}, 1)
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		engine.ChangeConfig(func(cfg *config.Config) { cfg.TarWorkers = 9 })
+		engine.GetConfig()
+		changed <- struct{}{}
+		w.WriteHeader(http.StatusProxyAuthRequired)
+	}))
+	defer proxy.Close()
+	engine.ChangeConfig(func(cfg *config.Config) {
+		cfg.ProxyMode, cfg.ProxyHost = "basic", "127.0.0.1"
+		cfg.ProxyPort = proxy.Listener.Addr().(*net.TCPAddr).Port
+		cfg.ProxyUser, cfg.ProxyPassword, cfg.ProxyWarmup = "user", "password", true
+	})
+	if err := engine.RefreshAPIClient(); err == nil {
+		t.Error("the refresh succeeded through a proxy that refuses it")
+	}
+	select {
+	case <-changed:
+	default:
+		t.Error("the settings could not be changed while the client was being built")
+	}
+}

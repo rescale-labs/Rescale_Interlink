@@ -41,17 +41,9 @@ func (a *App) ClearSavedAPIKey() (ClearSavedAPIKeyResultDTO, error) {
 		}, fmt.Errorf("failed to remove saved API key: %w", err)
 	}
 
-	if a.config != nil {
+	if a.engine != nil {
 		apiKey, _ := resolveGUIAPIKeySource()
-		a.config.APIKey = apiKey
-		if a.engine != nil {
-			cfgCopy := *a.config
-			go func(cfg *config.Config) {
-				if err := a.engine.UpdateConfig(cfg); err != nil {
-					wailsLogger.Warn().Err(err).Msg("Failed to update engine after clearing saved API key")
-				}
-			}(&cfgCopy)
-		}
+		a.changeConfig(func(cfg *config.Config) { cfg.APIKey = apiKey })
 	}
 
 	source := a.GetCredentialSource()
@@ -82,8 +74,8 @@ func (a *App) ClearSavedAPIKey() (ClearSavedAPIKeyResultDTO, error) {
 // GetCredentialSource returns the active GUI credential source for Setup.
 func (a *App) GetCredentialSource() CredentialSourceDTO {
 	activeKey := ""
-	if a.config != nil {
-		activeKey = strings.TrimSpace(a.config.APIKey)
+	if cfg := a.settings(); cfg != nil {
+		activeKey = strings.TrimSpace(cfg.APIKey)
 	}
 
 	resolvedKey, source := resolveGUIAPIKeySource()

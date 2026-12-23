@@ -76,7 +76,7 @@ func (a *App) CheckForUpdates() VersionCheckDTO {
 	}
 
 	// Policy gate: FedRAMP platform detection
-	if a.config != nil && config.IsFRMPlatform(a.config.APIBaseURL) {
+	if cfg := a.settings(); cfg != nil && config.IsFRMPlatform(cfg.APIBaseURL) {
 		a.logDebug("version", "Update check disabled on FedRAMP platform")
 		return VersionCheckDTO{
 			CurrentVersion: version.Version,
@@ -152,20 +152,11 @@ func (a *App) CheckForUpdates() VersionCheckDTO {
 func (a *App) doVersionCheck() VersionCheckDTO {
 	now := time.Now().UTC().Format(time.RFC3339)
 
-	// Copy config with ProxyWarmup disabled — same pattern as TestConnection (config_bindings.go:299-311)
 	var httpClient *http.Client
-	if a.config != nil {
-		configCopy := &config.Config{
-			ProxyMode:     a.config.ProxyMode,
-			ProxyHost:     a.config.ProxyHost,
-			ProxyPort:     a.config.ProxyPort,
-			ProxyUser:     a.config.ProxyUser,
-			ProxyPassword: a.config.ProxyPassword,
-			NoProxy:       a.config.NoProxy,
-			ProxyWarmup:   false, // CRITICAL: Disable proxy warmup for version check
-		}
+	if cfg := a.settings(); cfg != nil {
+		cfg.ProxyWarmup = false // CRITICAL: Disable proxy warmup for version check
 		var err error
-		httpClient, err = inthttp.ConfigureHTTPClient(configCopy)
+		httpClient, err = inthttp.ConfigureHTTPClient(cfg)
 		if err != nil {
 			return VersionCheckDTO{
 				CurrentVersion: version.Version,

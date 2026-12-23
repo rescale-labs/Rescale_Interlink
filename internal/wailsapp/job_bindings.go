@@ -608,11 +608,11 @@ func (a *App) StartBulkRunWithOptions(jobs []JobSpecDTO, opts PURRunOptionsDTO) 
 
 // runConfig applies the CLI's checks before a run starts, where a refusal reaches
 // the caller rather than a log line, and before a single job's local files are
-// uploaded. It returns the copy of the configuration it checked, which the run
-// is built from, so settings applied later cannot reach the pipeline unchecked.
+// uploaded. It returns the settings it checked, which the run is built from, so
+// settings applied later cannot reach the pipeline unchecked.
 func (a *App) runConfig(jobs []models.JobSpec) (*config.Config, error) {
-	cfg := *a.engine.GetConfig()
-	if err := cli.ValidateWorkerCounts(&cfg); err != nil {
+	cfg := a.engine.GetConfig()
+	if err := cli.ValidateWorkerCounts(cfg); err != nil {
 		return nil, err
 	}
 	if err := cli.ValidateSubmitModes(jobs); err != nil {
@@ -621,7 +621,7 @@ func (a *App) runConfig(jobs []models.JobSpec) (*config.Config, error) {
 	if err := cli.ValidateJobFields(jobs); err != nil {
 		return nil, err
 	}
-	return &cfg, nil
+	return cfg, nil
 }
 
 // StartSingleJob starts a single job submission.

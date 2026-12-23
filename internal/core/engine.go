@@ -53,8 +53,8 @@ type RunOptions struct {
 	// tagging failures are logged, never fatal.
 	FileTags []string
 
-	// Config is the copy of the configuration the caller checked before the run
-	// started; nil means the engine's current one.
+	// Config is the settings the caller checked before the run started; nil
+	// means the engine's current ones.
 	Config *config.Config
 }
 
@@ -88,6 +88,8 @@ type RunContext struct {
 
 // Engine is the main orchestrator for PUR operations with GUI support
 type Engine struct {
+	// config is the current settings. The struct is never written to: a change
+	// replaces it, so whoever holds it keeps the settings it started with.
 	config    *config.Config
 	state     *state.Manager
 	eventBus  *events.EventBus
@@ -102,7 +104,7 @@ type Engine struct {
 	fileService     *services.FileService
 }
 
-// NewEngine creates a new engine instance
+// NewEngine creates a new engine instance with a copy of cfg as its settings.
 func NewEngine(cfg *config.Config) (*Engine, error) {
 	if cfg == nil {
 		// LoadConfigCSV with empty string returns default config
@@ -112,9 +114,10 @@ func NewEngine(cfg *config.Config) (*Engine, error) {
 			return nil, fmt.Errorf("failed to create default config: %w", err)
 		}
 	}
+	own := *cfg
 
 	// Create API client
-	apiClient, err := api.NewClient(cfg)
+	apiClient, err := api.NewClient(&own)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create API client: %w", err)
 	}
@@ -126,7 +129,7 @@ func NewEngine(cfg *config.Config) (*Engine, error) {
 	fileService := services.NewFileService(apiClient)
 
 	return &Engine{
-		config:          cfg,
+		config:          &own,
 		eventBus:        eventBus,
 		apiClient:       apiClient,
 		transferService: transferService,
@@ -134,40 +137,57 @@ func NewEngine(cfg *config.Config) (*Engine, error) {
 	}, nil
 }
 
-// GetConfig returns the configuration the engine uses, not a copy: the GUI's
-// Setup tab changes it in place. A caller that needs it to hold still copies it.
+// GetConfig returns a copy of the current settings: all of them as one change
+// left them, whatever changes next.
 func (e *Engine) GetConfig() *config.Config {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
-	return e.config
+	cfg := *e.config
+	return &cfg
 }
 
-// UpdateConfig updates the engine configuration.
-// The API client is created before acquiring the lock because api.NewClient() can
-// take 15+ seconds for proxy warmup. Holding the lock during that period would
-// cause GUI freezes when other code calls GetConfig() or API().
-func (e *Engine) UpdateConfig(cfg *config.Config) error {
-	// Create new API client FIRST (this can be slow due to proxy warmup)
-	// Do NOT hold the mutex during this operation
-	apiClient, err := api.NewClient(cfg)
+// ChangeConfig replaces the settings with a copy that change has edited, so
+// that a reader sees all of a change or none of it. change runs under the
+// engine's lock: it must be quick, and replace a list rather than edit it.
+//
+// It reports whether the change asks for a new API client, which the caller
+// then gets from RefreshAPIClient.
+func (e *Engine) ChangeConfig(change func(cfg *config.Config)) (needsAPIClient bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	next := *e.config
+	change(&next)
+	needsAPIClient = !sameAPIClient(e.config, &next)
+	e.config = &next
+	return needsAPIClient
+}
+
+// sameAPIClient reports whether an API client built from a serves b too: it and
+// the storage clients read these settings from it and no others.
+func sameAPIClient(a, b *config.Config) bool {
+	return a.APIKey == b.APIKey &&
+		a.APIBaseURL == b.APIBaseURL &&
+		a.ProxyMode == b.ProxyMode &&
+		a.ProxyHost == b.ProxyHost &&
+		a.ProxyPort == b.ProxyPort &&
+		a.ProxyUser == b.ProxyUser &&
+		a.ProxyPassword == b.ProxyPassword &&
+		a.NoProxy == b.NoProxy &&
+		a.ProxyWarmup == b.ProxyWarmup
+}
+
+// RefreshAPIClient builds an API client from the current settings and switches
+// the engine to it. No lock is held while it is built: api.NewClient can take 15
+// seconds or more as a proxy warms up, and everything that calls GetConfig or
+// API would freeze for as long.
+func (e *Engine) RefreshAPIClient() error {
+	apiClient, err := api.NewClient(e.GetConfig())
 	if err != nil {
 		return fmt.Errorf("failed to create API client: %w", err)
 	}
-
-	// Now briefly acquire lock to swap the config and client
-	e.mu.Lock()
-	e.config = cfg
-	e.apiClient = apiClient
-	e.transferService.SetAPIClient(apiClient)
-	e.fileService.SetAPIClient(apiClient)
-
-	// Re-registered on each config update so the hook always points at the current client.
-	ratelimit.GlobalStore().SetStaleConnectionCleanup(func() {
-		apiClient.CloseIdleConnections()  // API client transport
-		inthttp.CloseAllIdleConnections() // S3 + Azure provider transports
-	})
-
-	e.mu.Unlock()
+	if !e.useAPIClient(apiClient) {
+		return nil
+	}
 
 	e.publishLog(events.InfoLevel, "Configuration updated", "", "")
 
@@ -189,6 +209,27 @@ func (e *Engine) UpdateConfig(cfg *config.Config) error {
 	})
 
 	return nil
+}
+
+// useAPIClient switches the engine to apiClient, unless the settings it was
+// built from have changed since: the refresh of that change brings the client
+// for them, and a slower one must not undo it.
+func (e *Engine) useAPIClient(apiClient *api.Client) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if !sameAPIClient(apiClient.GetConfig(), e.config) {
+		return false
+	}
+	e.apiClient = apiClient
+	e.transferService.SetAPIClient(apiClient)
+	e.fileService.SetAPIClient(apiClient)
+
+	// Re-registered with each client so the hook always points at the current one.
+	ratelimit.GlobalStore().SetStaleConnectionCleanup(func() {
+		apiClient.CloseIdleConnections()  // API client transport
+		inthttp.CloseAllIdleConnections() // S3 + Azure provider transports
+	})
+	return true
 }
 
 // Events returns the event bus for subscriptions
@@ -451,7 +492,7 @@ func (e *Engine) RunFromSpecsWithOptions(ctx context.Context, jobs []models.JobS
 	// path fails the run up front rather than after tarring has begun.
 	//
 	// The resolve is one API round trip per path segment, so it runs outside the
-	// lock for the same reason UpdateConfig creates its API client outside it: a
+	// lock for the same reason RefreshAPIClient builds its client outside it: a
 	// slow link or a proxy warmup would otherwise block every RLock accessor
 	// (GetConfig, API, TransferService, FileService) for the duration, which the
 	// user sees as the GUI freezing the moment they press Run.

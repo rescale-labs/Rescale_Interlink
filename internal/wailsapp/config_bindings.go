@@ -96,45 +96,46 @@ type ConfigDTO struct {
 
 // GetConfig returns the current configuration.
 func (a *App) GetConfig() ConfigDTO {
-	if a.config == nil {
+	cfg := a.settings()
+	if cfg == nil {
 		return ConfigDTO{}
 	}
 	// Normalize legacy "gz" to "gzip" for consistent frontend display
-	compression := a.config.TarCompression
+	compression := cfg.TarCompression
 	if compression == "gz" {
 		compression = "gzip"
 	}
 	return ConfigDTO{
-		APIBaseURL:         a.config.APIBaseURL,
-		TenantURL:          a.config.TenantURL,
-		APIKey:             a.config.APIKey,
-		ProxyMode:          a.config.ProxyMode,
-		ProxyHost:          a.config.ProxyHost,
-		ProxyPort:          a.config.ProxyPort,
-		ProxyUser:          a.config.ProxyUser,
-		ProxyPassword:      a.config.ProxyPassword,
-		NoProxy:            a.config.NoProxy,
-		ProxyWarmup:        a.config.ProxyWarmup,
-		TarWorkers:         a.config.TarWorkers,
-		UploadWorkers:      a.config.UploadWorkers,
-		JobWorkers:         a.config.JobWorkers,
-		ExcludePatterns:    strings.Join(a.config.ExcludePatterns, ","),
-		IncludePatterns:    strings.Join(a.config.IncludePatterns, ","),
-		FlattenTar:         a.config.FlattenTar,
+		APIBaseURL:         cfg.APIBaseURL,
+		TenantURL:          cfg.TenantURL,
+		APIKey:             cfg.APIKey,
+		ProxyMode:          cfg.ProxyMode,
+		ProxyHost:          cfg.ProxyHost,
+		ProxyPort:          cfg.ProxyPort,
+		ProxyUser:          cfg.ProxyUser,
+		ProxyPassword:      cfg.ProxyPassword,
+		NoProxy:            cfg.NoProxy,
+		ProxyWarmup:        cfg.ProxyWarmup,
+		TarWorkers:         cfg.TarWorkers,
+		UploadWorkers:      cfg.UploadWorkers,
+		JobWorkers:         cfg.JobWorkers,
+		ExcludePatterns:    strings.Join(cfg.ExcludePatterns, ","),
+		IncludePatterns:    strings.Join(cfg.IncludePatterns, ","),
+		FlattenTar:         cfg.FlattenTar,
 		TarCompression:     compression,
-		ValidationPattern:  a.config.ValidationPattern,
-		RunSubpath:         a.config.RunSubpath,
-		MaxRetries:         a.config.MaxRetries,
-		DetailedLogging:    a.config.DetailedLogging,
-		FlattenJobDownload: a.config.FlattenJobDownload,
+		ValidationPattern:  cfg.ValidationPattern,
+		RunSubpath:         cfg.RunSubpath,
+		MaxRetries:         cfg.MaxRetries,
+		DetailedLogging:    cfg.DetailedLogging,
+		FlattenJobDownload: cfg.FlattenJobDownload,
 	}
 }
 
 // UpdateConfig applies a complete configuration update.
 func (a *App) UpdateConfig(cfg ConfigDTO) error {
 	wailsLogger.Info().Msg("UpdateConfig: ENTER")
-	if a.config == nil {
-		wailsLogger.Warn().Msg("UpdateConfig: config is nil, returning")
+	if a.engine == nil {
+		wailsLogger.Warn().Msg("UpdateConfig: no engine, returning")
 		return nil
 	}
 	if err := config.ValidateProxyModeForBuild(cfg.ProxyMode); err != nil {
@@ -147,82 +148,49 @@ func (a *App) UpdateConfig(cfg ConfigDTO) error {
 		return err
 	}
 
-	// The cached catalogs belong to the account the old key named, so a new key
-	// has to invalidate them. Test Connection also clears them, but it is
-	// optional: without this, changing keys and going straight to the job form
-	// shows account A's coretypes and software beside account B's projects.
-	apiKeyChanged := a.config.APIKey != cfg.APIKey
+	a.changeConfig(func(c *config.Config) {
+		c.APIBaseURL = cfg.APIBaseURL
+		c.TenantURL = cfg.TenantURL
+		c.APIKey = cfg.APIKey
+		c.ProxyMode = cfg.ProxyMode
+		c.ProxyHost = cfg.ProxyHost
+		c.ProxyPort = cfg.ProxyPort
+		c.ProxyUser = cfg.ProxyUser
+		c.ProxyPassword = cfg.ProxyPassword
+		c.NoProxy = cfg.NoProxy
+		c.ProxyWarmup = cfg.ProxyWarmup
+		c.TarWorkers = cfg.TarWorkers
+		c.UploadWorkers = cfg.UploadWorkers
+		c.JobWorkers = cfg.JobWorkers
+		if cfg.ExcludePatterns != "" {
+			c.ExcludePatterns = strings.Split(cfg.ExcludePatterns, ",")
+		} else {
+			c.ExcludePatterns = nil
+		}
+		if cfg.IncludePatterns != "" {
+			c.IncludePatterns = strings.Split(cfg.IncludePatterns, ",")
+		} else {
+			c.IncludePatterns = nil
+		}
+		c.FlattenTar = cfg.FlattenTar
+		c.TarCompression = cfg.TarCompression
+		c.ValidationPattern = cfg.ValidationPattern
+		c.RunSubpath = cfg.RunSubpath
+		c.MaxRetries = cfg.MaxRetries
+		c.DetailedLogging = cfg.DetailedLogging
+		c.FlattenJobDownload = cfg.FlattenJobDownload
 
-	// Track if API-related settings changed — these affect the API client and require engine update
-	apiSettingsChanged := a.config.APIKey != cfg.APIKey ||
-		a.config.APIBaseURL != cfg.APIBaseURL ||
-		a.config.TenantURL != cfg.TenantURL ||
-		a.config.ProxyMode != cfg.ProxyMode ||
-		a.config.ProxyHost != cfg.ProxyHost ||
-		a.config.ProxyPort != cfg.ProxyPort ||
-		a.config.ProxyUser != cfg.ProxyUser ||
-		a.config.ProxyPassword != cfg.ProxyPassword ||
-		a.config.NoProxy != cfg.NoProxy
-
-	a.config.APIBaseURL = cfg.APIBaseURL
-	a.config.TenantURL = cfg.TenantURL
-	a.config.APIKey = cfg.APIKey
-	a.config.ProxyMode = cfg.ProxyMode
-	a.config.ProxyHost = cfg.ProxyHost
-	a.config.ProxyPort = cfg.ProxyPort
-	a.config.ProxyUser = cfg.ProxyUser
-	a.config.ProxyPassword = cfg.ProxyPassword
-	a.config.NoProxy = cfg.NoProxy
-	a.config.ProxyWarmup = cfg.ProxyWarmup
-	a.config.TarWorkers = cfg.TarWorkers
-	a.config.UploadWorkers = cfg.UploadWorkers
-	a.config.JobWorkers = cfg.JobWorkers
-	if cfg.ExcludePatterns != "" {
-		a.config.ExcludePatterns = strings.Split(cfg.ExcludePatterns, ",")
-	} else {
-		a.config.ExcludePatterns = nil
-	}
-	if cfg.IncludePatterns != "" {
-		a.config.IncludePatterns = strings.Split(cfg.IncludePatterns, ",")
-	} else {
-		a.config.IncludePatterns = nil
-	}
-	a.config.FlattenTar = cfg.FlattenTar
-	a.config.TarCompression = cfg.TarCompression
-	a.config.ValidationPattern = cfg.ValidationPattern
-	a.config.RunSubpath = cfg.RunSubpath
-	a.config.MaxRetries = cfg.MaxRetries
-	a.config.DetailedLogging = cfg.DetailedLogging
-	a.config.FlattenJobDownload = cfg.FlattenJobDownload
-
-	// tenant_url is a legacy alias — keep in sync (both directions)
-	if a.config.TenantURL == "" && a.config.APIBaseURL != "" {
-		a.config.TenantURL = a.config.APIBaseURL
-	}
-	if a.config.APIBaseURL == "" && a.config.TenantURL != "" {
-		a.config.APIBaseURL = a.config.TenantURL
-	}
-
-	if apiKeyChanged {
-		a.clearCatalogCache()
-	}
+		// tenant_url is a legacy alias — keep in sync (both directions)
+		if c.TenantURL == "" && c.APIBaseURL != "" {
+			c.TenantURL = c.APIBaseURL
+		}
+		if c.APIBaseURL == "" && c.TenantURL != "" {
+			c.APIBaseURL = c.TenantURL
+		}
+	})
 
 	// Update timing system when DetailedLogging changes
 	cloud.SetDetailedLogging(cfg.DetailedLogging)
-
-	// Update engine's API client when API-related settings change.
-	// Without this, typing a new API key and clicking "Test Connection" would fail
-	// because the engine still had the old API client from startup.
-	if apiSettingsChanged && a.engine != nil {
-		wailsLogger.Info().Msg("UpdateConfig: API settings changed, starting background engine update")
-		// Run in background to avoid blocking UI during proxy warmup
-		go func() {
-			if err := a.engine.UpdateConfig(a.config); err != nil {
-				wailsLogger.Error().Err(err).Msg("Failed to update engine config")
-			}
-			wailsLogger.Info().Msg("UpdateConfig: background engine update completed")
-		}()
-	}
 
 	wailsLogger.Info().Msg("UpdateConfig: EXIT")
 	return nil
@@ -231,23 +199,24 @@ func (a *App) UpdateConfig(cfg ConfigDTO) error {
 // SaveConfig saves to the default location.
 // The API key is saved separately from config.csv for security (0600 permissions on token file).
 func (a *App) SaveConfig() error {
-	if a.config == nil {
+	cfg := a.settings()
+	if cfg == nil {
 		return nil
 	}
 
 	// Save config.csv (everything except api_key and proxy_password for security)
 	configPath := config.GetDefaultConfigPath()
 	a.logInfo("config", fmt.Sprintf("Saving config to %s", configPath))
-	if err := config.SaveConfigCSV(a.config, configPath); err != nil {
+	if err := config.SaveConfigCSV(cfg, configPath); err != nil {
 		a.logError("config", fmt.Sprintf("Failed to save config.csv: %v", err))
 		return err
 	}
 
 	// Save API key to token file so it persists across restarts
-	if a.config.APIKey != "" {
+	if cfg.APIKey != "" {
 		tokenPath := config.GetDefaultTokenPath()
 		a.logDebug("config", fmt.Sprintf("Saving API key to token file %s", tokenPath))
-		if err := config.WriteTokenFile(tokenPath, a.config.APIKey); err != nil {
+		if err := config.WriteTokenFile(tokenPath, cfg.APIKey); err != nil {
 			a.logError("config", fmt.Sprintf("Failed to save token file: %v", err))
 			return fmt.Errorf("failed to save API key: %w", err)
 		}
@@ -279,21 +248,22 @@ func (a *App) SetFlattenJobDownload(enabled bool) error {
 	if err := config.SaveConfigCSV(saved, path); err != nil {
 		return err
 	}
-	if a.config != nil {
-		a.config.FlattenJobDownload = enabled
+	if a.engine != nil {
+		a.changeConfig(func(cfg *config.Config) { cfg.FlattenJobDownload = enabled })
 	}
 	return nil
 }
 
 // SaveConfigAs saves to a user-specified location (export).
 func (a *App) SaveConfigAs(path string) error {
-	if a.config == nil {
+	cfg := a.settings()
+	if cfg == nil {
 		return nil
 	}
 	if path == "" {
 		return nil
 	}
-	return config.SaveConfigCSV(a.config, path)
+	return config.SaveConfigCSV(cfg, path)
 }
 
 // GetDefaultConfigPath returns the default config file location.
@@ -301,13 +271,20 @@ func (a *App) GetDefaultConfigPath() string {
 	return config.GetDefaultConfigPath()
 }
 
-// LoadConfigFromPath loads configuration from a specific path.
+// LoadConfigFromPath loads configuration from a specific path. The API key and
+// the proxy password stay as they are: a config file holds neither.
 func (a *App) LoadConfigFromPath(path string) error {
-	cfg, err := config.LoadConfigCSV(path)
+	if a.engine == nil {
+		return ErrNoEngine
+	}
+	loaded, err := config.LoadConfigCSV(path)
 	if err != nil {
 		return err
 	}
-	a.config = cfg
+	a.changeConfig(func(cfg *config.Config) {
+		loaded.APIKey, loaded.ProxyPassword = cfg.APIKey, cfg.ProxyPassword
+		*cfg = *loaded
+	})
 	return nil
 }
 
@@ -352,7 +329,8 @@ func (a *App) TestConnection() ConnectionResultDTO {
 	}()
 
 	// Quick validation checks - these don't block, do them first
-	if a.config == nil {
+	cfg := a.settings()
+	if cfg == nil {
 		a.logError("connection", "No configuration loaded")
 		return ConnectionResultDTO{
 			Success: false,
@@ -360,7 +338,7 @@ func (a *App) TestConnection() ConnectionResultDTO {
 		}
 	}
 
-	if a.config.APIKey == "" {
+	if cfg.APIKey == "" {
 		a.logWarn("connection", "API key is empty")
 		return ConnectionResultDTO{
 			Success: false,
@@ -370,18 +348,7 @@ func (a *App) TestConnection() ConnectionResultDTO {
 
 	a.logDebug("connection", "Testing API connection...")
 
-	// Copy config values we need - avoid race conditions with concurrent config updates
-	configCopy := &config.Config{
-		APIBaseURL:    a.config.APIBaseURL,
-		APIKey:        a.config.APIKey,
-		ProxyMode:     a.config.ProxyMode,
-		ProxyHost:     a.config.ProxyHost,
-		ProxyPort:     a.config.ProxyPort,
-		ProxyUser:     a.config.ProxyUser,
-		ProxyPassword: a.config.ProxyPassword,
-		NoProxy:       a.config.NoProxy,
-		ProxyWarmup:   false, // CRITICAL: Disable proxy warmup for connection test to avoid blocking
-	}
+	cfg.ProxyWarmup = false // CRITICAL: Disable proxy warmup for connection test to avoid blocking
 
 	// Channel to receive result from worker goroutine
 	resultChan := make(chan ConnectionResultDTO, 1)
@@ -391,7 +358,7 @@ func (a *App) TestConnection() ConnectionResultDTO {
 		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 		defer cancel()
 
-		apiClient, err := api.NewClient(configCopy)
+		apiClient, err := api.NewClient(cfg)
 		if err != nil {
 			resultChan <- ConnectionResultDTO{
 				Success: false,

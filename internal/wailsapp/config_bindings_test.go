@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/rescale/rescale-int/internal/config"
+	"github.com/rescale/rescale-int/internal/core"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
@@ -219,7 +220,7 @@ func TestUpdateConfig_ClearsCatalogCacheWhenTheAPIKeyChanges(t *testing.T) {
 		{"the same key", "key-a", true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			app := &App{config: &config.Config{APIKey: "key-a"}}
+			app := appWithSettings(t, config.Config{APIKey: "key-a"})
 			app.cachedCoreTypes = []CoreTypeDTO{{Code: "emerald"}}
 			app.cachedAnalyses = []AnalysisCodeDTO{{Code: "user_included"}}
 
@@ -243,12 +244,67 @@ func TestUpdateConfig_ClearsCatalogCacheWhenTheAPIKeyChanges(t *testing.T) {
 // keeps the count it had.
 func TestUpdateConfig_RefusesWorkerCountsBelowOne(t *testing.T) {
 	for _, n := range []int{0, -1} {
-		app := &App{config: &config.Config{TarWorkers: 4, UploadWorkers: 4, JobWorkers: 4}}
+		app := appWithSettings(t, config.Config{TarWorkers: 4, UploadWorkers: 4, JobWorkers: 4})
 		err := app.UpdateConfig(ConfigDTO{TarWorkers: 4, UploadWorkers: n, JobWorkers: 4})
 		want := "upload_workers must be at least 1 (got " + strconv.Itoa(n) + ")"
-		if err == nil || err.Error() != want || app.config.UploadWorkers != 4 {
+		if err == nil || err.Error() != want || app.settings().UploadWorkers != 4 {
 			t.Errorf("UpdateConfig(upload_workers %d) = %v with the count now %d, want %q and 4 kept",
-				n, err, app.config.UploadWorkers, want)
+				n, err, app.settings().UploadWorkers, want)
+		}
+	}
+}
+
+// appWithSettings is an App whose engine holds these settings.
+func appWithSettings(t *testing.T, cfg config.Config) *App {
+	t.Helper()
+	eng, err := core.NewEngine(nil)
+	if err != nil {
+		t.Fatalf("NewEngine: %v", err)
+	}
+	eng.ChangeConfig(func(c *config.Config) { *c = cfg })
+	return &App{engine: eng}
+}
+
+// Leaving a PUR field saves the settings, and a click on Start Pipeline does
+// both at once. The run gets the settings as they were or as they became, never
+// some of each, and so does everything else that reads them.
+func TestARunStartsWithOneSetOfSettings(t *testing.T) {
+	setIsolatedUserConfigEnv(t)
+	app := appWithSettings(t, config.Config{TarWorkers: 1, UploadWorkers: 1, JobWorkers: 1, ExcludePatterns: []string{"1"}})
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for n := 1; n <= 500; n++ {
+			dto := app.GetConfig()
+			dto.TarWorkers, dto.UploadWorkers, dto.JobWorkers, dto.ExcludePatterns = n, n, n, strconv.Itoa(n)
+			if err := app.UpdateConfig(dto); err != nil {
+				t.Errorf("UpdateConfig: %v", err)
+				return
+			}
+		}
+	}()
+	for updating := true; updating; {
+		select {
+		case <-done:
+			updating = false
+		default:
+		}
+		cfg, err := app.runConfig(nil) // what both kinds of run start from
+		if err != nil {
+			t.Fatalf("runConfig: %v", err)
+		}
+		dto := app.GetConfig()
+		for _, got := range []struct {
+			tar, upload, job int
+			exclude          string
+		}{
+			{cfg.TarWorkers, cfg.UploadWorkers, cfg.JobWorkers, strings.Join(cfg.ExcludePatterns, ",")},
+			{dto.TarWorkers, dto.UploadWorkers, dto.JobWorkers, dto.ExcludePatterns},
+		} {
+			if got.upload != got.tar || got.job != got.tar || got.exclude != strconv.Itoa(got.tar) {
+				t.Fatalf("read %+v: parts of different updates", got)
+			}
 		}
 	}
 }
