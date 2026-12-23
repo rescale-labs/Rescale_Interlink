@@ -37,7 +37,8 @@ Most of this release is fixes, but some of them change what a script or a routin
   left across a reboot needs the same check and deletion.
 - **Exit codes.** These now exit 1 (most used to exit 0):
   - `folders upload-dir` and `pur run` when any item failed, and choosing Abort at a
-    prompt, which now stops the batch;
+    prompt, which now stops the batch; a local folder `folders upload-dir` cannot read
+    counts as failed, where it was left out without a word;
   - a cancelled `files download`, `jobs download`, `files upload`, `folders upload-dir`
     or `folders download-dir`, and a cancelled `pur run`, `pur resume` or
     `pur submit-existing --jobs-csv` (see [PUR pipeline fixes](#pur-pipeline-fixes));
@@ -50,6 +51,7 @@ Most of this release is fixes, but some of them change what a script or a routin
     as the second file of `--files a.dat b.dat` or of an unquoted `--files *.dat`, or the
     `false` of `--overwrite false` (write `--overwrite=false`); such arguments used to be
     passed over, so the job got the first file only and the flag stayed on;
+  - a mistyped subcommand, such as `jobs downlaod`, which used to print the group's help;
   - `daemon run --once` when its scan failed: the jobs, or the workspace folders, could
     not be listed;
   - `daemon stop` when the daemon is still running 10 seconds after the request, and when
@@ -88,7 +90,10 @@ Most of this release is fixes, but some of them change what a script or a routin
   - `pur plan --validate-coretype` refuses a core type that is not active, which the
     platform would refuse as it creates the job;
   - a download refuses a file or folder name that holds a control character and, on
-    Windows, one Windows cannot hold, such as a name with a colon.
+    Windows, one Windows cannot hold, such as a name with a colon;
+  - saving a jobs CSV or `config.csv` first writes `<file>.tmp` in the same folder, so it
+    fails in a folder that allows no new files, and it refuses a link or a folder of that
+    name.
 - **Job scripts run as written.** In `jobs submit --script` and compat mode's `submit`, a
   bare `#USE_RESCALE_LICENSE` line now turns the Rescale license on; it used to be
   ignored. Compat mode's `submit` reads a script written for rescale-cli,
@@ -109,14 +114,23 @@ Most of this release is fixes, but some of them change what a script or a routin
   the app and auto-download now save files of one name in one folder as `jobs download`
   does, each with its file ID in its name, `out_<file ID>.dat` for `out.dat`. On macOS and
   Windows every download outside compat mode does the same for names that differ only in
-  upper and lower case. See [Downloads](#download-integrity-and-safe-file-names).
+  upper and lower case. In the app, folders of one name selected together, such as two jobs
+  called `cfd-run`, each download into a folder with the folder's ID in its name,
+  `cfd-run_<folder ID>`. See [Downloads](#download-integrity-and-safe-file-names).
 - **Some messages change.** The error of `folders download-dir`, which was
   `some files failed to download`, goes on with `: <count> failed, the first: <reason>`.
   The error of a job that auto-download could not finish, such as
   `1 failed + 0 cancelled of 3 files`, goes on with `; first failure: <file>: <error>`. The
   refusal of `pur plan --validate-coretype` reads
   `core type "<name>" is not one of the platform's active core types`, where it read
-  `invalid core type "<name>"`.
+  `invalid core type "<name>"`. When the platform refuses the list of core types or of
+  software, the error says `list core types failed` or `list analyses failed`, where it said
+  `get core types failed` or `get analyses failed`. `pur scan-files --json` prints
+  `"Jobs": []` when it skipped every matched file, where it printed `"Jobs": null`.
+- **Interlink limits its own memory.** The CLI, the app and auto-download aim to stay within
+  about 3 GB on macOS and Linux, and on Windows within the physical memory that is free when
+  they start. A process that needs more still gets it, and spends more processor time. To
+  choose another limit, set `GOMEMLIMIT`, for example to `6GiB`; `off` removes it.
 - **Transfer diagnostics are hidden by default.** They could corrupt the progress bars.
   Add `--verbose` (or `--debug`, or set `RESCALE_DEBUG`) to see them; rate-limit and
   retry notices are always shown, except storage retries in a PUR batch. Please include
@@ -414,8 +428,17 @@ removed.
   it showed "NaN". Two auto-downloaded files that fail for lack of disk space no longer
   replace the tab with an error page; the disk space banner appears, as for the app's own
   downloads.
+  An auto-download's row opens to list the job's files, fifty at a time, with **Show more**
+  and the status filters; it opened empty, and the files were listed below the batches. The
+  counts at the top and the bottom of the tab include auto-download's transfers.
+- In an opened row, files added by **Show more** stay up to date, and stay listed while a
+  status filter is on.
 - **Retry** on a failed file of an auto-download works; the button did nothing. It retries
   every failed file of that job, as its tooltip says. A cancelled one has no **Retry**.
+- When a **Retry** cannot be carried out, the tab says why above the list; it did nothing
+  you could see. That covers a row with no file behind it, such as one left by a scan
+  cancelled early.
+- Long folder names are shortened in the middle, so their end stays readable.
 
 ### GUI responsiveness and correctness
 
@@ -427,8 +450,8 @@ removed.
   API key changes, so a job cannot be submitted with file IDs from the previous account,
   and a slow folder listing that arrives after you have navigated away no longer replaces
   the newer view. A folder it cannot list shows the error, in the Legacy view too, where it
-  used to look empty, and a notice says when a folder holds more items than the first page
-  it lists.
+  used to look empty. When it lists only the first page of a folder, of your jobs or of the
+  Legacy view, a notice says so and how to reach a file that is not listed.
 - Changing the API key drops the coretype, project, software and automation catalogs so
   the pickers cannot show the previous account's entries.
 - A job whose creation is rejected counts as failed at once, in the header and the stats
@@ -441,11 +464,26 @@ removed.
   failed.
 - The Activity tab's run history, and a run the app restores after a restart, show each job
   as it ended. A job that failed could be shown as submitted, and a run with failed jobs as
-  completed.
+  completed. A run in the history whose state file cannot be read shows the reason, with
+  **Try again**.
+- A window that reconnects to a running run numbers its first job 1, where it showed 2.
+- A run starts with the settings on screen: started right after a pipeline or tar setting
+  was edited, it waits until the change is applied, where it could start with the earlier
+  value. When the app does not accept the settings, a negative worker count for example, the
+  run does not start and the tab says why. Both go for a Single Job and a queued run too.
 - A run takes one consistent set of the app's settings: a change made as it starts applies
   whole or not at all. After **Remove saved key**, later changes of the settings reach the
   runs, where they reached none until the API key or the proxy changed or the app
   restarted.
+- After a change of the API key, the platform or the proxy, a PUR run or Single Job is
+  refused until the new settings are in use, which takes a moment, and longer with a proxy
+  warm-up: `the connection settings were changed and the new ones are not in use yet:
+  wait a moment and start again, or apply them again in the Setup tab`. Such a run used to
+  go out with the earlier account or proxy.
+- When a connection with changed settings cannot be made, for example because the warm-up of
+  a proxy failed, the Activity tab says that the new settings are not in use yet, and
+  applying them again tries again. The app went on with the earlier ones without a word, and
+  applying the same settings again did nothing.
 - The pipeline log in the PUR tab shows errors in red and warnings in yellow.
 - The Setup tab has one **Auto-Download Control** panel; the second set of controls under
   **My Downloads** is gone. Stopped, it offers **Start Auto-Download**. Running, it shows
@@ -464,6 +502,9 @@ removed.
 - A folder download that is refused opens a dialog with the reason for each folder, and the
   File Browser's status line counts the folders that started apart from those that did not;
   it said "Download started" whatever happened.
+- When a folder upload is refused, or its destination is gone, the app returns to the File
+  Browser and shows the reason there. The dialog used to open out of sight, behind the
+  Transfers tab.
 - An upload into a folder that is already on Rescale names that folder in the status line,
   where it said "Merged 0 files".
 - **Save logs to file** also records transfer and engine messages, the same entries the
@@ -481,7 +522,9 @@ removed.
 
 - Persistent storage or API errors are retried with visible notices and a bounded retry
   budget, so uploads no longer hang for minutes with no output. The same retry notices
-  are shown in the GUI.
+  are shown in the GUI, and auto-download writes them to its log. For one kind of storage
+  request on one file it logs the first retry in each minute, and the next such line says
+  how many were left out.
 - A storage range or part that breaks after transferring for longer than the 90-second
   retry budget is retried instead of failing at once. A first attempt that timed out
   still counts against the budget.
@@ -502,12 +545,12 @@ removed.
   `files download` asks you to verify access to the file rather than to a job.
 - When S3 refuses the ranges of a legacy-format file over 100 MB and the Range header is
   the only thing that changed on the way, the file is downloaded as one request without
-  that header, in the CLI, the app and auto-download. The CLI and the app show a notice: `S3 refused
-  the ranged request because the range header was changed on the way; downloading <name>
-  in one request instead (ask your network team to let the Range header through
-  unchanged)`. The single request cannot be resumed, and it is given up after 10 minutes
-  without an answer or any data. If it fails too, the error is S3's refusal of the ranges,
-  and it adds why the single request failed.
+  that header, in the CLI, the app and auto-download. A notice says so, in the CLI, in the
+  app's Activity tab and in auto-download's log: `S3 refused the ranged request because the
+  range header was changed on the way; downloading <name> in one request instead (ask your
+  network team to let the Range header through unchanged)`. The single request cannot be
+  resumed, and it is given up after 10 minutes without an answer or any data. If it fails
+  too, the error is S3's refusal of the ranges, and it adds why the single request failed.
 - A command that fails at run time ends with its error and the report summary, without
   the command's usage text, which now follows only a mistake in the flags or arguments
   typed. A mistyped `pur doe --param` or `--param-format` value shows the usage text and
@@ -536,14 +579,17 @@ removed.
   directive Interlink cannot carry out, a value that does not fit, a missing required
   directive, a project you do not have or such a public key, and a job file with such a
   key for `jobs submit --job-file`; a path to upload that does not exist or is a folder;
-  a core type that `pur plan --validate-coretype` refuses; a missing conflict mode; a
-  download refused because its destination is a symbolic link; an API key that
+  a core type that `pur plan --validate-coretype` refuses; a jobs CSV in which `pur plan`
+  finds errors; a `pur resume` whose state file does not exist; a missing conflict mode; a
+  download refused because its destination is a symbolic link; a file name a download cannot
+  save safely; `ratelimit-coordinator status` when no coordinator runs; an API key that
   `config test` or `daemon config validate` rejects, and any other setting `config test`
   reports as an invalid configuration; a platform URL Interlink does not accept, on any
   command; and a workspace without the "Auto Download" field.
 - A problem on your own computer saves no error report either: a download that will not fit
-  on the disk, a save over a read-only file and, on Windows, a file that another program
-  has open or locked.
+  on the disk, a file or folder Interlink may not read or write, a save over a read-only
+  file, or one refused for a link or folder at the `<file>.tmp` it writes first, and, on
+  Windows, a file that another program has open or locked.
 - A failure whose file or folder name contains digits such as `503` or `404` is no longer
   mistaken for a server error: it is not retried as one and does not produce an error
   report.
@@ -556,7 +602,7 @@ removed.
   `(Stopped at --limit N. Use --limit to change, 0 for all)`.
 - Rate limiting: a cooldown the platform imposes while requests are already queued is
   honored instead of ignored, degraded mode is announced once on entry and once on exit,
-  and a detached daemon's rate-limit and API retry notices reach its log.
+  and a detached daemon's rate-limit, API retry and storage retry notices reach its log.
 - Paging through API results works when the configured platform host differs from the
   canonical one only by letter case; every page after the first used to fail.
 - A rejected file tag reports the server's explanation instead of a bare status code.
@@ -609,8 +655,9 @@ removed.
 - `HTTPS_PROXY` given with a login, such as `http://user:password@host:8080`, or with an
   IPv6 address in brackets gives the proxy's own host and port, in `config show` and in
   `basic` mode without a `proxy_host`. No part of the login becomes a setting; `system`
-  mode reads the variable itself. Percent-encode special characters in the login: an
-  address that cannot be read gives no host.
+  mode reads the variable itself. Spaces around the address are ignored. Percent-encode
+  special characters in the login: an address that cannot be read gives no host, and one
+  line on standard error says so and how to write it.
 - `folders download-dir` without a terminal needs `--skip`, `--overwrite` or `--merge`
   only when the destination already holds files, and `--dry-run` needs none.
 - `jobs download --file-id` honours `--skip`, `--overwrite`, `--resume` and
@@ -630,8 +677,15 @@ removed.
 - Every command that reads only flags stops with
   `unexpected argument "<name>": the command reads only flags; …` when it is given anything
   else, before it does any work. The rest of the message says how to give several values
-  where a flag takes them: comma-separated, or the flag repeated, with a pattern quoted. The
-  help examples of `jobs submit` and `pur make-dirs-csv` show those forms.
+  where a flag takes them: comma-separated, or the flag repeated, with a pattern quoted. For
+  a `true` or `false` left over after an on/off flag it says to write the value after `=`.
+  The help examples of `jobs submit` and `pur make-dirs-csv` show those forms.
+- A mistyped subcommand, such as `rescale-int jobs downlaod`, stops with
+  `unknown command "downlaod" for "rescale-int jobs"` and, where one is close, suggests the
+  subcommand you may have meant. It used to print the group's help and exit 0. A group run
+  alone still does.
+- `rescale-int-gui --cli <command>` runs the CLI command with the app's program; it used to
+  stop with an error.
 
 ### Auto-download: workspace folders, several computers, job-named folders
 
@@ -867,6 +921,10 @@ disk or a used-up quota in any display language, are classified as disk-full.
   Files beyond a backend's supported maximum are refused up front with a clear message
   instead of failing mid-transfer, memory use for very large uploads is bounded, and
   concurrent large uploads share a memory budget instead of each claiming the machine.
+- Large transfers take less memory. An upload keeps at most four encrypted parts waiting to
+  be sent, where it kept three for every connection it used, and Interlink as a whole aims
+  to stay within the budget its transfers are planned with (see
+  [Before you upgrade](#before-you-upgrade)).
 - Pre-encrypted uploads (the optional pre-encrypt mode) of files of 1 GB or more could
   stop early while the file was still registered as complete, leaving a truncated object
   in storage. Every upload path now verifies that all bytes and all parts arrived, in
@@ -893,6 +951,10 @@ disk or a used-up quota in any display language, are classified as disk-full.
   a second copy, and name each broken link instead of leaving it out silently. Both are
   counted in the summary. Other links are followed; on Windows, links to folders are not
   followed.
+- A folder upload fails for a local folder it cannot read, or for a file in a folder it
+  cannot enter, instead of leaving it out silently. `folders upload-dir` names it among the
+  failed files with the reason, uploads the rest and exits 1; the app shows it as a failed
+  row and in the Activity tab.
 - A folder upload no longer keeps a CPU core busy while the last remote folders are
   created.
 - An S3 response that lacks expected fields (for example behind a proxy that strips
@@ -936,10 +998,19 @@ disk or a used-up quota in any display language, are classified as disk-full.
   under, and the notice is in the Activity tab. Auto-download's is in its log. The same
   files get the same names every time, so a later merge or attempt finds the ones it already
   has, and a renamed file never takes the name of another file of the download. Compat mode
-  does not rename files.
+  does not rename files. A file the platform lists twice is one file and keeps its name.
+- The names depend on which files of one name are on Rescale at the time. When a second file
+  of a name appears there later, the next download fetches both, each under a name with its
+  ID, and the copy saved earlier under the plain name stays beside them.
+- In the app, folders of one name selected together, such as two jobs called `cfd-run`,
+  download into a local folder each, with the folder's ID added to its name. Names that
+  differ only in upper and lower case count as the same on every system. The question about
+  a folder that already exists is asked about these names, and the File Browser's status line
+  lists them. The folders used to share one local folder, where files of one could replace
+  the other's. A folder whose name no other one in the selection has keeps it.
 - In the app, the files of a folder start downloading once that folder and those above it
   have been listed; with **Download jobs without Input/Output split** on, once everything
-  has been.
+  has been. Until then the row counts the files found so far.
 - A legacy-format file of 100 MB or less whose download breaks part-way is fetched again
   from its first byte, under the same retry policy as other storage requests, so its
   progress can step back. The error of a download that breaks off says so, and after how
@@ -966,13 +1037,14 @@ disk or a used-up quota in any display language, are classified as disk-full.
   with its reason, `some files failed to download: 2 failed, the first: ...`, where it said
   only that some had failed. It saves an error report by the rules of `jobs download`, and
   none for a refused name, a link in a file's place or a question that got no answer.
-- Paginated listings that hit the page limit return an error instead of a truncated
-  result presented as success. `jobs list` reads 200 jobs a page, and the listings of a
-  job's or a run's files read 1,000 files a page, where each read 10, so they list up to
-  200,000 jobs or 1,000,000 files instead of stopping at 10,000, and their error says how
-  many entries were listed. A job with tens of thousands of files lists in a few dozen
-  requests. The lists of core types, software and projects are read 1,000 entries a page
-  too, in the CLI and the app, instead of the platform's far smaller default.
+- Paginated listings that hit the page limit, or whose server repeats a page link, return
+  an error instead of a truncated result presented as success. `jobs list` reads 200 jobs
+  a page, and the listings of a job's or a run's files read 1,000 files a page, where each
+  read 10, so they list up to 200,000 jobs or 1,000,000 files instead of stopping at
+  10,000, and their error says how many entries were listed. A job with tens of thousands
+  of files lists in a few dozen requests. The lists of core types, software and projects
+  are read 1,000 entries a page too, in the CLI and the app, instead of the platform's far
+  smaller default.
 
 ### Transfer hardening: resume, cancellation and object identity
 
@@ -1158,8 +1230,9 @@ The **Cores** control now steps through the core counts the selected coretype ac
 
 ### Known limitations
 
-- A worker count below 1 typed in the PUR tab is not saved and no message says so; starting
-  the run then refuses it with a message.
+- A negative worker count typed in the PUR tab is not saved, nor is any other setting while
+  it stands there, and the tab does not say so. Starting a run is then refused with the
+  reason.
 - In a folder download, a file-conflict prompt that is waiting for your answer stays open
   after another file's failure has stopped the download; answer it to finish.
 - The single-request download for a network that changes the Range header covers only
@@ -1180,19 +1253,24 @@ The **Cores** control now steps through the core counts the selected coretype ac
   `files download`, which keep them apart.
 - In the app, files are compared within one download only. Two downloads started one after
   the other that lead to the same local path both write to it while the first is still
-  running. Select the files together, or wait for the first to finish.
+  running. Select the files together, or wait for the first to finish. Folders of one name
+  are told apart within one selection only, too: downloaded one at a time, they go to the
+  same local folder, after the question about a folder that already exists.
+- In the app, when a folder download refused a file because a local folder has its name, move
+  that folder away before you click **Retry**. With the folder still there, the file is saved
+  inside it.
 - A local file that an earlier version wrote from two files of one name stays as it is, and
   auto-download does not fetch a job again that it has recorded as downloaded. Download the
   folder again, or the job with `jobs download`: both files arrive under names of their own,
   and the old one can be deleted.
-- The remote file picker in Single Job and PUR lists the first page of a folder only, and
-  says so when there is more. To use a file that is not listed, put it in a folder with
-  fewer items and open that folder in the picker.
-- In the Transfers tab, opening the row of an auto-download lists none of its files, which
-  have rows of their own further down, and the count at the top leaves auto-download's
-  transfers out.
-- When a folder upload is refused, the dialog with the reason is in the File Browser tab,
-  while the app has switched to Transfers.
+- The remote file picker in Single Job and PUR lists the first page only, of a folder or of
+  your jobs, and says so when there is more. To use a file that is not listed, put it in a My
+  Library folder with fewer items and open that folder in the picker.
+- The Activity tab shows **Run History**, with its **Load from disk** button, only once a run
+  has ended since the app was opened, or when the app restored one as it started.
+- On Windows the memory limit is set once, from the memory that is free when Interlink
+  starts. An app opened while memory is short keeps a low limit, and can use more processor
+  time in large transfers, until it is opened again.
 - On Windows, while auto-download is enabled but stopped, the tray shows the error
   "Auto-download is taking longer than expected to respond". The Setup tab says it is
   stopped.
