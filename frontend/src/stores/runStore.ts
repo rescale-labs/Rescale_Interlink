@@ -110,6 +110,11 @@ function terminalCounts(
   }
 }
 
+// GetJobRows numbers a run's jobs from 1, and the jobs table a run's rows from 0.
+function rowIndex(row: { index: number }): number {
+  return row.index - 1
+}
+
 /**
  * Merge a polled JobRow snapshot into the store's existing row. Exported
  * for unit testing.
@@ -444,8 +449,8 @@ export const useRunStore = create<RunStore>((set, get) => ({
       if (status.state === 'running') {
         // Re-establish monitoring — build activeRun from current state
         const rows = await App.GetJobRows()
-        const jobRows: JobRow[] = (rows || []).map((r, i) => ({
-          index: r.index ?? i,
+        const jobRows: JobRow[] = (rows || []).map((r) => ({
+          index: rowIndex(r),
           directory: r.directory || '',
           jobName: r.jobName || '',
           tarStatus: r.tarStatus || 'pending',
@@ -564,7 +569,7 @@ export const useRunStore = create<RunStore>((set, get) => ({
 
         set((prev) => {
           if (!prev.activeRun) return prev
-          const polledRows = (rows || []) as JobRow[]
+          const polledRows: JobRow[] = (rows || []).map((r) => ({ ...r, index: rowIndex(r) }))
 
           // Guard: empty poll during active run preserves existing rows
           if (polledRows.length === 0 && prev.activeRun.jobRows.length > 0) {

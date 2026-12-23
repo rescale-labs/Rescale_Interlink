@@ -1,4 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
+import { createElement } from 'react'
+import { cleanup, render, screen } from '@testing-library/react'
+import { JobsTable } from '../components/widgets'
 import { isUnconfirmedRow, mergePolledJobRow, useRunStore } from './runStore'
 import type { JobRow } from '../types/jobs'
 
@@ -600,5 +603,37 @@ describe('runStore: a rejected creation counts as failed before the run ends', (
     await cancelled
 
     expect(useRunStore.getState().completedRuns[0].failedJobs).toBe(1)
+  })
+})
+
+// GetJobRows numbers the jobs from 1; the window that started the run numbers
+// its rows from 0, and the table shows either as "#1".
+describe('runStore: a window that reconnects to a running run', () => {
+  const numbersShown = () => {
+    cleanup()
+    render(createElement(JobsTable, { jobs: useRunStore.getState().activeRun!.jobRows }))
+    return screen.getAllByRole('row').slice(1).map((r) => r.firstElementChild!.textContent)
+  }
+  const rows = [baseRow({ index: 1, jobName: 'job_1' }), baseRow({ index: 2, jobName: 'job_2' })]
+
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
+
+  it.each([
+    ['are there when it reconnects', rows],
+    ['appear with a later poll', []],
+  ])('numbers its first job 1 when the rows %s', async (_, atReconnect) => {
+    vi.stubGlobal('localStorage', {
+      getItem: () => JSON.stringify({ runId: 'run_1', runType: 'pur', startTime: 0, totalJobs: 2 }),
+    })
+    app.GetRunStatus.mockResolvedValue(runningStatus)
+    app.GetJobRows.mockResolvedValue(rows).mockResolvedValueOnce(atReconnect)
+
+    await useRunStore.getState().recoverFromRestart()
+    await vi.waitFor(() => expect(useRunStore.getState().activeRun!.jobRows).toHaveLength(2))
+
+    expect(numbersShown()).toEqual(['1', '2'])
   })
 })
