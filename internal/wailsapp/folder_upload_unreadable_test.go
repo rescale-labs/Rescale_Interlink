@@ -2,6 +2,7 @@ package wailsapp
 
 import (
 	"errors"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -105,5 +106,58 @@ func TestFolderUploadShowsAFolderItCannotRead(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A tree with many folders that cannot be read names ten in the Activity log
+// and says once that the log file has the rest, as for skipped entries. Each
+// still has its failed row, and the last line counts them all.
+func TestFolderUploadCapsItsMessagesAboutUnreadableFolders(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a mode does not keep a folder from being read on Windows")
+	}
+	server := httptest.NewServer(&folderAPI{children: map[string][]string{}})
+	defer server.Close()
+	client := api.NewClientForTest(&config.Config{APIBaseURL: server.URL, APIKey: "test"})
+	defer func(f func(*App) *api.Client) { folderUploadAPI = f }(folderUploadAPI)
+	folderUploadAPI = func(*App) *api.Client { return client }
+	root := filepath.Join(t.TempDir(), "tree")
+	for i := range 13 {
+		locked := filepath.Join(root, fmt.Sprintf("locked%02d", i))
+		if err := errors.Join(os.MkdirAll(locked, 0o755), os.Chmod(locked, 0)); err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = os.Chmod(locked, 0o755) }()
+		if _, err := os.ReadDir(locked); err == nil {
+			t.Skip("this user reads every folder")
+		}
+	}
+	a, eng := appWithEngine(t)
+	eng.TransferService().SetAPIClient(client)
+	scans, logs := eng.Events().Subscribe(events.EventEnumerationCompleted), eng.Events().Subscribe(events.EventLog)
+	if result := a.StartFolderUpload(root, "lib", nil); result.Error != "" {
+		t.Fatalf("StartFolderUpload: %s", result.Error)
+	}
+	select {
+	case <-scans: // the last thing the scan does
+	case <-time.After(10 * time.Second):
+		t.Fatal("the folder upload never finished its scan")
+	}
+	named, capped, counted := 0, 0, false
+	for len(logs) > 0 {
+		message := (<-logs).(*events.LogEvent).Message
+		if strings.Contains(message, "cannot read this folder") {
+			named++
+		}
+		if strings.HasPrefix(message, "Further unreadable folder messages suppressed in Activity Logs") {
+			capped++
+		}
+		counted = counted || strings.Contains(message, "13 folder(s) could not be read")
+	}
+	if named != 10 || capped != 1 || !counted {
+		t.Errorf("the log names %d folders and says %d times that there are more, all counted: %v; want 10, 1 and true", named, capped, counted)
+	}
+	if rows := len(eng.TransferService().GetTasks()); rows != 13 {
+		t.Errorf("%d rows, want one for each of the 13 folders", rows)
 	}
 }

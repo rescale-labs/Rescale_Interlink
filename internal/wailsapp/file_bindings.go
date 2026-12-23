@@ -1295,6 +1295,20 @@ func (a *App) StartFolderUpload(localPath string, destFolderID string, uploadTag
 	var skipCount atomic.Int64
 	unreadable := 0 // folders; counted and read on the orchestrator's goroutine
 
+	// logCapped logs the nth message of its kind. A tree can give thousands: the
+	// Activity tab gets ten and a line that says so, interlink.log all of them.
+	logCapped := func(n int, level, kind, msg string) {
+		if n <= 10 {
+			a.log(level, "folder-upload", msg)
+			return
+		}
+		if n == 11 {
+			a.log(level, "folder-upload", fmt.Sprintf(
+				"Further %s messages suppressed in Activity Logs — see interlink.log for full list (best-effort).", kind))
+		}
+		WriteToLogFile(level, "folder-upload", msg)
+	}
+
 	_, _ = folder.RunOrchestrator(uploadCtx,
 		folder.OrchestratorConfig{
 			RootPath:          resolvedLocalPath, // Use resolved path for filesystem walk
@@ -1311,22 +1325,11 @@ func (a *App) StartFolderUpload(localPath string, destFolderID string, uploadTag
 			OnSkippedEntry: func(entry localfs.FileEntry) {
 				n := skipCount.Add(1)
 				ts.GetQueue().IncrementBatchSkipped(enumID, 1)
-
-				msg := entry.SkipMessage(entry.Path)
-				switch {
-				case n <= 10:
-					a.logWarn("folder-upload", msg)
-				case n == 11:
-					a.logWarn("folder-upload",
-						"Further skip messages suppressed in Activity Logs — see interlink.log for full list (best-effort).")
-					WriteToLogFile("WARN", "folder-upload", msg)
-				default:
-					WriteToLogFile("WARN", "folder-upload", msg)
-				}
+				logCapped(int(n), "WARN", "skip", entry.SkipMessage(entry.Path))
 			},
 			OnUnreadableFolder: func(dir localfs.FileEntry) {
 				unreadable++
-				a.logError("folder-upload", fmt.Sprintf("Folder %s: %v", dir.Path, dir.Err))
+				logCapped(unreadable, "ERROR", "unreadable folder", fmt.Sprintf("Folder %s: %v", dir.Path, dir.Err))
 				// A failed row, as a file that cannot be read gets. It has no
 				// source, since a retry can upload a file but not a folder.
 				queue := ts.GetQueue()
