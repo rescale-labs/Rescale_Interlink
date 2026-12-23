@@ -98,7 +98,7 @@ Go tests sit beside the packages they test, under `internal/`, `installer/` and
 
 | Package | Key Coverage |
 |---------|--------------|
-| `internal/cli` | Command parsing, arguments a command does not read, words that are no subcommand, examples in the help texts, flag aliases, config commands, daemon commands, file deletion, job-file decode, conflict resolution, job monitoring, folder-upload abort/failure paths (incl. a local folder that cannot be read, a system folder that is passed over, and an overwrite whose local file cannot be read or whose upload fails), download helper (incl. the skip-existing size gate), download scenarios, shortcut concurrency |
+| `internal/cli` | Command parsing, arguments a command does not read, words that are no subcommand, examples in the help texts, flag aliases, config commands, daemon commands, file deletion, job-file decode, conflict resolution, job monitoring, folder-upload abort/failure paths (incl. a local folder that cannot be read or is gone, a system folder that is passed over, questions asked one at a time, and an overwrite whose local file cannot be read, whose upload fails or whose remote file cannot be deleted), download helper (incl. the skip-existing size gate), a folder download's skipped subfolder and dry run, a PUR run's state file, download scenarios, shortcut concurrency |
 | `internal/cli/compat` | Compat mode detection, arg normalization, commands, execution, JSON output, submit, sync, parity, skip-existing size gate, download scenarios |
 
 #### Core Infrastructure
@@ -134,7 +134,7 @@ Go tests sit beside the packages they test, under `internal/`, `installer/` and
 
 | Package | Key Coverage |
 |---------|--------------|
-| `internal/wailsapp` | Job bindings, job-status bindings, path helpers, version bindings, daemon bindings, config bindings, API key source bindings, settings while a proxy warms up or an API client cannot be built, the cached catalogs once a new client is in use, runs that are refused after they started, a single job that fails or is cancelled before it is submitted, run history, folder downloads, folder uploads with a folder that cannot be read, download scenarios, progress + failure-path tests |
+| `internal/wailsapp` | Job bindings, job-status bindings, path helpers, version bindings, daemon bindings, config bindings, API key source bindings, settings while a proxy warms up or an API client cannot be built, the cached catalogs once a new client is in use, runs that are refused after they started, a single job that fails or is cancelled before it is submitted, run history, folder downloads and uploads with a folder that cannot be listed, read or created, download scenarios, progress + failure-path tests |
 | `internal/services` | Transfer service, incl. a path each for files selected together |
 
 #### PUR (Parallel Upload and Run)
@@ -208,12 +208,12 @@ Go tests sit beside the packages they test, under `internal/`, `installer/` and
 |------|--------------|
 | `stores/transferStore.test.ts` | Poll scheduling (no overlapping ticks, expanded-batch refresh cadence), a refresh of every row on screen, local-vs-daemon fetch namespaces, daemon rows mapped field by field, the rows of an expanded daemon batch, what Cancel, Cancel All and Retry say when they could not do it, error classification, enumeration reconciliation |
 | `stores/fileBrowserStore.test.ts` | Local directory load (errors, slow path, stale responses), Trash browser, My Library search pagination, Legacy Files owner filter and sorting, per-mode setter scoping |
-| `stores/runStart.test.ts` | Every way to start a run, a queued run included, waits until the last settings are applied, but not until they are on disk, and is refused when they were not accepted; a start the backend refuses keeps its jobs; a queued run starts once, after every way the run before it can end, and one that was refused starts only when asked to; a cancel ends one run; a start, and Start Again, while a cancelled run is still stopping |
-| `stores/runStore.test.ts` | `mergePolledJobRow` — a polled row must not downgrade an in-progress upload, but must accept terminal updates; the job numbers in a window that reconnects to a run; a run with jobs whose end was not reported; what a cancelled run ends with, however late its pipeline stops |
+| `stores/runStart.test.ts` | Every way to start a run, a queued run included, waits until the last settings are applied, but not until they are on disk, and is refused when they were not accepted; a start the backend refuses keeps its jobs; a queued run starts once, after every way the run before it can end, and one that was refused starts only when asked to; a cancel ends one run; a start, and Start Again, while a cancelled run is still stopping; a queued run whose API key or platform was changed |
+| `stores/runStore.test.ts` | `mergePolledJobRow` — a polled row must not downgrade an in-progress upload, but must accept terminal updates; the job numbers in a window that reconnects to a run; a run with jobs whose end was not reported; what a cancelled run ends with, however late its pipeline stops; two jobs of one name |
 | `stores/errorReportStore.test.ts` | Report modal open/dismiss, duplicate suppression cooldown |
 | `App.test.tsx` | The status bar while a cancelled run is still stopping |
 | `components/tabs/JobStatusTab.test.tsx` | Fetch on tab activation, "Load next" paging, Refresh disabled during a page load, recovery when a tab-switch refresh supersedes an in-flight page |
-| `components/tabs/FileBrowserTab.test.tsx` | Upload gating (job output folders, in-flight and failed folder loads) and destination resolution — the confirmation dialog names the folder the current view resolved, not the previous one; uploads into an existing folder; folder uploads and downloads that are refused, and the rest of the selection, which goes on, or stops when the destination is refused and is then named; folders of one selection with the same name |
+| `components/tabs/FileBrowserTab.test.tsx` | Upload gating (job output folders, in-flight and failed folder loads) and destination resolution — the confirmation dialog names the folder the current view resolved, not the previous one; uploads into an existing folder; folder uploads and downloads that are refused, and the rest of the selection, which goes on, or stops when the destination is refused and is then named; the question about local folders that exist, and what Merge and Overwrite do; folders of one selection with the same name |
 | `components/tabs/TransfersTab.test.tsx` | Auto-download batches: their files, file counts, the header's count, the disk space banner, Retry; why a Retry did nothing; long names and names in wide letters, cut before their end, and copied as one line; short names and names written from right to left, not cut in two |
 | `components/tabs/ActivityTab.test.tsx` | A run from disk that cannot be read: the reason, and trying again |
 | `components/widgets/TemplateBuilder.test.tsx` | License UX — CUSTOM/RLM preset auto-switch and its hint lifecycle |
@@ -391,7 +391,7 @@ RESCALE_ALLOW_NON_FIPS=true wails generate module
    - Scan to Create Jobs workflow
    - Monitor active run / Prepare new run choice screen
    - Queue run when another run is active
-   - A queued run is shown at the top of both job tabs, the Run Monitor and the results included, until it has started, with Discard while it waits; one that is refused is kept there, with the reason and the buttons Start Again and Discard
+   - A queued run is shown at the top of both job tabs, the Run Monitor and the results included, until it has started, with Discard while it waits; one that is refused, or whose API key or platform was changed, is kept there, with the reason and the buttons Start Again and Discard
    - Cancel Pipeline with a run queued: the queued run starts and goes on. A queued single job goes on after Start New Pipeline too, and until then the results of the PUR run stay
    - Cancel Pipeline while a large folder is archived: both job tabs and the status bar say that the run is still stopping, and a start is refused with that reason until it has stopped
 
@@ -401,7 +401,8 @@ RESCALE_ALLOW_NON_FIPS=true wails generate module
    - Back button between step one and step two returns without losing entered values
    - Tags typed into the template's tag field survive save and template reload
    - Submit / Queue Job workflow; Queue Job is greyed out while a run is queued
-   - A job that fails shows the reason, and Try Again returns to the review step with the job; one cancelled while it was being created says to check the platform, or gives its job ID
+   - A job that fails shows the reason, and Try Again returns to the review step with the job; one that failed or was cancelled after its creation gives its job ID, or says to check the platform, on both pages
+   - A job with Submit Mode on Create Only ends with "Job Created, Not Submitted"
 
 4. **Job Status Tab**
    - Loads on tab activation, refreshes on return
@@ -416,7 +417,9 @@ RESCALE_ALLOW_NON_FIPS=true wails generate module
    - A search or listing failure shows an error, not an empty library
    - Upload and download operations
    - Two folders with the same name downloaded together land in two local folders, each with its folder ID in the name
+   - A folder that already exists here opens a dialog that names it: Merge replaces only files whose size differs, Overwrite deletes only the folders named. Files selected beside it are downloaded as single files, which replace a local file of their name
    - A folder upload with a local folder that cannot be read shows a failed row for it and uploads the rest; one named `lost+found` is skipped by name in the Activity tab, with no row
+   - A folder upload with a subfolder whose name is in Trash shows a failed row with the reason, and never "Complete"
    - A folder of an upload that is refused does not hold back the other folders and files; a dialog names it with the reason. When the destination is refused, the upload stops and the dialog names what was not uploaded
    - Delete operations with confirmation; restore/purge from Trash
 
