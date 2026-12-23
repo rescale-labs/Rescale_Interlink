@@ -3955,9 +3955,11 @@ rescale-cli sync -n NEWER_THAN_JOB_ID [-d INTERVAL] [-o DIR]
 `sync` decides what to re-download from what is already on disk, rather than from
 the `.rescale` metadata directory rescale-cli keeps, and writes no metadata
 directory of its own. With `-d`, it polls until the job ends, and exits `33` when the job
-ends as anything but `Completed`. With `-n`, each job's files go into
+ends as anything but `Completed` or when its last download pass failed (`job <id>: last
+download pass failed: …`). With `-n`, each job's files go into
 `rescale_job_<id>` under the output directory, and the command goes on until every job
-it found has ended.
+it found has ended. It then exits `33` when a job's last download pass failed; how the
+jobs themselves ended does not count.
 
 ### Argument Normalization
 
