@@ -343,6 +343,25 @@ describe('PURTab results for unconfirmed creations', () => {
 })
 
 describe('PURTab starting a run whose settings were refused', () => {
+  // The finished run turns the step into 'completed' while the start waits.
+  it('shows why with an earlier run still in the monitor', async () => {
+    let refuse!: (err: Error) => void
+    app.UpdateConfig.mockReturnValueOnce(new Promise((_, reject) => { refuse = reject }))
+    useConfigStore.setState({ config: new wailsapp.ConfigDTO({ tarWorkers: 4 }) })
+    useJobStore.setState({ workflowState: 'jobsValidated', scannedJobs: [{ ...DEFAULT_JOB_TEMPLATE }] })
+    useRunStore.getState().registerRun('run_0', 'pur', 1, [])
+    useRunStore.setState((s) => ({ activeRun: { ...s.activeRun!, status: 'completed' }, purViewMode: 'configure' }))
+
+    render(<PURTab />)
+    fireEvent.blur(screen.getAllByRole('spinbutton')[0])
+    fireEvent.click(screen.getByRole('button', { name: 'Start Pipeline' }))
+    await vi.waitFor(() => expect(useJobStore.getState().workflowState).toBe('completed'))
+    refuse(new Error('FAKE: refused'))
+
+    expect(await screen.findByText(/^The run was not started because .*FAKE: refused/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Start Pipeline' })).toBeInTheDocument()
+  })
+
   it('stays on the step with the settings and shows why nothing started', async () => {
     let refuse!: (err: Error) => void
     app.UpdateConfig.mockReturnValueOnce(new Promise((_, reject) => { refuse = reject }))

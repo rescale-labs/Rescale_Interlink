@@ -45,6 +45,7 @@ const starts = [
     },
     call: app.StartBulkRunWithOptions,
     refusal: () => useJobStore.getState().errorMessage,
+    prepareNew: () => useJobStore.getState().reset(),
     step: () => useJobStore.getState().workflowState,
     stepAfterRefusal: 'jobsValidated',
   },
@@ -56,6 +57,7 @@ const starts = [
     },
     call: app.StartSingleJob,
     refusal: () => useSingleJobStore.getState().startError,
+    prepareNew: () => useSingleJobStore.getState().reset(),
     step: () => useSingleJobStore.getState().state,
     stepAfterRefusal: 'inputsReady',
   },
@@ -153,6 +155,18 @@ describe.each(starts)('$name and the settings', ({ start, call, refusal, step, s
     expect(refusal()).toContain('tar_workers must be at least 1 (got -1)')
     expect(step()).toBe(stepAfterRefusal)
   })
+})
+
+it.each(starts.slice(0, 2))('$name refused after a new one was prepared leaves that alone', async ({ start, prepareNew, refusal, step }) => {
+  const apply = held(app.UpdateConfig)
+  editAndLeaveField()
+  start()
+  prepareNew!()
+  apply.error(new Error('FAKE: refused'))
+  await vi.advanceTimersByTimeAsync(0)
+
+  expect(step()).toBe('initial')
+  expect(refusal() ?? '').toBe('')
 })
 
 it('a start waits for a save begun while it was waiting', async () => {

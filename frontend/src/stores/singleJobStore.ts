@@ -143,7 +143,8 @@ export const useSingleJobStore = create<SingleJobStore>((set, get) => ({
 
     const saveError = await useConfigStore.getState().waitForSave()
     if (saveError) {
-      set({ startError: saveError, state: 'inputsReady' })
+      // Unless another job is being prepared by now
+      if (get().job === job) set({ startError: saveError, state: 'inputsReady' })
       return null
     }
 

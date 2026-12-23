@@ -763,8 +763,11 @@ export const useJobStore = create<JobStore>((set, get) => ({
 
     const saveError = await useConfigStore.getState().waitForSave()
     if (saveError) {
-      // Back to the step it was started from, which has the settings to correct.
-      set({ workflowState: 'jobsValidated', errorMessage: saveError })
+      // Back to the step it was started from, which has the settings to correct,
+      // unless a new run is being prepared by now, whose job list is another one.
+      if (get().scannedJobs === scannedJobs) {
+        set({ workflowState: 'jobsValidated', errorMessage: saveError })
+      }
       return null
     }
 
