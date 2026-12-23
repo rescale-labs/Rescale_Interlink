@@ -325,7 +325,7 @@ func Run(args []string) error {
 	}
 
 	// Load configuration
-	cfg, err := loadConfiguration("")
+	cfg, err := loadConfiguration()
 	if err != nil {
 		return fmt.Errorf("failed to load configuration: %w", err)
 	}
@@ -367,32 +367,19 @@ func Run(args []string) error {
 		},
 		// Platform-specific options
 		Mac: &mac.Options{
-			TitleBar: &mac.TitleBar{
-				TitlebarAppearsTransparent: false,
-				HideTitle:                  false,
-				HideTitleBar:               false,
-				FullSizeContent:            false,
-				UseToolbar:                 false,
-			},
 			About: &mac.AboutInfo{
 				Title:   "Rescale Interlink",
 				Message: fmt.Sprintf("Version %s\n\nUnified CLI and GUI for Rescale HPC platform.", cli.Version),
 			},
 		},
 		Windows: &windows.Options{
-			WebviewIsTransparent:              false,
-			WindowIsTranslucent:               false,
-			DisableWindowIcon:                 false,
-			DisableFramelessWindowDecorations: false,
-			WebviewUserDataPath:               "",
 			// Use bundled WebView2 Fixed Version Runtime if present, allowing
 			// Windows Server 2019 to run without system-wide WebView2 installation
 			WebviewBrowserPath: getWebView2BrowserPath(),
 		},
 		Linux: &linux.Options{
-			WindowIsTranslucent: false,
-			WebviewGpuPolicy:    linux.WebviewGpuPolicyOnDemand,
-			ProgramName:         "rescale-int-gui",
+			WebviewGpuPolicy: linux.WebviewGpuPolicyOnDemand,
+			ProgramName:      "rescale-int-gui",
 		},
 	})
 
@@ -403,41 +390,28 @@ func Run(args []string) error {
 	return nil
 }
 
-// loadConfiguration loads config from file or defaults.
-func loadConfiguration(configFile string) (*config.Config, error) {
+// loadConfiguration loads config.csv from its default location, or the defaults
+// when it is missing or cannot be read.
+func loadConfiguration() (*config.Config, error) {
 	var cfg *config.Config
 	var err error
 
-	if configFile != "" {
-		cfg, err = config.LoadConfigCSV(configFile)
+	defaultConfigPath := config.GetDefaultConfigPath()
+	if _, statErr := os.Stat(defaultConfigPath); statErr == nil {
+		cfg, err = config.LoadConfigCSV(defaultConfigPath)
 		if err != nil {
-			wailsLogger.Warn().Err(err).Msg("Failed to load config, falling back to defaults")
+			wailsLogger.Warn().Err(err).Str("path", defaultConfigPath).Msg("Failed to load default config file, using defaults")
 			cfg, err = config.LoadConfigCSV("")
 			if err != nil {
 				return nil, fmt.Errorf("failed to create default config: %w", err)
 			}
 		} else {
-			wailsLogger.Info().Str("path", configFile).Msg("Loaded configuration from specified file")
+			wailsLogger.Info().Str("path", defaultConfigPath).Msg("Auto-loaded configuration from default location")
 		}
 	} else {
-		// Try to auto-load from default location
-		defaultConfigPath := config.GetDefaultConfigPath()
-		if _, statErr := os.Stat(defaultConfigPath); statErr == nil {
-			cfg, err = config.LoadConfigCSV(defaultConfigPath)
-			if err != nil {
-				wailsLogger.Warn().Err(err).Str("path", defaultConfigPath).Msg("Failed to load default config file, using defaults")
-				cfg, err = config.LoadConfigCSV("")
-				if err != nil {
-					return nil, fmt.Errorf("failed to create default config: %w", err)
-				}
-			} else {
-				wailsLogger.Info().Str("path", defaultConfigPath).Msg("Auto-loaded configuration from default location")
-			}
-		} else {
-			cfg, err = config.LoadConfigCSV("")
-			if err != nil {
-				return nil, fmt.Errorf("failed to create default config: %w", err)
-			}
+		cfg, err = config.LoadConfigCSV("")
+		if err != nil {
+			return nil, fmt.Errorf("failed to create default config: %w", err)
 		}
 	}
 
@@ -451,8 +425,6 @@ func loadConfiguration(configFile string) (*config.Config, error) {
 				wailsLogger.Info().Msg("Loaded API key from saved token file")
 			case "environment":
 				wailsLogger.Info().Msg("Loaded API key from RESCALE_API_KEY environment variable")
-			default:
-				wailsLogger.Info().Str("source", source).Msg("Loaded API key")
 			}
 		}
 	}
