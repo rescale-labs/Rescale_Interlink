@@ -376,3 +376,35 @@ func TestPURKeepsAJobsCSVGivenAsTheStateFile(t *testing.T) {
 		t.Errorf("%d job(s) created, and jobs.csv now holds\n%s", fake.creates, after)
 	}
 }
+
+// A run says which jobs it passes over because the state file has them as done:
+// a new batch with the job names of an earlier one, run on that one's state
+// file, creates nothing and still ends as a success.
+func TestPURRunSaysWhichJobsAreAlreadyDone(t *testing.T) {
+	usePURConfig(t)
+	t.Chdir(t.TempDir())
+	fake := &fakePlatform{}
+	fake.use(t)
+	const row = ",case_1,user_included,./solve.sh,emerald,4,1.0,1,,%s,yes\n"
+	const done = "1 of 1 job(s) are recorded as done in state.csv and will not be created again."
+
+	for _, tc := range []struct {
+		cmd            *cobra.Command
+		file, states   string
+		creates        int
+		saysWhatIsDone bool
+	}{
+		{newSubmitExistingCmd(), "F1", "", 1, false},
+		{newSubmitExistingCmd(), "F2", "1,case_1,,,skipped,,skipped,J1,success,,,\n", 1, true},
+		{newRunCmd(), "F2", "1,case_1,,,skipped,,skipped,J1,success,,,\n", 1, true},
+	} {
+		writeOutcomeFiles(t, fmt.Sprintf(row, tc.file), tc.states)
+		var err error
+		said := captureStderr(t, func() {
+			captureStdout(t, func() { err = runPURCommand(t, tc.cmd, "--jobs-csv", "jobs.csv", "--state", "state.csv") })
+		})
+		if err != nil || fake.creates != tc.creates || strings.Contains(said, done) != tc.saysWhatIsDone {
+			t.Errorf("%s with %s: %v, %d job(s) created, and it said %q", tc.cmd.Name(), tc.file, err, fake.creates, said)
+		}
+	}
+}

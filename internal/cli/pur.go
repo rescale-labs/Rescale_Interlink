@@ -702,6 +702,17 @@ func (f *purPipelineFlags) warnNoStateFile(w io.Writer) {
 	fmt.Fprintln(w, "No --state file given: this run cannot be resumed and its progress is not recorded.")
 }
 
+// noteDoneJobs says how many of the batch's jobs its state file records as done,
+// before a run that passes over them. Batches whose jobs have the same names
+// cannot be told apart, so without it a new batch run on an earlier one's state
+// file ends as a success that created nothing.
+func noteDoneJobs(w io.Writer, pipe *pipeline.Pipeline, stateFile string) {
+	if done, total := pipe.FinishedJobs(); done > 0 {
+		fmt.Fprintf(w, "%d of %d job(s) are recorded as done in %s and will not be created again. "+
+			"If this is a new batch, give it a --state file of its own.\n", done, total, stateFile)
+	}
+}
+
 // loadInputs loads the config, applies the tar and worker overrides the user
 // explicitly set, and reads the jobs CSV.
 //
@@ -798,6 +809,7 @@ func (f *purPipelineFlags) runPipeline(cfg *config.Config, jobs []models.JobSpec
 		}
 	})
 
+	noteDoneJobs(os.Stderr, pipe, f.stateFile)
 	if err = pipe.Run(ctx); err != nil {
 		err = fmt.Errorf("pipeline failed: %w", err)
 	}
@@ -1150,6 +1162,7 @@ Example:
 			}
 
 			ctx := GetContext()
+			noteDoneJobs(os.Stderr, pipe, stateFile)
 			if err = pipe.Run(ctx); err != nil {
 				err = fmt.Errorf("submit-existing failed: %w", err)
 			}
