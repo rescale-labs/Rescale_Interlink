@@ -57,8 +57,6 @@ func TestIsHiddenName(t *testing.T) {
 	}
 }
 
-// TestListDirectoryEx tests the v4.0.4 ListDirectoryEx function
-// (replaces legacy ListDirectory tests)
 func TestListDirectoryEx(t *testing.T) {
 	// Create temp directory with test files
 	tmpDir, err := os.MkdirTemp("", "localfs_test")
@@ -160,8 +158,6 @@ func TestListDirectoryEx(t *testing.T) {
 	})
 }
 
-// TestWalkCollect tests the v4.0.4 WalkCollect function
-// (replaces legacy Walk and WalkFiles tests)
 func TestWalkCollect(t *testing.T) {
 	// Create temp directory structure
 	tmpDir, err := os.MkdirTemp("", "localfs_walk_test")

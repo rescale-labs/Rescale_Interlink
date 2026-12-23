@@ -1,6 +1,3 @@
-// Package localfs provides unified local filesystem operations for Rescale Interlink.
-// This package consolidates duplicated filesystem logic (hidden file detection,
-// directory listing, walking) to ensure consistent behavior across CLI and GUI.
 package localfs
 
 import (

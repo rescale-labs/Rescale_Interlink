@@ -145,13 +145,12 @@ func shouldProbeResolvedDirectory(mode fs.FileMode, isDir bool) bool {
 
 // FileEntry represents a file or directory in the local filesystem.
 type FileEntry struct {
-	Path      string      // Full path to the file
-	Name      string      // Base name of the file
-	Size      int64       // Size in bytes (0 for directories, target size for symlinks)
-	IsDir     bool        // True if this is a directory (or symlink to directory)
-	ModTime   time.Time   // Last modification time
-	Mode      fs.FileMode // File mode/permissions
-	IsSymlink bool        // True if this is a symbolic link
+	Path      string    // Full path to the file
+	Name      string    // Base name of the file
+	Size      int64     // Size in bytes (0 for directories, target size for symlinks)
+	IsDir     bool      // True if this is a directory (or symlink to directory)
+	ModTime   time.Time // Last modification time
+	IsSymlink bool      // True if this is a symbolic link
 
 	// SkipReason says why a walk that follows links left this entry out.
 	SkipReason string
@@ -176,7 +175,6 @@ type entryInfo struct {
 	fullPath  string
 	info      os.FileInfo
 	isSymlink bool
-	index     int
 }
 
 // ListDirectoryExOptions configures the behavior of ListDirectoryEx.
@@ -199,8 +197,7 @@ type ListDirectoryExOptions struct {
 
 // ListDirectoryEx returns the contents of a directory with extended options.
 //
-// This function is the shared implementation for both CLI and GUI directory listing.
-// It handles:
+// The app's local file browser lists folders with it. It handles:
 //   - Context cancellation and timeout
 //   - Hidden file filtering
 //   - Symlink detection and optional resolution
@@ -266,11 +263,10 @@ func ListDirectoryEx(ctx context.Context, path string, opts ListDirectoryExOptio
 			fullPath:  fullPath,
 			info:      info,
 			isSymlink: isSymlink,
-			index:     len(filtered),
 		}
 
 		if isSymlink {
-			symlinkIndices = append(symlinkIndices, ei.index)
+			symlinkIndices = append(symlinkIndices, len(filtered))
 		}
 
 		filtered = append(filtered, ei)
@@ -285,23 +281,17 @@ func ListDirectoryEx(ctx context.Context, path string, opts ListDirectoryExOptio
 	result := make([]FileEntry, len(filtered))
 	for i, ei := range filtered {
 		isDir := ei.entry.IsDir()
-		size := ei.info.Size()
-		modTime := ei.info.ModTime()
-
-		// For resolved symlinks, use the target info
-		if ei.isSymlink && opts.ResolveSymlinks && ei.info != nil {
+		// A resolved symlink's info is its target's
+		if ei.isSymlink && opts.ResolveSymlinks {
 			isDir = ei.info.IsDir()
-			size = ei.info.Size()
-			modTime = ei.info.ModTime()
 		}
 
 		result[i] = FileEntry{
 			Path:      ei.fullPath,
 			Name:      ei.entry.Name(),
-			Size:      size,
+			Size:      ei.info.Size(),
 			IsDir:     isDir,
-			ModTime:   modTime,
-			Mode:      ei.info.Mode(),
+			ModTime:   ei.info.ModTime(),
 			IsSymlink: ei.isSymlink,
 		}
 	}
@@ -312,10 +302,6 @@ func ListDirectoryEx(ctx context.Context, path string, opts ListDirectoryExOptio
 // resolveSymlinksParallel resolves symlinks in parallel using a worker pool.
 // Updates the info field of entryInfo in-place for symlinks.
 func resolveSymlinksParallel(ctx context.Context, entries []entryInfo, symlinkIndices []int, workerCount int) {
-	if len(symlinkIndices) == 0 {
-		return
-	}
-
 	// Default worker count
 	if workerCount <= 0 {
 		workerCount = 8
@@ -504,7 +490,7 @@ func (w walker) walk(dir, shown string, ancestry *ancestryMap, linked bool) erro
 				// A directory entry for the link itself, then its target's
 				// entries under the link's path.
 				if err := w.emit(FileEntry{Path: shownPath, Name: name, Size: realInfo.Size(), IsDir: true,
-					ModTime: realInfo.ModTime(), Mode: realInfo.Mode()}); err != nil {
+					ModTime: realInfo.ModTime()}); err != nil {
 					return err
 				}
 				_ = w.walk(target, shownPath, ancestry.below(target), true)
@@ -535,7 +521,7 @@ func (w walker) walk(dir, shown string, ancestry *ancestryMap, linked bool) erro
 			}
 		}
 		return w.emit(FileEntry{Path: shownPath, Name: name, Size: info.Size(), IsDir: d.IsDir(),
-			ModTime: info.ModTime(), Mode: info.Mode()})
+			ModTime: info.ModTime()})
 	})
 }
 
