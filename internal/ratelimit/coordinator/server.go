@@ -38,7 +38,6 @@ type Server struct {
 
 // clientState tracks a connected coordinator client.
 type clientState struct {
-	clientID   string
 	lastSeen   time.Time
 	leaseIDs   []string // Leases held by this client
 	bucketKeys []string // Buckets this client has acquired from
@@ -107,7 +106,6 @@ func (s *Server) HandleRequest(req *Request) *Response {
 	if req.ClientID != "" {
 		if _, ok := s.clients[req.ClientID]; !ok {
 			s.clients[req.ClientID] = &clientState{
-				clientID: req.ClientID,
 				lastSeen: time.Now(),
 			}
 		} else {

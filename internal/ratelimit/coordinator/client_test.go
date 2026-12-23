@@ -27,14 +27,7 @@ func startTestServers(t *testing.T, numClients int) ([]*Client, *Server, func())
 		clients[i] = NewClientWithPath(sockPath)
 	}
 
-	cleanup := func() {
-		for _, c := range clients {
-			c.Close()
-		}
-		srv.Stop()
-	}
-
-	return clients, srv, cleanup
+	return clients, srv, srv.Stop
 }
 
 // startTestServer is the single-client form of startTestServers.

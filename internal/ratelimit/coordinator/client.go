@@ -22,7 +22,6 @@ type Client struct {
 
 	mu     sync.Mutex
 	leases map[string]*LeaseGrant // keyed by BucketKey.String()
-	closed bool
 }
 
 // NewClient creates a coordinator client. Without this user's endpoint it
@@ -40,13 +39,6 @@ func NewClientWithPath(socketPath string) *Client {
 		socketPath: socketPath,
 		leases:     make(map[string]*LeaseGrant),
 	}
-}
-
-// Close marks the client as closed.
-func (c *Client) Close() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.closed = true
 }
 
 // sendRequest opens a connection, sends a request, and reads a response.
