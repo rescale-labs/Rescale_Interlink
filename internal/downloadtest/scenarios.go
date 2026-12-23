@@ -112,9 +112,9 @@ var scenarios = []scenario{
 		},
 	},
 	{
-		// The CLI and the app give each file a path of its own. The rest write
-		// both to one path at once and report success for both; which of the two
-		// is left is down to timing.
+		// Each file gets a path of its own, but in compat mode. That writes both
+		// to one path at once and reports success; which of the two is left is
+		// down to timing.
 		name:     "two files of one name",
 		remote:   []File{{ID: "F1", Name: "out.dat"}, {ID: "F2", Name: "out.dat"}},
 		together: true,
@@ -124,7 +124,7 @@ var scenarios = []scenario{
 			Compat:    "out.dat=<F?> → exit 0",
 			AppFolder: "out_F1.dat=<F1>, out_F2.dat=<F2> → out_F1.dat completed, out_F2.dat completed",
 			AppFiles:  "out_F1.dat=<F1>, out_F2.dat=<F2> → out_F1.dat completed, out_F2.dat completed",
-			Daemon:    "out.dat=<F?> → downloaded",
+			Daemon:    "out_F1.dat=<F1>, out_F2.dat=<F2> → downloaded",
 		},
 	},
 	{
@@ -139,7 +139,7 @@ var scenarios = []scenario{
 			Compat:    "?ut.dat=<F?> → exit 0",
 			AppFolder: "Out_F2.dat=<F2>, out_F1.dat=<F1> → Out_F2.dat completed, out_F1.dat completed",
 			AppFiles:  "Out_F2.dat=<F2>, out_F1.dat=<F1> → Out_F2.dat completed, out_F1.dat completed",
-			Daemon:    "?ut.dat=<F?> → downloaded",
+			Daemon:    "Out_F2.dat=<F2>, out_F1.dat=<F1> → downloaded",
 		},
 	},
 	{

@@ -39,7 +39,7 @@ var (
 	AppFile = Policy{Folder: SaveInside, File: Replace}
 
 	// AutoDownload is the daemon. It keeps a local file by its checksum.
-	AutoDownload = Policy{OnePath: true, Folder: Refuse, File: CallerDecides}
+	AutoDownload = Policy{Folder: Refuse, File: CallerDecides}
 )
 
 // FolderInTheWay is what becomes of a file whose path a folder has. The folder

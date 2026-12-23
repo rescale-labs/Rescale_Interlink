@@ -206,7 +206,7 @@ func (ts *TransferService) placeDownloads(requests []TransferRequest) ([]Transfe
 	requests, refused := slices.Clone(requests), map[int]error{}
 	for i, file := range files {
 		if req := &requests[index[i]]; file.Renamed {
-			req.Dest, req.Name = file.LocalPath, filepath.Base(file.LocalPath)
+			req.Dest, req.Name = file.LocalPath, file.LocalName()
 		}
 		refused[index[i]] = file.Refused
 	}

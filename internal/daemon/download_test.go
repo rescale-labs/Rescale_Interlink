@@ -594,3 +594,47 @@ func TestDownloadJob_AFileItCannotPlaceIsNotADownload(t *testing.T) {
 		t.Errorf("the link's target now holds %q", got)
 	}
 }
+
+// Files of one name in a job are told apart by their IDs, the same at every
+// attempt: a file an attempt saved is found again, checked against its own
+// checksum and not fetched again. The file an earlier version left under the
+// plain name is counted for neither, though it holds one of them, and stays.
+func TestDownloadJob_FindsRenamedFilesAgain(t *testing.T) {
+	const jobID = "samename"
+	files := []models.JobFile{
+		{ID: "f1", Name: "out.dat", DecryptedSize: 5, FileChecksums: sha512Of(t, []byte("first"))},
+		{ID: "f2", Name: "out.dat", DecryptedSize: 6, FileChecksums: sha512Of(t, []byte("second"))},
+	}
+	dir := t.TempDir()
+	p := newPlatform(t, &fakeJob{id: jobID, files: files})
+	d := p.daemon(dir, EligibilityConfig{})
+	outDir := ComputeOutputDir(dir, jobID, "job", false)
+	writeFile(t, filepath.Join(outDir, "out.dat"), "second")
+	writeFile(t, filepath.Join(outDir, "out_f1.dat"), "first")
+
+	// The fake platform's downloads fail, so the test saves the second file.
+	job := &CompletedJob{ID: jobID, Name: "job"}
+	if outcome := runDownloadJob(t, d, job, 60*time.Second); outcome != OutcomePartialFailure {
+		t.Fatalf("outcome = %q with one of two files there, want %q", outcome, OutcomePartialFailure)
+	}
+	p.mu.Lock()
+	first, second := p.fetches[storagePath("f1")], p.fetches[storagePath("f2")]
+	clear(p.fetches)
+	p.mu.Unlock()
+	if first != 0 || second == 0 {
+		t.Errorf("asked %d times for the file already there and %d times for the other, want none and some", first, second)
+	}
+
+	writeFile(t, filepath.Join(outDir, "out_f2.dat"), "second")
+	if outcome := runDownloadJob(t, d, job, 60*time.Second); outcome != OutcomeDownloaded {
+		t.Fatalf("outcome = %q with both files there, want %q", outcome, OutcomeDownloaded)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.fetches) != 0 {
+		t.Errorf("fetched %v again", p.fetches)
+	}
+	if got, _ := os.ReadFile(filepath.Join(outDir, "out.dat")); string(got) != "second" {
+		t.Errorf("out.dat now holds %q, want it left alone", got)
+	}
+}

@@ -1052,6 +1052,11 @@ func (d *Daemon) downloadJob(ctx context.Context, job *CompletedJob, baseDir str
 	// all of them: a job that fails every poll produces a batch every poll.
 	defer d.retireOldBatches(batchID)
 
+	placed := placeJobFiles(files, outputDir, marker)
+	if renamed := paths.AutoDownload.Place(placed); renamed > 0 {
+		d.logger.Warn().Str("job_id", job.ID).Msg(paths.CollisionNotice(renamed))
+	}
+
 	// Dispatch files onto the queue. This goroutine closes reqCh when done,
 	// which flips TotalKnown=true so WaitForBatch knows registration is
 	// complete. Files already present on disk with correct size are counted
@@ -1067,36 +1072,25 @@ func (d *Daemon) downloadJob(ctx context.Context, job *CompletedJob, baseDir str
 		defer close(dispatchDone)
 		defer close(reqCh)
 		for i := range files {
-			f := files[i]
-
-			if err := validation.ValidateFilename(f.Name); err != nil {
-				d.logger.Warn().
-					Str("file_id", f.ID).
-					Str("file_name", f.Name).
-					Err(err).
-					Msg("Skipping file with invalid name")
-				skipped, skipErr = skipped+1, err
-				continue
-			}
+			f, file := files[i], placed[i]
 
 			var place paths.Decision
-			localPath, err := validation.DownloadPath(outputDir, f.Name, f.RelativePath)
-			if err != nil {
-				err = fmt.Errorf("invalid path from API for file %s: %w", validation.QuoteUnsafe(f.ID), err)
-			} else if marker != "" && strings.EqualFold(localPath, marker) {
-				err = fmt.Errorf("refusing to download to %s: a folder named after its job keeps the job's ID there", validation.Quote(localPath))
-			} else if err = os.MkdirAll(filepath.Dir(localPath), 0755); err == nil {
+			err := file.Refused
+			if err == nil {
+				err = os.MkdirAll(filepath.Dir(file.LocalPath), 0755)
+			}
+			if err == nil {
 				// Before the presence check: a link of the right size is not
 				// the file, and is refused and left alone.
-				place, err = paths.AutoDownload.Decide(paths.FileForDownload{Name: f.Name, LocalPath: localPath, Size: f.DecryptedSize})
+				place, err = paths.AutoDownload.Decide(file)
 			}
 			if err != nil {
-				d.logger.Warn().Err(err).Str("file_id", f.ID).Msg("Skipping file")
+				d.logger.Warn().Err(err).Str("file_id", f.ID).Str("file_name", f.Name).Msg("Skipping file")
 				skipped, skipErr = skipped+1, err
 				continue
 			}
 
-			if place.There != nil && d.alreadyDownloaded(localPath, f) {
+			if place.There != nil && d.alreadyDownloaded(place.Path, f) {
 				alreadyPresent++
 				continue
 			}
@@ -1104,8 +1098,8 @@ func (d *Daemon) downloadJob(ctx context.Context, job *CompletedJob, baseDir str
 			req := services.TransferRequest{
 				Type:        services.TransferTypeDownload,
 				Source:      f.ID,
-				Dest:        localPath,
-				Name:        f.Name,
+				Dest:        place.Path,
+				Name:        file.LocalName(),
 				Size:        f.DecryptedSize,
 				SourceLabel: services.SourceLabelDaemon,
 				BatchID:     batchID,
@@ -1227,6 +1221,27 @@ func (d *Daemon) downloadJob(ctx context.Context, job *CompletedJob, baseDir str
 	}
 
 	return outcome
+}
+
+// placeJobFiles returns where each of a job's files goes in outputDir, its
+// folder, or why it goes nowhere. marker is the path no file may take, if any.
+func placeJobFiles(files []models.JobFile, outputDir, marker string) []paths.FileForDownload {
+	placed := make([]paths.FileForDownload, len(files))
+	for i, f := range files {
+		placed[i] = paths.FileForDownload{FileID: f.ID, Name: f.Name, Size: f.DecryptedSize}
+		if err := validation.ValidateFilename(f.Name); err != nil {
+			placed[i].Refused = err
+			continue
+		}
+		localPath, err := validation.DownloadPath(outputDir, f.Name, f.RelativePath)
+		if err != nil {
+			placed[i].Refused = fmt.Errorf("invalid path from API for file %s: %w", validation.QuoteUnsafe(f.ID), err)
+		} else if marker != "" && strings.EqualFold(localPath, marker) {
+			placed[i].Refused = fmt.Errorf("refusing to download to %s: a folder named after its job keeps the job's ID there", validation.Quote(localPath))
+		}
+		placed[i].LocalPath = localPath
+	}
+	return placed
 }
 
 // markFailed records a failed download attempt, which schedules the job's next

@@ -859,14 +859,11 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 				Type:       services.TransferTypeDownload,
 				Source:     file.FileID,
 				Dest:       place.Path,
-				Name:       file.Name,
+				Name:       file.LocalName(),
 				Size:       file.Size,
 				BatchID:    enumID,
 				BatchLabel: displayName,
 				FileInfo:   found[i].CloudFile,
-			}
-			if file.Renamed { // the row has the name the file is saved under
-				req.Name = filepath.Base(place.Path)
 			}
 			select {
 			case requestCh <- req:

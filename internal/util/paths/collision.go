@@ -27,6 +27,15 @@ type FileForDownload struct {
 	Renamed bool
 }
 
+// LocalName is the name the file is saved under, which its row on the Transfers
+// tab shows.
+func (f FileForDownload) LocalName() string {
+	if f.Renamed {
+		return filepath.Base(f.LocalPath)
+	}
+	return f.Name
+}
+
 // ResolveCollisions takes a list of files and ensures all LocalPaths are unique.
 // When multiple files have the same LocalPath, each gets the FileID appended
 // before the extension to make it unique. On macOS and Windows, whose file
