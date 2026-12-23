@@ -255,10 +255,10 @@ func promptFolderDownloadConflict(folderName, localPath string) (FolderDownloadC
 type FolderDownloadMode int
 
 const (
-	FolderDownloadModePrompt FolderDownloadMode = iota // Prompt for each conflict
-	FolderDownloadModeSkip                             // Skip all conflicts
-	FolderDownloadModeOverwrite                        // Overwrite all conflicts
-	FolderDownloadModeMerge                            // Merge into existing folders
+	FolderDownloadModePrompt    FolderDownloadMode = iota // Prompt for each conflict
+	FolderDownloadModeSkip                                // Skip all conflicts
+	FolderDownloadModeOverwrite                           // Overwrite all conflicts
+	FolderDownloadModeMerge                               // Merge into existing folders
 )
 
 // promptFolderDownloadMode asks user to select overall conflict handling mode
@@ -366,17 +366,13 @@ const (
 )
 
 // promptUploadConflict asks user what to do when a file already exists in the destination
-func promptUploadConflict(fileName string, existingChecksum string) (UploadConflictAction, error) {
+func promptUploadConflict(fileName string) (UploadConflictAction, error) {
 	if !IsTerminal() {
 		return UploadAbort, errPromptNeedsTerminal("a duplicate file",
 			"--skip-duplicates or --allow-duplicates")
 	}
 
-	promptf("\n⚠️  File '%s' already exists in destination", fileName)
-	if existingChecksum != "" {
-		promptf(" (matching SHA-512)")
-	}
-	promptf(".\n")
+	promptf("\n⚠️  File '%s' already exists in destination.\n", fileName)
 	promptf("What would you like to do?\n")
 	promptf("  1. Skip (once) - Don't upload this file\n")
 	promptf("  2. Skip (for all) - Skip all duplicates\n")
@@ -405,7 +401,7 @@ func promptUploadConflict(fileName string, existingChecksum string) (UploadConfl
 		return UploadAbort, nil
 	default:
 		promptf("Invalid choice, please try again.\n")
-		return promptUploadConflict(fileName, existingChecksum)
+		return promptUploadConflict(fileName)
 	}
 }
 
@@ -456,12 +452,12 @@ func promptUploadError(fileName string, err error) (ErrorAction, error) {
 //
 // Returns false with no error when the user declines — that is their decision,
 // not a failure. Without a terminal there is nobody to ask, so it errors and
-// names the flag that skips the question: reading EOF and treating it as "no"
+// names --confirm, which skips the question: reading EOF and treating it as "no"
 // made a scripted delete print "Cancelled" and exit 0, so a pipeline could not
 // tell a refused delete from a completed one.
-func confirmDestructive(action, flagHint string) (bool, error) {
+func confirmDestructive(action string) (bool, error) {
 	if !IsTerminal() {
-		return false, fmt.Errorf("%s needs confirmation but stdin is not a terminal — re-run with %s", action, flagHint)
+		return false, fmt.Errorf("%s needs confirmation but stdin is not a terminal — re-run with --confirm", action)
 	}
 
 	promptf("Are you sure? (yes/no): ")

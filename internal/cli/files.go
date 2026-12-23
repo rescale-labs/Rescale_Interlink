@@ -426,7 +426,7 @@ Example:
 				} else {
 					fmt.Printf("You are about to move %d file(s) to Trash (recoverable).\n", len(fileIDs))
 				}
-				ok, err := confirmDestructive("deleting files", "--confirm")
+				ok, err := confirmDestructive("deleting files")
 				if err != nil {
 					return err
 				}

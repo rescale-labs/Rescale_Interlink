@@ -618,7 +618,7 @@ Example:
 				} else {
 					fmt.Printf("You are about to move folder %s to Trash (recoverable).\n", folderID)
 				}
-				ok, err := confirmDestructive("deleting a folder", "--confirm")
+				ok, err := confirmDestructive("deleting a folder")
 				if err != nil {
 					return err
 				}

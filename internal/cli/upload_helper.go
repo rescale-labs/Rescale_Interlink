@@ -201,7 +201,7 @@ func executeFileUploadWithDuplicateCheck(
 		action := conflictMode
 		if action == UploadSkipOnce || action == UploadOverwriteOnce {
 			// Need to prompt for this file
-			action, err = promptUploadConflict(fileName, "")
+			action, err = promptUploadConflict(fileName)
 			if err != nil {
 				return err
 			}

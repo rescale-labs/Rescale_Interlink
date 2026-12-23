@@ -9,11 +9,10 @@ import "sync"
 // Type parameter A is the action enum type (e.g., DownloadConflictAction,
 // FileConflictAction, FolderDownloadConflictAction).
 type ConflictResolver[A comparable] struct {
-	mu      sync.Mutex
-	mode    A
-	isOnce  func(A) bool   // returns true for actions that require prompting
-	isAll   func(A) bool   // returns true for "apply to all" actions
-	prompt  func() (A, error) // prompts user; caller sets up closure with context
+	mu     sync.Mutex
+	mode   A
+	isOnce func(A) bool // returns true for actions that require prompting
+	isAll  func(A) bool // returns true for "apply to all" actions
 }
 
 // NewConflictResolver creates a resolver with the given initial mode.

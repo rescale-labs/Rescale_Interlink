@@ -249,7 +249,7 @@ Example:
 					fmt.Printf("  %d. %s\n", i+1, id)
 				}
 				fmt.Println()
-				ok, err := confirmDestructive("deleting jobs", "--confirm")
+				ok, err := confirmDestructive("deleting jobs")
 				if err != nil {
 					return err
 				}
@@ -610,7 +610,7 @@ Example:
 			// Confirmation prompt
 			if !confirm {
 				fmt.Printf("You are about to stop job %s. This cannot be undone.\n", jobID)
-				ok, err := confirmDestructive("stopping a job", "--confirm")
+				ok, err := confirmDestructive("stopping a job")
 				if err != nil {
 					return err
 				}

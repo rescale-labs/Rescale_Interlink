@@ -287,7 +287,7 @@ func TestConfirmDestructiveWithoutTerminal(t *testing.T) {
 		t.Skip("test needs a non-interactive stdin")
 	}
 
-	ok, err := confirmDestructive("deleting files", "--confirm")
+	ok, err := confirmDestructive("deleting files")
 	if ok {
 		t.Error("must not confirm without a terminal")
 	}
@@ -319,7 +319,7 @@ func TestPromptsRefuseWithoutTerminal(t *testing.T) {
 		}},
 		{"folder download mode", func() error { _, err := promptFolderDownloadMode(); return err }},
 		{"upload duplicate mode", func() error { _, err := promptUploadDuplicateMode(); return err }},
-		{"upload conflict", func() error { _, err := promptUploadConflict("a.txt", ""); return err }},
+		{"upload conflict", func() error { _, err := promptUploadConflict("a.txt"); return err }},
 		{"upload error", func() error { _, err := promptUploadError("a.txt", errFake); return err }},
 	}
 
