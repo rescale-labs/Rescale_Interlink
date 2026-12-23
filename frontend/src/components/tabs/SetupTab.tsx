@@ -1392,7 +1392,7 @@ export function SetupTab() {
                               <button
                                 onClick={handleTriggerScan}
                                 disabled={isDaemonLoading || daemonStatus?.userState === 'paused'}
-                                className="btn-outline text-sm"
+                                className="btn-secondary text-sm"
                               >
                                 Scan Now
                               </button>
@@ -1414,7 +1414,7 @@ export function SetupTab() {
                       {/* Always offered, not only in an error state. */}
                       <button
                         onClick={() => { OpenLogsDirectory().catch(() => {}); }}
-                        className="btn-outline text-sm"
+                        className="btn-secondary text-sm"
                         title="Open the Interlink log directory in your file browser"
                       >
                         Show Logs

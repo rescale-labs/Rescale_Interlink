@@ -72,6 +72,15 @@ describe('SetupTab auto-download controls', () => {
     expect(screen.queryByText('Service Control')).toBeNull()
   })
 
+  it('styles every control as a button', async () => {
+    app.GetDaemonStatus.mockResolvedValue({ running: true, ipcConnected: true, userState: 'running' })
+    await openAdvanced()
+
+    for (const name of ['Pause Auto-Download', 'Scan Now', 'Stop Auto-Download', 'Show Logs']) {
+      expect(await screen.findByRole('button', { name })).toHaveClass('btn-secondary')
+    }
+  })
+
   // The daemon's facts show whenever it answers, whatever the user's state.
   it.each(['pending', 'error', 'paused'])('shows the daemon\'s facts while it answers, %s', async (userState) => {
     app.GetDaemonStatus.mockResolvedValue({
