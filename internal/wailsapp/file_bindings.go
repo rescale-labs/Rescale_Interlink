@@ -607,20 +607,19 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 	}
 
 	enumID := fmt.Sprintf("enum_dl_%d", time.Now().UnixNano())
-	emitEnumeration := func(eventType events.EventType, foldersFound, filesFound int, bytesFound int64, isComplete bool, errMsg string, statusMessage string, phase string) {
+	emitEnumeration := func(eventType events.EventType, foldersFound, filesFound int, bytesFound int64, isComplete bool, errMsg, phase string) {
 		if a.engine != nil && a.engine.Events() != nil {
 			a.engine.Events().Publish(&events.EnumerationEvent{
-				BaseEvent:     events.BaseEvent{EventType: eventType, Time: time.Now()},
-				ID:            enumID,
-				FolderName:    displayName,
-				Direction:     "download",
-				FoldersFound:  foldersFound,
-				FilesFound:    filesFound,
-				BytesFound:    bytesFound,
-				IsComplete:    isComplete,
-				Error:         errMsg,
-				StatusMessage: statusMessage,
-				Phase:         phase,
+				BaseEvent:    events.BaseEvent{EventType: eventType, Time: time.Now()},
+				ID:           enumID,
+				FolderName:   displayName,
+				Direction:    "download",
+				FoldersFound: foldersFound,
+				FilesFound:   filesFound,
+				BytesFound:   bytesFound,
+				IsComplete:   isComplete,
+				Error:        errMsg,
+				Phase:        phase,
 			})
 		}
 	}
@@ -630,21 +629,21 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 
 	if a.engine == nil {
 		emitLog(events.ErrorLevel, "Engine not initialized")
-		emitEnumeration(events.EventEnumerationCompleted, 0, 0, 0, true, ErrNoEngine.Error(), "", events.EnumPhaseError)
+		emitEnumeration(events.EventEnumerationCompleted, 0, 0, 0, true, ErrNoEngine.Error(), events.EnumPhaseError)
 		return FolderDownloadResultDTO{Error: ErrNoEngine.Error()}
 	}
 
 	apiClient := folderDownloadAPI(a)
 	if apiClient == nil {
 		emitLog(events.ErrorLevel, "API client not configured")
-		emitEnumeration(events.EventEnumerationCompleted, 0, 0, 0, true, "API client not configured", "", events.EnumPhaseError)
+		emitEnumeration(events.EventEnumerationCompleted, 0, 0, 0, true, "API client not configured", events.EnumPhaseError)
 		return FolderDownloadResultDTO{Error: "API client not configured"}
 	}
 
 	ts := a.engine.TransferService()
 	if ts == nil {
 		emitLog(events.ErrorLevel, "TransferService not available")
-		emitEnumeration(events.EventEnumerationCompleted, 0, 0, 0, true, ErrNoTransferService.Error(), "", events.EnumPhaseError)
+		emitEnumeration(events.EventEnumerationCompleted, 0, 0, 0, true, ErrNoTransferService.Error(), events.EnumPhaseError)
 		return FolderDownloadResultDTO{Error: ErrNoTransferService.Error()}
 	}
 
@@ -652,19 +651,19 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 	scanCtx, scanCancel := context.WithCancel(context.Background())
 
 	// Emit enumeration started
-	emitEnumeration(events.EventEnumerationStarted, 0, 0, 0, false, "", "", events.EnumPhaseScanning)
+	emitEnumeration(events.EventEnumerationStarted, 0, 0, 0, false, "", events.EnumPhaseScanning)
 
 	if info, err := os.Stat(destPath); err != nil {
 		scanCancel()
 		errMsg := fmt.Sprintf("Download destination not found: %s", err.Error())
 		emitLog(events.ErrorLevel, errMsg)
-		emitEnumeration(events.EventEnumerationCompleted, 0, 0, 0, true, errMsg, "", events.EnumPhaseError)
+		emitEnumeration(events.EventEnumerationCompleted, 0, 0, 0, true, errMsg, events.EnumPhaseError)
 		return FolderDownloadResultDTO{Error: errMsg}
 	} else if !info.IsDir() {
 		scanCancel()
 		errMsg := fmt.Sprintf("Download destination is not a directory: %s", destPath)
 		emitLog(events.ErrorLevel, errMsg)
-		emitEnumeration(events.EventEnumerationCompleted, 0, 0, 0, true, errMsg, "", events.EnumPhaseError)
+		emitEnumeration(events.EventEnumerationCompleted, 0, 0, 0, true, errMsg, events.EnumPhaseError)
 		return FolderDownloadResultDTO{Error: errMsg}
 	}
 
@@ -677,7 +676,7 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 	if err := validation.ValidateFilename(rootFolderName); err != nil {
 		scanCancel()
 		emitLog(events.ErrorLevel, fmt.Sprintf("Invalid folder name from API: %s", err.Error()))
-		emitEnumeration(events.EventEnumerationCompleted, 0, 0, 0, true, "Invalid folder name: "+err.Error(), "", events.EnumPhaseError)
+		emitEnumeration(events.EventEnumerationCompleted, 0, 0, 0, true, "Invalid folder name: "+err.Error(), events.EnumPhaseError)
 		return FolderDownloadResultDTO{Error: "Invalid folder name: " + err.Error()}
 	}
 	rootOutputDir := filepath.Join(destPath, rootFolderName)
@@ -689,7 +688,7 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 			if err := os.RemoveAll(rootOutputDir); err != nil {
 				scanCancel()
 				emitLog(events.ErrorLevel, fmt.Sprintf("Failed to remove existing folder: %s", err.Error()))
-				emitEnumeration(events.EventEnumerationCompleted, 0, 0, 0, true, "Failed to remove existing folder: "+err.Error(), "", events.EnumPhaseError)
+				emitEnumeration(events.EventEnumerationCompleted, 0, 0, 0, true, "Failed to remove existing folder: "+err.Error(), events.EnumPhaseError)
 				return FolderDownloadResultDTO{Error: "Failed to remove existing folder: " + err.Error()}
 			}
 		}
@@ -707,7 +706,7 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 			reason = fmt.Sprintf("Failed to create root folder: a file named %s is in the way in %s; move or rename it, then download again", rootFolderName, destPath)
 		}
 		emitLog(events.ErrorLevel, reason)
-		emitEnumeration(events.EventEnumerationCompleted, 0, 0, 0, true, reason, "", events.EnumPhaseError)
+		emitEnumeration(events.EventEnumerationCompleted, 0, 0, 0, true, reason, events.EnumPhaseError)
 		return FolderDownloadResultDTO{Error: reason}
 	}
 
@@ -740,7 +739,7 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 		emitLog(events.ErrorLevel, fmt.Sprintf("Failed to start streaming batch: %s", err.Error()))
 		close(requestCh)
 		ts.GetQueue().MarkBatchScanInProgress(enumID, false)
-		emitEnumeration(events.EventEnumerationCompleted, 0, 0, 0, true, err.Error(), "", events.EnumPhaseError)
+		emitEnumeration(events.EventEnumerationCompleted, 0, 0, 0, true, err.Error(), events.EnumPhaseError)
 		return FolderDownloadResultDTO{Error: err.Error()}
 	}
 
@@ -762,7 +761,7 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 					phase = events.EnumPhaseError
 				}
 				ts.GetQueue().MarkBatchScanInProgress(enumID, false)
-				emitEnumeration(events.EventEnumerationCompleted, folders, files, bytes, true, errMsg, "", phase)
+				emitEnumeration(events.EventEnumerationCompleted, folders, files, bytes, true, errMsg, phase)
 			})
 		}
 		// Safety net: ensure completion is emitted even on panic
