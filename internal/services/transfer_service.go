@@ -52,6 +52,11 @@ type TransferService struct {
 	// Credential manager (cached, shared across transfers)
 	credManager *credentials.Manager
 
+	// fileInfos holds the FileInfo a download came with, by task ID, until the
+	// download succeeds or its row is cleared: the retry executor only has the
+	// task, and without it a retry asks the platform for the file's details.
+	fileInfos sync.Map // string -> *models.CloudFile
+
 	mu sync.RWMutex
 }
 
@@ -875,6 +880,9 @@ func (ts *TransferService) registerDownloadTask(req TransferRequest) string {
 	} else {
 		task = ts.queue.TrackTransferWithLabel(fileName, req.Size, transfer.TaskTypeDownload, req.Source, req.Dest, sourceLabel)
 	}
+	if req.FileInfo != nil {
+		ts.fileInfos.Store(task.ID, req.FileInfo)
+	}
 	return task.ID
 }
 
@@ -937,6 +945,7 @@ func (ts *TransferService) runDownload(x taskExecution) {
 		ts.logger.Error().Err(err).Str("file_id", x.req.Source).Str("name", x.fileName).Msg("Download failed")
 	} else {
 		x.attempt.Complete()
+		ts.fileInfos.Delete(x.taskID)
 		ts.logger.Info().Str("file_id", x.req.Source).Str("local_path", x.req.Dest).Msg("File downloaded")
 	}
 }
@@ -995,6 +1004,9 @@ func (ts *TransferService) ExecuteRetry(task *transfer.TransferTask, token trans
 			Dest:   task.Dest,
 			Name:   task.Name,
 			Size:   task.Size,
+		}
+		if info, ok := ts.fileInfos.Load(task.ID); ok {
+			req.FileInfo = info.(*models.CloudFile)
 		}
 		ts.executeTask(ctx, req, task.ID, token, apiClient, 1, ts.downloadDirection())
 	}
@@ -1318,11 +1330,27 @@ func (ts *TransferService) reportPartialBatchFailure(batchID, direction string, 
 // ClearCompleted removes completed/failed/cancelled transfers from tracking.
 func (ts *TransferService) ClearCompleted() {
 	ts.queue.ClearCompleted()
+	ts.dropClearedFileInfos()
+}
+
+// dropClearedFileInfos forgets the details of downloads whose rows are gone,
+// which nothing can retry any more.
+func (ts *TransferService) dropClearedFileInfos() {
+	ts.fileInfos.Range(func(taskID, _ any) bool {
+		if _, ok := ts.queue.GetTask(taskID.(string)); !ok {
+			ts.fileInfos.Delete(taskID)
+		}
+		return true
+	})
 }
 
 // ClearBatchTerminalTasks drops one batch's terminal tasks, leaving every other
 // batch's history intact. Used by the daemon to bound its queue over a
 // long-running process. Returns the number of tasks removed.
 func (ts *TransferService) ClearBatchTerminalTasks(batchID string) int {
-	return ts.queue.ClearBatchTerminalTasks(batchID)
+	removed := ts.queue.ClearBatchTerminalTasks(batchID)
+	if removed > 0 {
+		ts.dropClearedFileInfos()
+	}
+	return removed
 }

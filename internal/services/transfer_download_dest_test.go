@@ -3,16 +3,20 @@ package services
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/rescale/rescale-int/internal/api"
 	"github.com/rescale/rescale-int/internal/config"
 	"github.com/rescale/rescale-int/internal/events"
+	"github.com/rescale/rescale-int/internal/models"
 	"github.com/rescale/rescale-int/internal/transfer"
 )
 
@@ -132,4 +136,59 @@ func TestRetryOfARefusedRowStartsNoTransfer(t *testing.T) {
 	if task.State != transfer.TaskFailed || !task.StartedAt.IsZero() || task.Error == nil || !strings.Contains(task.Error.Error(), "filename cannot be empty") {
 		t.Errorf("after a retry the row is %s, started %v, error %v; want it failed again for its name without starting", task.State, !task.StartedAt.IsZero(), task.Error)
 	}
+}
+
+// A retry has the file's details from the first attempt, so it asks the
+// platform for none, also when the retry fails and is made again. They are kept
+// until the row is cleared.
+func TestRetryKeepsTheFileDetails(t *testing.T) {
+	var fileInfos, credentials atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.Contains(r.URL.Path, "/files/"):
+			fileInfos.Add(1)
+		case strings.Contains(r.URL.Path, "/credentials/"):
+			credentials.Add(1)
+		}
+		w.WriteHeader(http.StatusForbidden) // so every download fails as it starts
+	}))
+	defer server.Close()
+	eventBus := events.NewEventBus(100)
+	defer eventBus.Close()
+	ts := NewTransferService(api.NewClientForTest(&config.Config{APIBaseURL: server.URL, APIKey: "test"}), eventBus, TransferServiceConfig{MaxConcurrent: 1})
+	// failed waits for an attempt that asked for storage credentials, which
+	// comes after the file's details, to fail, and returns the row's task ID.
+	failed := func(credentialsBefore int32) string {
+		for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+			if tasks := ts.queue.GetTasks(); credentials.Load() > credentialsBefore && len(tasks) == 1 && tasks[0].State == transfer.TaskFailed {
+				return tasks[0].ID
+			}
+		}
+		t.Fatal("no attempt asked for storage credentials and failed")
+		return ""
+	}
+
+	info := &models.CloudFile{ID: "F1", Name: "out.dat", Storage: &models.CloudFileStorage{ID: "S1", StorageType: "S3Storage"},
+		PathParts: &models.CloudFilePathParts{Container: "bucket", Path: "F1"}}
+	if err := ts.StartTransfers(context.Background(), []TransferRequest{{Type: TransferTypeDownload, Source: "F1", Name: "out.dat",
+		Dest: filepath.Join(t.TempDir(), "out.dat"), FileInfo: info}}); err != nil {
+		t.Fatal(err)
+	}
+	taskID := failed(0)
+	for range 2 {
+		before := credentials.Load()
+		if _, err := ts.RetryTransfer(taskID); err != nil {
+			t.Fatal(err)
+		}
+		failed(before)
+	}
+	if n := fileInfos.Load(); n != 0 {
+		t.Errorf("asked for the file's details %d times, want none", n)
+	}
+
+	ts.ClearCompleted()
+	ts.fileInfos.Range(func(taskID, _ any) bool {
+		t.Errorf("still holds the details for %v, whose row was cleared", taskID)
+		return true
+	})
 }
