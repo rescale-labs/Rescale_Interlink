@@ -232,6 +232,7 @@ Example:
 
   # Delete multiple jobs (short form)
   rescale-int jobs delete -j XxYyZz -j AaBbCc -j DdEeFf`,
+		Args: noArguments("to delete several jobs, repeat --job-id"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			logger := GetLogger()
 
@@ -306,19 +307,6 @@ Example:
 	// RunE rejects an empty list.
 
 	return cmd
-}
-
-// noArguments refuses a command line that carries an argument the command
-// does not read, with advice on how to give what it was meant for. A flag
-// takes one value, so a second name after a space is such an argument: the
-// shell makes several of an unquoted pattern.
-func noArguments(advice string) cobra.PositionalArgs {
-	return func(_ *cobra.Command, args []string) error {
-		if len(args) == 0 {
-			return nil
-		}
-		return reporting.UsageError(fmt.Errorf("unexpected argument %q: the command reads only flags; %s", args[0], advice))
-	}
 }
 
 // newJobsSubmitCmd creates the 'jobs submit' command.
@@ -897,6 +885,7 @@ Examples:
 
   # Download specific file by ID
   rescale-int jobs download --job-id XxYyZz --file-id AbCdEf --output /path/to/file.dat`,
+		Args: noArguments("to give several patterns, separate them with commas and quote them (--filter \"*.dat,*.log\")"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			logger := GetLogger()
 

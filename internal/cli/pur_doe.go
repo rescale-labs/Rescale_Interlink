@@ -87,6 +87,7 @@ Examples:
   rescale-int pur doe --template base.csv --output sweep.csv \
     --base-file-ids abcde,fghij --tag-template "alpha={{alpha}}" \
     --param "alpha=10:20:5"`,
+		Args: noArguments("to sweep several parameters, repeat --param and quote each one (--param \"alpha=10:20:5\")"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			logger := GetLogger()
 

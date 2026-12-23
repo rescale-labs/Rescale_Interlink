@@ -274,6 +274,7 @@ Examples:
 
   # Combined filters
   rescale-int files list --filter "*.dat" --exclude "debug*" --search "final"`,
+		Args: noArguments("to give several patterns, separate them with commas and quote them (--filter \"*.dat,*.log\")"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			logger := GetLogger()
 
@@ -409,9 +410,7 @@ Example:
 
   # Skip the confirmation prompt
   rescale-int files delete --fileid XxYyZz --confirm`,
-		// File IDs come from --fileid, so a positional argument is a mistake:
-		// "files delete --fileid A B C" used to delete A and drop B and C.
-		Args: cobra.NoArgs,
+		Args: noArguments("to delete several files, repeat --fileid"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			logger := GetLogger()
 

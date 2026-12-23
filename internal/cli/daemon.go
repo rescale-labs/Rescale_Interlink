@@ -192,6 +192,7 @@ Examples:
 
   # Run once and exit (useful for cron jobs)
   rescale-int daemon run --once`,
+		Args: noArguments("to exclude several name prefixes, repeat --exclude, and quote a value that contains spaces"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// A service installed by an earlier version still starts this
 			// command. It removes itself and stops before anything reads or
@@ -955,6 +956,7 @@ Examples:
 
   # Retry specific job
   rescale-int daemon retry --job-id XxYyZz`,
+		Args: noArguments("to retry several jobs, repeat --job-id"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !retryAll && len(jobIDs) == 0 {
 				return reporting.UsageError(fmt.Errorf("either --all or --job-id must be specified"))

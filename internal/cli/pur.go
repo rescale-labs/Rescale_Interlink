@@ -278,6 +278,7 @@ Examples:
   # Generate jobs.csv from template
   rescale-int pur scan-files --root /data --primary "*.inp" \
     --template template.csv --output jobs.csv`,
+		Args: noArguments("--primary takes one pattern, so quote it (--primary \"*.inp\"); to give several secondary patterns, repeat --secondary and quote each one"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			logger := GetLogger()
 
@@ -935,6 +936,7 @@ func newRunCmd() *cobra.Command {
 
 Example:
   rescale-int pur run --jobs-csv jobs.csv --state state.csv`,
+		Args: noArguments("to give several files, use --common-input-files a.dat,b.dat; to give several patterns, repeat --include-pattern or --exclude-pattern and quote each one"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if f.jobsCSV == "" {
 				return fmt.Errorf("--jobs-csv is required")
@@ -1001,6 +1003,7 @@ func newResumeCmd() *cobra.Command {
 
 Example:
   rescale-int pur resume --jobs-csv jobs.csv --state state.csv`,
+		Args: noArguments("to give several files, use --common-input-files a.dat,b.dat; to give several patterns, repeat --include-pattern or --exclude-pattern and quote each one"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if f.stateFile == "" {
 				return fmt.Errorf("--state is required")
@@ -1105,6 +1108,7 @@ The jobs CSV must contain the extrainputfileids column with existing file IDs.
 
 Example:
   rescale-int pur submit-existing --jobs-csv jobs.csv --state state.csv`,
+		Args: noArguments("to give several job IDs, use --ids XxYyZz,AaBbCc"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			logger := GetLogger()
 

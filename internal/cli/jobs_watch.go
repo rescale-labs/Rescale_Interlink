@@ -53,6 +53,7 @@ Examples:
 
   # Watch all jobs newer than a reference job
   rescale-int jobs watch --newer-than OlDjOb -d ./results`,
+		Args: noArguments("to give several patterns, separate them with commas and quote them (--filter \"*.dat,*.log\")"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Validation
 			if jobID == "" && newerThan == "" {
