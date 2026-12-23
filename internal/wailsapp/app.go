@@ -52,10 +52,6 @@ type App struct {
 	// settings, change them with changeConfig.
 	engine *core.Engine
 
-	// config is the engine's current settings struct. changeConfig keeps it so
-	// for StartFolderDownload; everything else reads settings.
-	config *config.Config
-
 	// Event bridge for forwarding EventBus events to frontend
 	eventBridge *EventBridge
 
@@ -105,7 +101,6 @@ func (a *App) changeConfig(change func(cfg *config.Config)) {
 		oldKey := cfg.APIKey
 		change(cfg)
 		newKey = cfg.APIKey != oldKey
-		a.config = cfg
 	})
 	if newKey {
 		// The cached catalogs belong to the account the old key named. Test
@@ -381,7 +376,6 @@ func Run(args []string) error {
 	// Create application
 	app := NewApp()
 	app.engine = engine
-	app.config = cfg
 
 	// Create Wails application
 	err = wails.Run(&options.App{

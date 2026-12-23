@@ -54,7 +54,7 @@ func flattenApp(t *testing.T, tree map[string][][]map[string]any, delays map[str
 	t.Cleanup(func() { folderDownloadAPI = previous })
 	folderDownloadAPI = func(*App) *api.Client { return client }
 	a, eng := appWithEngine(t)
-	a.config = &config.Config{FlattenJobDownload: true}
+	eng.ChangeConfig(func(cfg *config.Config) { cfg.FlattenJobDownload = true })
 	eng.TransferService().SetAPIClient(client)
 	return a, eng
 }
@@ -307,7 +307,7 @@ func TestFolderDownloadStartsBeforeTheScanEnds(t *testing.T) {
 		"d2":   {{file("f3", "x.dat")}},
 		"slow": {{file("f4", "last.dat")}},
 	}, map[string]time.Duration{"slow/0": time.Second})
-	a.config.FlattenJobDownload = false
+	eng.ChangeConfig(func(cfg *config.Config) { cfg.FlattenJobDownload = false })
 	dest := t.TempDir()
 	if result := a.StartFolderDownload("root", "JOB", dest, "merge"); result.Error != "" {
 		t.Fatalf("StartFolderDownload: %s", result.Error)

@@ -754,7 +754,7 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 	// job subfolder segment so a downloaded job folder mirrors the auto-download
 	// layout (files directly under the job folder) instead of the platform's
 	// Input/ + Output/ split. Default false keeps the existing behavior.
-	flattenJobDownload := a.config != nil && a.config.FlattenJobDownload
+	flattenJobDownload := a.settings().FlattenJobDownload
 
 	// Scan-consumer goroutine — owns requestCh, closes it on all exit paths.
 	go func() {
