@@ -2101,14 +2101,6 @@ func (c *Client) CreateFolder(ctx context.Context, name, parentID string) (strin
 	return result.ID, nil
 }
 
-// ListFolderContents fetches the first page of folder contents.
-// Returns single page with pagination metadata for fast initial load.
-// Use the returned NextURL/PrevURL to navigate between pages.
-// For pageURL, pass "" for first page or the NextURL/PrevURL from a previous call.
-func (c *Client) ListFolderContents(ctx context.Context, folderID string) (*FolderContents, error) {
-	return c.ListFolderContentsPage(ctx, folderID, "", 0)
-}
-
 // parsePathParts extracts CloudFilePathParts from raw JSON item data.
 func parsePathParts(itemData map[string]interface{}) *models.CloudFilePathParts {
 	ppRaw, ok := itemData["pathParts"]

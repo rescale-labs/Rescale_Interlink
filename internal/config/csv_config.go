@@ -65,7 +65,7 @@ type Config struct {
 	// When true (SAFE MODE - enabled with --check-conflicts flag):
 	//   - Check if files exist before uploading
 	//   - Present conflict options BEFORE starting upload
-	//   - Makes 1-2 API calls per file (ListFolderContents cached + RegisterFile)
+	//   - Makes 1-2 API calls per file (a cached folder listing + RegisterFile)
 	//   - Slower: ~2.3-4.6 hours for 13,440 files depending on folder structure
 	//   - More predictable: user sees all conflicts upfront
 	CheckConflictsBeforeUpload bool

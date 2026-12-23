@@ -205,43 +205,6 @@ func TestGetJobConnectionDetailsRaw(t *testing.T) {
 	}
 }
 
-func TestGetFileInfoRaw(t *testing.T) {
-	fixture := `{
-		"id": "abc123",
-		"name": "test.txt",
-		"typeId": 1,
-		"isUploaded": true,
-		"decryptedSize": 1024,
-		"encodedEncryptionKey": "key==",
-		"pathParts": {"container": "bucket", "path": "user/file.txt"},
-		"storage": {"id": "s1", "storageType": "S3Storage", "encryptionType": "default"},
-		"fileChecksums": [{"hashFunction": "sha512", "fileHash": "abc"}]
-	}`
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(fixture))
-	}))
-	defer server.Close()
-
-	client := newTestClient(t, server.URL)
-	raw, err := client.GetFileInfoRaw(context.Background(), "abc123")
-	if err != nil {
-		t.Fatalf("GetFileInfoRaw() error = %v", err)
-	}
-
-	var m map[string]interface{}
-	if err := json.Unmarshal(raw, &m); err != nil {
-		t.Fatalf("failed to unmarshal: %v", err)
-	}
-
-	for _, field := range []string{"id", "name", "typeId", "isUploaded", "pathParts", "storage", "fileChecksums"} {
-		if _, ok := m[field]; !ok {
-			t.Errorf("field %q missing from raw file info", field)
-		}
-	}
-}
-
 func TestGetJobRaw_PreservesAllFields(t *testing.T) {
 	fixture := `{
 		"id": "abcDe",

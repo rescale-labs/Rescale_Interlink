@@ -153,26 +153,3 @@ func (c *Client) GetJobLoadMeasurementsRaw(ctx context.Context, jobID string, ho
 
 	return json.RawMessage(data), nil
 }
-
-// GetFileInfoRaw returns file metadata as raw JSON, preserving all API fields.
-func (c *Client) GetFileInfoRaw(ctx context.Context, fileID string) (json.RawMessage, error) {
-	path := fmt.Sprintf("/api/v3/files/%s/", fileID)
-
-	resp, err := c.doRequest(ctx, "GET", path, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != nethttp.StatusOK {
-		body := readResponseBody(resp.Body)
-		return nil, fmt.Errorf("get file info failed: status %d: %s", resp.StatusCode, body)
-	}
-
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read file info response: %w", err)
-	}
-
-	return json.RawMessage(data), nil
-}
