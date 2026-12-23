@@ -149,10 +149,10 @@ func (c *Client) Shutdown(ctx context.Context) error {
 	return nil
 }
 
-// GetRecentLogs retrieves recent log entries from the daemon.
-func (c *Client) GetRecentLogs(ctx context.Context, count int) ([]LogEntryData, error) {
+// GetRecentLogs retrieves recent log entries from the daemon, which decides how
+// many: the request carries no count.
+func (c *Client) GetRecentLogs(ctx context.Context) ([]LogEntryData, error) {
 	req := NewRequest(MsgGetRecentLogs)
-	// Note: count is not sent in current protocol - server uses default
 	resp, err := c.sendRequest(ctx, req)
 	if err != nil {
 		return nil, err

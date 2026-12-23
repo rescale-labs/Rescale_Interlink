@@ -675,8 +675,9 @@ func (a *App) GetDaemonTransferSnapshot() *DaemonTransferSnapshotDTO {
 	return out
 }
 
-// GetDaemonLogs retrieves recent log entries from the running daemon.
-func (a *App) GetDaemonLogs(count int) []DaemonLogEntryDTO {
+// GetDaemonLogs retrieves recent log entries from the running daemon. The count
+// is part of the binding alone: the daemon always sends its latest 100.
+func (a *App) GetDaemonLogs(_ int) []DaemonLogEntryDTO {
 	client := ipc.NewClient()
 	client.SetTimeout(5 * time.Second)
 	ctx := context.Background()
@@ -684,7 +685,7 @@ func (a *App) GetDaemonLogs(count int) []DaemonLogEntryDTO {
 		return nil
 	}
 
-	logs, err := client.GetRecentLogs(ctx, count)
+	logs, err := client.GetRecentLogs(ctx)
 	if err != nil {
 		a.logWarn("Daemon", fmt.Sprintf("Failed to get daemon logs: %v", err))
 		return nil
