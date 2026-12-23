@@ -27,15 +27,17 @@ interface ConfigState {
   fetchCredentialSource: () => Promise<void>;
   updateConfig: (updates: Partial<wailsapp.ConfigDTO>) => void;
   saveConfig: () => Promise<void>;
-  // Waits for the last save to end. Resolves to null, or to why no run may start:
-  // the backend did not take the settings on screen and would run with others.
+  // Waits until the backend has answered the last save. Resolves to null, or to
+  // why no run may start: it did not take the settings on screen and would run
+  // with others.
   waitForSave: () => Promise<string | null>;
   clearSavedAPIKey: () => Promise<wailsapp.ClearSavedAPIKeyResultDTO>;
   loadConfigFromFile: (path: string) => Promise<void>;
   testConnection: () => Promise<void>;
 
-  // Internal. Ends with the last save, and never rejects: null when the backend
-  // took the settings, written to disk or not, else why it refused them.
+  // Internal. The backend's answer to the last save, and never a rejection: null
+  // when it took the settings, else why it refused them. Writing them to disk is
+  // not part of it, since a run uses what the backend holds and a disk can hang.
   _lastSave: Promise<string | null>;
 }
 
@@ -132,28 +134,30 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
     if (!config) return Promise.resolve();
 
     set({ isSaving: true });
-    let applied = false;
+    const applied = App.UpdateConfig(config);
     const save = (async () => {
       try {
-        await App.UpdateConfig(config);
-        applied = true;
+        await applied;
         await App.SaveConfig();
         await get().fetchCredentialSource();
       } finally {
         set({ isSaving: false });
       }
     })();
-    set({
-      _lastSave: save.then(
-        () => null,
-        (err) => applied ? null : err instanceof Error ? err.message : String(err),
-      ),
-    });
+    // Leaving a settings field drops the returned promise, so a failure is marked
+    // as handled here. A caller that awaits it still gets the failure.
+    save.catch(() => {});
+    set({ _lastSave: applied.then(() => null, (err) => err instanceof Error ? err.message : String(err)) });
     return save;
   },
 
   waitForSave: async () => {
-    const refusal = await get()._lastSave;
+    let save: Promise<string | null>;
+    let refusal: string | null;
+    do {
+      save = get()._lastSave;
+      refusal = await save;
+    } while (save !== get()._lastSave); // another save began meanwhile
     return refusal && `The run was not started because the settings were not accepted: ${refusal}. ` +
       'Correct this, leave the settings field to apply it, then start the run again.';
   },

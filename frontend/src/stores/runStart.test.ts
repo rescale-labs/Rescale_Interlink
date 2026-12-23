@@ -115,7 +115,7 @@ afterEach(() => {
 })
 
 describe.each(starts)('$name and the settings', ({ start, call, refusal, step, stepAfterRefusal }) => {
-  it('starts only once the save in flight has ended', async () => {
+  it('starts only once the settings in flight are applied', async () => {
     const apply = held(app.UpdateConfig)
     editAndLeaveField()
     start()
@@ -125,21 +125,19 @@ describe.each(starts)('$name and the settings', ({ start, call, refusal, step, s
     apply.ok()
     await vi.advanceTimersByTimeAsync(0)
     expect(call).toHaveBeenCalledTimes(1)
-    expect(app.SaveConfig.mock.invocationCallOrder[0]).toBeLessThan(call.mock.invocationCallOrder[0])
     expect(app.UpdateConfig).toHaveBeenCalledTimes(1) // no second save
   })
 
-  // The backend holds the settings on screen then, and runs with those.
-  it('starts when the settings were applied and only writing them to disk failed', async () => {
+  // The backend holds the settings on screen by then, and runs with those.
+  it('does not wait for the settings to be written to disk, nor mind when that fails', async () => {
     const write = held(app.SaveConfig)
     editAndLeaveField()
     start()
     await vi.advanceTimersByTimeAsync(1000)
-    expect(call).not.toHaveBeenCalled()
+    expect(call).toHaveBeenCalledTimes(1)
 
     write.error(new Error('FAKE: read-only config.csv'))
     await vi.advanceTimersByTimeAsync(0)
-    expect(call).toHaveBeenCalledTimes(1)
     expect(refusal() ?? '').not.toContain('FAKE')
   })
 
@@ -155,6 +153,21 @@ describe.each(starts)('$name and the settings', ({ start, call, refusal, step, s
     expect(refusal()).toContain('tar_workers must be at least 1 (got -1)')
     expect(step()).toBe(stepAfterRefusal)
   })
+})
+
+it('a start waits for a save begun while it was waiting', async () => {
+  const [first, second] = [held(app.UpdateConfig), held(app.UpdateConfig)]
+  editAndLeaveField()
+  starts[0].start()
+  editAndLeaveField()
+  first.ok()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(app.StartBulkRunWithOptions).not.toHaveBeenCalled()
+
+  second.error(new Error('FAKE: refused'))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(app.StartBulkRunWithOptions).not.toHaveBeenCalled()
+  expect(useJobStore.getState().errorMessage).toContain('FAKE: refused')
 })
 
 // A refusal is quicker than a click, so it is often in by the time Start is
