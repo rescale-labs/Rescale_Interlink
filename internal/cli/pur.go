@@ -700,16 +700,6 @@ func (f *purPipelineFlags) warnNoStateFile(w io.Writer) {
 	fmt.Fprintln(w, "No --state file given: this run cannot be resumed and its progress is not recorded.")
 }
 
-// ValidateWorkerCounts is pipeline.ValidateWorkerCounts, for the app, which
-// makes the pipeline's checks through this and the next two.
-func ValidateWorkerCounts(cfg *config.Config) error { return pipeline.ValidateWorkerCounts(cfg) }
-
-// ValidateSubmitModes is pipeline.ValidateSubmitModes.
-func ValidateSubmitModes(jobs []models.JobSpec) error { return pipeline.ValidateSubmitModes(jobs) }
-
-// ValidateJobFields is pipeline.ValidateJobFields.
-func ValidateJobFields(jobs []models.JobSpec) error { return pipeline.ValidateJobFields(jobs) }
-
 // loadInputs loads the config, applies the tar and worker overrides the user
 // explicitly set, and reads the jobs CSV.
 //

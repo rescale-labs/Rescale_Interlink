@@ -13,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rescale/rescale-int/internal/cli"
 	"github.com/rescale/rescale-int/internal/config"
 	"github.com/rescale/rescale-int/internal/constants"
 	"github.com/rescale/rescale-int/internal/core"
@@ -22,6 +21,7 @@ import (
 	"github.com/rescale/rescale-int/internal/models"
 	"github.com/rescale/rescale-int/internal/pur/filescan"
 	"github.com/rescale/rescale-int/internal/pur/parser"
+	"github.com/rescale/rescale-int/internal/pur/pipeline"
 	"github.com/rescale/rescale-int/internal/pur/state"
 	"github.com/rescale/rescale-int/internal/pur/validation"
 	"github.com/rescale/rescale-int/internal/reporting"
@@ -606,19 +606,13 @@ func (a *App) StartBulkRunWithOptions(jobs []JobSpecDTO, opts PURRunOptionsDTO) 
 	return runID, nil
 }
 
-// runConfig applies the CLI's checks before a run starts, where a refusal reaches
+// runConfig applies the pipeline's checks before a run starts, where a refusal reaches
 // the caller rather than a log line, and before a single job's local files are
 // uploaded. It returns the settings it checked, which the run is built from, so
 // settings applied later cannot reach the pipeline unchecked.
 func (a *App) runConfig(jobs []models.JobSpec) (*config.Config, error) {
 	cfg := a.engine.GetConfig()
-	if err := cli.ValidateWorkerCounts(cfg); err != nil {
-		return nil, err
-	}
-	if err := cli.ValidateSubmitModes(jobs); err != nil {
-		return nil, err
-	}
-	if err := cli.ValidateJobFields(jobs); err != nil {
+	if err := pipeline.ValidateBatch(cfg, jobs); err != nil {
 		return nil, err
 	}
 	return cfg, nil

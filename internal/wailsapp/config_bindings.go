@@ -16,6 +16,7 @@ import (
 	"github.com/rescale/rescale-int/internal/cloud"
 	"github.com/rescale/rescale-int/internal/config"
 	intfips "github.com/rescale/rescale-int/internal/fips"
+	"github.com/rescale/rescale-int/internal/pur/pipeline"
 	"github.com/rescale/rescale-int/internal/reporting"
 )
 
@@ -142,7 +143,7 @@ func (a *App) UpdateConfig(cfg ConfigDTO) error {
 		wailsLogger.Warn().Err(err).Str("proxy_mode", cfg.ProxyMode).Msg("UpdateConfig: unsupported proxy mode")
 		return err
 	}
-	if err := cli.ValidateWorkerCounts(&config.Config{
+	if err := pipeline.ValidateWorkerCounts(&config.Config{
 		TarWorkers: cfg.TarWorkers, UploadWorkers: cfg.UploadWorkers, JobWorkers: cfg.JobWorkers,
 	}); err != nil {
 		return err
