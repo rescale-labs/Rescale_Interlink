@@ -5,6 +5,7 @@ import (
 	"io"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 
 	"github.com/rescale/rescale-int/internal/api"
 	"github.com/rescale/rescale-int/internal/constants"
@@ -55,7 +56,7 @@ type OrchestratorCallbacks[T any] struct {
 	// OnOrchestratorDone: called when Part C (orchestrator) exits,
 	// BEFORE Part B (dispatcher) finishes draining.
 	// GUI: MarkBatchScanInProgress(false) + emitCompletion.
-	// CLI: nil (waits synchronously via <-dispatchDone).
+	// CLI: closes the channel it waits on before it reads the result.
 	OnOrchestratorDone func(result *OrchestratorResult)
 }
 
@@ -88,13 +89,6 @@ type OrchestratorResult struct {
 	// whatever was discovered before the cancel, not a final total — callers
 	// must not treat a zero count as "the folder was empty".
 	Cancelled bool
-}
-
-// folderResultMsg communicates Part A's result to Part C via a channel.
-// This avoids shared mutable state between goroutines.
-type folderResultMsg struct {
-	created int
-	err     error
 }
 
 // RunOrchestrator runs the three-part streaming pipeline for folder uploads.
@@ -156,8 +150,12 @@ func RunOrchestrator[T any](
 	// Create folder ready channel (buffered to prevent blocking)
 	folderReadyChan := make(chan FolderReadyEvent, constants.WorkChannelBuffer)
 
-	// Part A result communicated to Part C via channel (no shared state).
-	folderResultCh := make(chan folderResultMsg, 1)
+	// Part A's error, communicated to Part C via channel.
+	folderErrCh := make(chan error, 1)
+
+	// Part A's count of the folders it created. Part C reads it as it ends, which
+	// after a cancel can be while Part A still runs: an open prompt may hold it.
+	var foldersCreated int32
 
 	// === Part A: Folder creation goroutine ===
 	// Uses CreateFolderStructureStreaming to process directories as they arrive from WalkStream.
@@ -169,15 +167,14 @@ func RunOrchestrator[T any](
 		// failure stopped it reading them.
 		defer stopDiscovery()
 		defer close(folderReadyChan)
-		_, created, err := CreateFolderStructureStreaming(
+		_, err := CreateFolderStructureStreaming(
 			ctx, cfg.APIClient, cfg.Cache, cfg.RootPath, dirChan, cfg.RootRemoteID,
 			&conflictMode, cfg.FolderConcurrency, cfg.Logger,
-			folderReadyChan, cfg.ProgressWriter, cfg.ConflictPrompt,
+			folderReadyChan, cfg.ProgressWriter, cfg.ConflictPrompt, &foldersCreated,
 		)
-		folderResultCh <- folderResultMsg{created: created, err: err}
-		close(folderResultCh)
+		folderErrCh <- err
 		if cfg.Logger != nil {
-			cfg.Logger.Info().Int("folders", created).Msg("Folder creation complete")
+			cfg.Logger.Info().Int32("folders", atomic.LoadInt32(&foldersCreated)).Msg("Folder creation complete")
 		}
 	}()
 
@@ -335,6 +332,7 @@ func RunOrchestrator[T any](
 				// from an empty folder, so callers anchored a "no files"
 				// placeholder and the batch rendered as a clean completion.
 				orchResult.Cancelled = true
+				orchResult.FoldersCreated = int(atomic.LoadInt32(&foldersCreated))
 				orchResult.DiscoveredFiles = discoveredFiles
 				orchResult.DiscoveredBytes = discoveredBytes
 				orchResult.DiscoveredDirs = discoveredDirs
@@ -353,28 +351,25 @@ func RunOrchestrator[T any](
 		// closes both channels, and a select takes any case that is ready, so
 		// the merge loop may finish by seeing both closed. Either way the
 		// counters are partial and callers must not read a low count as "the
-		// folder was empty".
-		if ctx.Err() != nil {
-			orchResult.Cancelled = true
-		}
+		// folder was empty". Asked once: a cancel that lands after this must not
+		// drop an error below while the result says there was no cancel.
+		orchResult.Cancelled = ctx.Err() != nil
 
 		// Check for walk errors
 		select {
 		case walkErr := <-walkErrChan:
-			if walkErr != nil && ctx.Err() == nil {
+			if walkErr != nil && !orchResult.Cancelled {
 				orchResult.WalkError = walkErr
 			}
 		default:
 		}
 
-		// Read Part A result from channel (Part A has already sent and closed folderResultCh
-		// because folderReadyChan is closed, which means Part A exited).
-		if msg, ok := <-folderResultCh; ok {
-			orchResult.FoldersCreated = msg.created
-			if msg.err != nil && ctx.Err() == nil {
-				orchResult.FolderError = msg.err
-			}
+		// Part A has already sent its error, because folderReadyChan is closed,
+		// which means Part A exited.
+		if folderErr := <-folderErrCh; folderErr != nil && !orchResult.Cancelled {
+			orchResult.FolderError = folderErr
 		}
+		orchResult.FoldersCreated = int(atomic.LoadInt32(&foldersCreated))
 
 		// Warn about unmapped pending files
 		if callbacks.OnUnmappedFiles != nil {

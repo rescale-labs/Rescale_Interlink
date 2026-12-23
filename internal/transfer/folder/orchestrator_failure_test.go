@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -72,6 +74,98 @@ func TestRunOrchestrator_FolderCreationFailureTerminates(t *testing.T) {
 	}
 	if result.Cancelled {
 		t.Error("a failed upload was reported as cancelled by the caller")
+	}
+}
+
+// lateCancelContext is cancelled just after the orchestrator first asks whether
+// it is, once its merge loop has ended.
+type lateCancelContext struct {
+	context.Context
+	asked atomic.Int64
+}
+
+func (c *lateCancelContext) Err() error {
+	pc, _, _, _ := runtime.Caller(1)
+	if strings.Contains(runtime.FuncForPC(pc).Name(), "RunOrchestrator") && c.asked.Add(1) > 1 {
+		return context.Canceled
+	}
+	return nil
+}
+
+// TestRunOrchestrator_LateCancelHidesNoFailure: wherever the cancel lands, a run
+// that missed files says so, by its error or by reporting the cancel. The CLI
+// takes a result with neither for a complete upload.
+func TestRunOrchestrator_LateCancelHidesNoFailure(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, `{"detail":"refused"}`, http.StatusBadRequest)
+	}))
+	defer server.Close()
+
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "sub"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	cfg := orchConfig(root)
+	cfg.APIClient = api.NewClientForTest(&config.Config{APIBaseURL: server.URL, APIKey: "test-key", ProxyMode: "no-proxy"})
+
+	orchDone := make(chan struct{})
+	outputCh := make(chan testItem, 16)
+	_, result := RunOrchestrator(&lateCancelContext{Context: context.Background()}, cfg, OrchestratorCallbacks[testItem]{
+		BuildItem:          buildTestItem,
+		OnOrchestratorDone: func(*OrchestratorResult) { close(orchDone) },
+	}, outputCh)
+	awaitClose(t, orchDone, "OnOrchestratorDone")
+	drainItems(outputCh)
+	if result.FolderError == nil && !result.Cancelled {
+		t.Error("the refused folder is lost: the result reads as a complete upload")
+	}
+}
+
+// TestRunOrchestrator_CancelKeepsTheFolderCount cancels while the second remote
+// folder is being created. The first one exists and is counted. Its contents
+// cannot be listed, which a caller without a logger must survive.
+func TestRunOrchestrator_CancelKeepsTheFolderCount(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"a", "b"} {
+		if err := os.Mkdir(filepath.Join(root, name), 0o755); err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var creations atomic.Int32
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method != http.MethodPost && strings.Contains(r.URL.Path, "/root-id/"):
+			fmt.Fprint(w, `{"count":0,"results":[]}`)
+		case r.Method != http.MethodPost:
+			http.Error(w, `{"detail":"refused"}`, http.StatusBadRequest)
+		case creations.Add(1) == 1:
+			w.WriteHeader(http.StatusCreated)
+			fmt.Fprint(w, `{"id":"first"}`)
+		default:
+			cancel()
+			<-release
+		}
+	}))
+	defer server.Close()
+	defer close(release) // before server.Close, which waits for the handler
+
+	cfg := orchConfig(root)
+	cfg.FolderConcurrency = 1
+	cfg.APIClient = api.NewClientForTest(&config.Config{APIBaseURL: server.URL, APIKey: "test-key", ProxyMode: "no-proxy"})
+	orchDone := make(chan struct{})
+	outputCh := make(chan testItem, 16)
+	_, result := RunOrchestrator(ctx, cfg, OrchestratorCallbacks[testItem]{
+		BuildItem:          buildTestItem,
+		OnOrchestratorDone: func(*OrchestratorResult) { close(orchDone) },
+	}, outputCh)
+	awaitClose(t, orchDone, "OnOrchestratorDone")
+	drainItems(outputCh)
+	if !result.Cancelled || result.FoldersCreated != 1 {
+		t.Errorf("cancelled %v with %d folders created, want true and 1", result.Cancelled, result.FoldersCreated)
 	}
 }
 

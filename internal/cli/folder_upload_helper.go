@@ -372,7 +372,7 @@ func uploadDirectoryPipelined(
 			})
 	}()
 
-	unmapped := 0 // files below a folder the user chose to skip
+	unmapped := 0 // files below a folder that was skipped or not created
 	orchestratorDone := make(chan struct{})
 
 	// rootPath is already resolved by caller (folders.go) — no need to double-resolve.

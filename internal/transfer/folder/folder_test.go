@@ -20,9 +20,10 @@ func TestCreateFolderStructureStreaming_RootEvent(t *testing.T) {
 	folderReadyChan := make(chan FolderReadyEvent, 100)
 	conflictMode := ConflictMergeAll
 
-	mapping, created, err := CreateFolderStructureStreaming(
+	var created int32
+	mapping, err := CreateFolderStructureStreaming(
 		ctx, nil, NewFolderCache(), root, dirChan, "root-id",
-		&conflictMode, 4, nil, folderReadyChan, nil, nil,
+		&conflictMode, 4, nil, folderReadyChan, nil, nil, &created,
 	)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)

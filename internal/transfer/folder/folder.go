@@ -212,7 +212,7 @@ func processFolder(p processFolderParams, dirPath string) (string, bool, error) 
 	}
 
 	// Populate cache for newly created folder
-	if _, err := p.cache.Get(p.ctx, p.apiClient, folderID); err != nil {
+	if _, err := p.cache.Get(p.ctx, p.apiClient, folderID); err != nil && p.logger != nil {
 		p.logger.Warn().Str("folder_id", folderID).Err(err).Msg("Failed to populate cache for new folder")
 	}
 
@@ -342,7 +342,8 @@ func CreateFolderStructure(
 // the mapping. filepath.WalkDir guarantees parents are visited before children, so
 // pending buffers stay small.
 //
-// Returns the mapping (localPath -> remoteID), folders created count, and any error.
+// Returns the mapping (localPath -> remoteID) and any error, and adds each folder
+// it creates to foldersCreated as it does.
 func CreateFolderStructureStreaming(
 	ctx context.Context,
 	apiClient *api.Client,
@@ -356,10 +357,10 @@ func CreateFolderStructureStreaming(
 	folderReadyChan chan<- FolderReadyEvent,
 	progressWriter io.Writer,
 	conflictPrompt ConflictPrompt,
-) (map[string]string, int, error) {
+	foldersCreated *int32,
+) (map[string]string, error) {
 	mapping := make(map[string]string)
 	mapping[rootPath] = rootRemoteID
-	var foldersCreated int32
 	var mappingMu sync.RWMutex
 
 	// Send ready event for root folder
@@ -367,7 +368,7 @@ func CreateFolderStructureStreaming(
 		select {
 		case folderReadyChan <- FolderReadyEvent{LocalPath: rootPath, RemoteID: rootRemoteID}:
 		case <-ctx.Done():
-			return nil, 0, ctx.Err()
+			return nil, ctx.Err()
 		}
 	}
 
@@ -382,7 +383,7 @@ func CreateFolderStructureStreaming(
 		folderReadyChan:    folderReadyChan,
 		mapping:            mapping,
 		mappingMu:          &mappingMu,
-		foldersCreated:     &foldersCreated,
+		foldersCreated:     foldersCreated,
 	}
 
 	sem := make(chan struct{}, maxConcurrent)
@@ -496,5 +497,5 @@ func CreateFolderStructureStreaming(
 	}
 	pendingMu.Unlock()
 
-	return mapping, int(foldersCreated), firstErr
+	return mapping, firstErr
 }
