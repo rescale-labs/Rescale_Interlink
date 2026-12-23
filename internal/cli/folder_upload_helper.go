@@ -523,6 +523,29 @@ func uploadFiles(
 		abortUpload()
 	}
 
+	// fail records why a file was not uploaded. Without --continue-on-error it
+	// first asks the user whether to go on with the others; a stopped run asks
+	// nothing. msg is the log line of a failure nobody is asked about.
+	fail := func(ctx context.Context, fpath string, err error, msg string) {
+		if continueOnError || ctx.Err() != nil {
+			recordError(fpath, err)
+			logger.Error().Str("file", fpath).Err(err).Msg(msg)
+			return
+		}
+		action, promptErr := errorResolver.Resolve(func() (ErrorAction, error) {
+			return promptUploadError(filepath.Base(fpath), err)
+		})
+		switch {
+		case promptErr != nil:
+			logger.Error().Err(promptErr).Msg("Error prompting user")
+			recordError(fpath, promptErr)
+		case action == ErrorAbort:
+			abortByUser()
+		default:
+			recordError(fpath, err)
+		}
+	}
+
 	// resolveConflict asks what to do about a remote file of the same name,
 	// naming the folder the user sees. ok is false when the prompt itself
 	// failed — it has already been recorded against fpath, and the caller must
@@ -597,25 +620,7 @@ func uploadFiles(
 		}
 
 		if cfg.CheckConflictsBeforeUpload && checkErr != nil {
-			if continueOnError || ctx.Err() != nil { // a stopped run asks nothing
-				recordError(fpath, checkErr)
-				logger.Error().Str("file", fpath).Err(checkErr).Msg("Error checking file existence")
-				return nil
-			}
-			action, promptErr := errorResolver.Resolve(func() (ErrorAction, error) {
-				return promptUploadError(fileName, checkErr)
-			})
-			if promptErr != nil {
-				logger.Error().Err(promptErr).Msg("Error prompting user")
-				recordError(fpath, promptErr)
-				return nil
-			}
-			if action == ErrorAbort {
-				abortByUser()
-				return nil
-			}
-			// ErrorContinueOnce or ErrorContinueAll — record and continue
-			recordError(fpath, checkErr)
+			fail(ctx, fpath, checkErr, "Error checking file existence")
 			return nil
 		}
 
@@ -644,24 +649,7 @@ func uploadFiles(
 		// Get file info
 		fileInfo, statErr := os.Stat(fpath)
 		if statErr != nil {
-			if continueOnError {
-				recordError(fpath, statErr)
-				logger.Error().Str("file", fpath).Err(statErr).Msg("Error getting file info")
-				return nil
-			}
-			action, promptErr := errorResolver.Resolve(func() (ErrorAction, error) {
-				return promptUploadError(fileName, statErr)
-			})
-			if promptErr != nil {
-				logger.Error().Err(promptErr).Msg("Error prompting user")
-				recordError(fpath, promptErr)
-				return nil
-			}
-			if action == ErrorAbort {
-				abortByUser()
-				return nil
-			}
-			recordError(fpath, statErr)
+			fail(ctx, fpath, statErr, "Error getting file info")
 			return nil
 		}
 
@@ -789,24 +777,7 @@ func uploadFiles(
 			}
 
 			// Handle other upload errors
-			if continueOnError || ctx.Err() != nil { // a stopped run asks nothing
-				recordError(fpath, uploadErr)
-				logger.Error().Str("file", fpath).Err(uploadErr).Msg("Upload failed")
-				return nil
-			}
-			action, promptErr := errorResolver.Resolve(func() (ErrorAction, error) {
-				return promptUploadError(fileName, uploadErr)
-			})
-			if promptErr != nil {
-				logger.Error().Err(promptErr).Msg("Error prompting user")
-				recordError(fpath, promptErr)
-				return nil
-			}
-			if action == ErrorAbort {
-				abortByUser()
-				return nil
-			}
-			recordError(fpath, uploadErr)
+			fail(ctx, fpath, uploadErr, "Upload failed")
 			return nil
 		}
 
