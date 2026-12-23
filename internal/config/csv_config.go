@@ -436,7 +436,8 @@ func sameKey(values ...string) bool {
 //  1. --api-key flag (command line)
 //  2. RESCALE_API_KEY environment variable
 //  3. --token-file flag (explicit token file path)
-//  4. Default token file (~/.config/rescale-int/token)
+//  4. Default token file (GetDefaultTokenPath: ~/.config/rescale/token, on
+//     Windows %LOCALAPPDATA%\Rescale\Interlink\token)
 //
 // Warning: If multiple sources are set, only the highest priority source is used.
 func (c *Config) MergeWithFlagsAndTokenFile(apiKey, tokenFilePath, apiBaseURL string) {
