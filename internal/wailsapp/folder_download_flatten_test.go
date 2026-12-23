@@ -247,3 +247,49 @@ func TestFolderDownloadSplitClashIsSettledTheSameWayEveryTime(t *testing.T) {
 		})
 	}
 }
+
+// Files of one name in one remote folder are named after their IDs, wherever
+// the split puts them, and the Input file that clashes with them is a failed
+// row as ever. Merging again takes a renamed file for the one it is, and never
+// the file an earlier version left under the plain name, whose size is right
+// but which may hold parts of both.
+func TestFolderDownloadKeepsSameNamesApartAndFindsThemAgain(t *testing.T) {
+	a, eng := flattenApp(t, map[string][][]map[string]any{
+		"root": {{folderEntry("folder", "in", "Input"), folderEntry("folder", "out", "Output")}},
+		"in":   {{folderEntry("file", "fin", "shared.dat")}},
+		"out":  {{folderEntry("file", "f1", "shared.dat")}, {folderEntry("file", "f2", "shared.dat")}},
+	}, nil)
+	dest := t.TempDir()
+	job := filepath.Join(dest, "JOB")
+	if err := os.MkdirAll(job, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"shared.dat", "shared_f1.dat"} { // both of the remote files' size
+		if err := os.WriteFile(filepath.Join(job, name), []byte("1122"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if result := a.StartFolderDownload("root", "JOB", dest, "merge"); result.Error != "" {
+		t.Fatalf("StartFolderDownload: %s", result.Error)
+	}
+
+	want := []string{"fin shared.dat → " + filepath.Join(job, "Input", "shared.dat"), "f2 shared_f2.dat → " + filepath.Join(job, "shared_f2.dat")}
+	slices.Sort(want)
+	var got []string
+	waitForTasks(eng, func(tasks []transfer.TransferTask) bool {
+		got = nil
+		for i := range tasks {
+			if tasks[i].State == transfer.TaskFailed {
+				got = append(got, tasks[i].Source+" "+tasks[i].Name+" → "+tasks[i].Dest)
+			}
+		}
+		slices.Sort(got)
+		return slices.Equal(got, want)
+	})
+	if !slices.Equal(got, want) {
+		t.Errorf("rows %q, want %q and none for the file already there", got, want)
+	}
+	if content, _ := os.ReadFile(filepath.Join(job, "shared.dat")); string(content) != "1122" {
+		t.Errorf("shared.dat now holds %q, want it left alone", content)
+	}
+}

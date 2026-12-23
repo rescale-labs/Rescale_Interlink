@@ -112,9 +112,9 @@ var scenarios = []scenario{
 		},
 	},
 	{
-		// The CLI and the app's selected files get a path of their own each. The
-		// rest write both to one path at once and report success for both; which
-		// of the two is left is down to timing.
+		// The CLI and the app give each file a path of its own. The rest write
+		// both to one path at once and report success for both; which of the two
+		// is left is down to timing.
 		name:     "two files of one name",
 		remote:   []File{{ID: "F1", Name: "out.dat"}, {ID: "F2", Name: "out.dat"}},
 		together: true,
@@ -122,7 +122,7 @@ var scenarios = []scenario{
 			CLIJob:    "out_F1.dat=<F1>, out_F2.dat=<F2> → exit 0",
 			CLIFolder: "out_F1.dat=<F1>, out_F2.dat=<F2> → exit 0",
 			Compat:    "out.dat=<F?> → exit 0",
-			AppFolder: "out.dat=<F?> → out.dat completed, out.dat completed",
+			AppFolder: "out_F1.dat=<F1>, out_F2.dat=<F2> → out_F1.dat completed, out_F2.dat completed",
 			AppFiles:  "out_F1.dat=<F1>, out_F2.dat=<F2> → out_F1.dat completed, out_F2.dat completed",
 			Daemon:    "out.dat=<F?> → downloaded",
 		},
@@ -137,7 +137,7 @@ var scenarios = []scenario{
 			CLIJob:    "Out_F2.dat=<F2>, out_F1.dat=<F1> → exit 0",
 			CLIFolder: "Out_F2.dat=<F2>, out_F1.dat=<F1> → exit 0",
 			Compat:    "?ut.dat=<F?> → exit 0",
-			AppFolder: "?ut.dat=<F?> → Out.dat completed, out.dat completed",
+			AppFolder: "Out_F2.dat=<F2>, out_F1.dat=<F1> → Out_F2.dat completed, out_F1.dat completed",
 			AppFiles:  "Out_F2.dat=<F2>, out_F1.dat=<F1> → Out_F2.dat completed, out_F1.dat completed",
 			Daemon:    "?ut.dat=<F?> → downloaded",
 		},

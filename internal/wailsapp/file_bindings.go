@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -590,7 +589,8 @@ var folderDownloadAPI = func(a *App) *api.Client { return a.engine.API() }
 
 // StartFolderDownload downloads a remote folder recursively to the local filesystem.
 // Scans remote folder via streaming, creates local directory structure, and queues files
-// to TransferService. Returns immediately — downloads begin within seconds as files are discovered.
+// to TransferService. Returns immediately. The downloads begin when the scan ends: where a
+// file goes depends on whether another has its name.
 // folderName: the display name for the folder (used as the local folder name).
 // conflictMode: "merge" (skip existing files), "overwrite" (delete existing folder first), or "" (default, same as merge).
 func (a *App) StartFolderDownload(folderID string, folderName string, destPath string, conflictMode string) FolderDownloadResultDTO {
@@ -773,20 +773,14 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 		defer emitCompletion(0, 0, 0, "scan goroutine exited unexpectedly")
 
 		var foldersCreated int
-		var filesQueued int
+		var filesQueued int // the files found, less those kept
 		var totalBytes int64
+		var found []scan.RemoteFileTask
 		firstScanEvent := true
-		firstFileQueued := true
-		flattened := map[string]string{} // local path, case-folded -> the remote path it came from
 
 		stream := scanEventCh
 		if flattenJobDownload {
-			// Where only Input and Output sit at the top, as in a job's folder,
-			// no file keeps its own path, so Output files need not wait.
-			top, err := apiClient.ListFolderContentsAll(scanCtx, folderID)
-			jobFolder := err == nil && len(top.Files) == 0 &&
-				!slices.ContainsFunc(top.Folders, func(f api.FolderInfo) bool { return jobIOSplit(f.Name) == "" })
-			stream = holdSplitFiles(scanCtx, scanEventCh, !jobFolder)
+			stream = holdSplitFiles(scanCtx, scanEventCh, true)
 		}
 
 		for event := range stream {
@@ -814,82 +808,12 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 				}
 			}
 			if event.File != nil {
-				relPath, movedFrom := event.File.RelativePath, ""
-				if flattenJobDownload {
-					relPath, movedFrom = jobIOMove(relPath)
-				}
-				// Validate file path to prevent path traversal
-				localPath, pathErr := resolveSafeDownloadPath(relPath, rootOutputDir)
-				// A name the scan refused, or a link or other non-file where
-				// the file belongs, which the merge skip below would take for
-				// the file: a failed row with the reason, and no transfer. A
-				// name is the user's to fix on the platform, never a report.
-				refusal := event.File.Err
-				var place paths.Decision
-				if refusal != nil {
-					localPath, pathErr = rootOutputDir, nil
-					refusal = reporting.UsageError(refusal)
-				} else if pathErr == nil {
-					place, refusal = policy.Decide(paths.FileForDownload{Name: event.File.Name, LocalPath: localPath, Size: event.File.Size})
-				}
-				if pathErr != nil {
-					emitLog(events.WarnLevel, fmt.Sprintf("Skipping file with invalid path %q: %s", relPath, pathErr.Error()))
-					continue
-				}
-				// Flattening brings Input/x and Output/x to one local file,
-				// which both would download to at once. Case is folded, as
-				// Windows and macOS file systems fold it by default. The moved
-				// file's row keeps its split path, which no download takes, so
-				// a retry cannot write over the file that took the path.
-				if refusal == nil && flattenJobDownload {
-					key := strings.ToLower(localPath)
-					if first, taken := flattened[key]; !taken {
-						flattened[key] = event.File.RelativePath
-					} else if movedFrom != "" {
-						refusal = reporting.UsageError(fmt.Errorf("file %s not downloaded: without the Input/Output split it lands on the same local file as %s",
-							validation.Quote(event.File.RelativePath), validation.Quote(first)))
-						localPath, _ = resolveSafeDownloadPath(event.File.RelativePath, rootOutputDir)
-					}
-				}
-				if refusal != nil {
-					emitLog(events.WarnLevel, refusal.Error())
-					ts.RecordRefusedDownload(enumID, displayName, event.File.Name, event.File.FileID, localPath, refusal)
-					filesQueued++
-					ts.GetQueue().UpdateBatchDiscovered(enumID, filesQueued, totalBytes)
-					continue
-				}
-				// In merge mode, skip a file already there when it has the
-				// remote file's size, as the CLI does: a shorter one is what an
-				// interrupted download leaves, and a longer one is another file.
-				// With no size known, being there is all there is to go on.
-				if place.Keep {
-					continue
-				}
-				req := services.TransferRequest{
-					Type:       services.TransferTypeDownload,
-					Source:     event.File.FileID,
-					Dest:       localPath,
-					Name:       event.File.Name,
-					Size:       event.File.Size,
-					BatchID:    enumID,
-					BatchLabel: displayName,
-					FileInfo:   event.File.CloudFile,
-				}
-				select {
-				case requestCh <- req:
-					if firstFileQueued {
-						emitLog(events.InfoLevel, fmt.Sprintf("[TIMING] First file queued — elapsed=%s", time.Since(startTime)))
-						firstFileQueued = false
-					}
-					filesQueued++
-					totalBytes += event.File.Size
-					// Update discovered totals immediately at file discovery
-					// for accurate progress denominator (symmetric with upload path).
-					ts.GetQueue().UpdateBatchDiscovered(enumID, filesQueued, totalBytes)
-				case <-scanCtx.Done():
-					emitCompletion(foldersCreated, filesQueued, totalBytes, "")
-					return
-				}
+				found = append(found, *event.File)
+				filesQueued++
+				totalBytes += event.File.Size
+				// Update discovered totals immediately at file discovery
+				// for accurate progress denominator (symmetric with upload path).
+				ts.GetQueue().UpdateBatchDiscovered(enumID, filesQueued, totalBytes)
 			}
 		}
 
@@ -902,9 +826,57 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 		default:
 		}
 
-		// Only report as error if we weren't cancelled — cancel is clean termination
-		if scanErr != nil && scanCtx.Err() == nil {
+		// Only report as error if we weren't cancelled — cancel is clean termination.
+		// What the scan found before it failed is still downloaded.
+		if scanCtx.Err() != nil {
+			emitCompletion(foldersCreated, filesQueued, totalBytes, "")
+			return
+		}
+		if scanErr != nil {
 			emitLog(events.ErrorLevel, fmt.Sprintf("Scan error: %s", scanErr.Error()))
+		}
+
+		files := placeFolderFiles(found, rootOutputDir, flattenJobDownload)
+		if renamed := policy.Place(files); renamed > 0 {
+			emitLog(events.WarnLevel, paths.CollisionNotice(renamed))
+		}
+		for i, file := range files {
+			place, refusal := policy.Decide(file)
+			if refusal != nil {
+				emitLog(events.WarnLevel, refusal.Error())
+				ts.RecordRefusedDownload(enumID, displayName, file.Name, file.FileID, place.Path, refusal)
+				totalBytes -= file.Size
+				ts.GetQueue().UpdateBatchDiscovered(enumID, filesQueued, totalBytes)
+				continue
+			}
+			if place.Keep {
+				filesQueued--
+				totalBytes -= file.Size
+				ts.GetQueue().UpdateBatchDiscovered(enumID, filesQueued, totalBytes)
+				continue
+			}
+			req := services.TransferRequest{
+				Type:       services.TransferTypeDownload,
+				Source:     file.FileID,
+				Dest:       place.Path,
+				Name:       file.Name,
+				Size:       file.Size,
+				BatchID:    enumID,
+				BatchLabel: displayName,
+				FileInfo:   found[i].CloudFile,
+			}
+			if file.Renamed { // the row has the name the file is saved under
+				req.Name = filepath.Base(place.Path)
+			}
+			select {
+			case requestCh <- req:
+			case <-scanCtx.Done():
+				emitCompletion(foldersCreated, filesQueued, totalBytes, "")
+				return
+			}
+		}
+
+		if scanErr != nil {
 			emitCompletion(foldersCreated, filesQueued, totalBytes, scanErr.Error())
 			// Report scan failure if no files were queued (total failure)
 			if filesQueued == 0 && a.reporter != nil {
@@ -913,17 +885,13 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 			return
 		}
 
-		// Final discovered totals update (ensures exact count is set)
-		ts.GetQueue().UpdateBatchDiscovered(enumID, filesQueued, totalBytes)
-
 		// Anchor a zero-file download so the Transfers row survives CleanupBatch.
 		// The scan succeeded; the folder simply had no files. Without this, the
 		// batch would vanish from the Transfers tab, unlike every other completed
 		// transfer (see RegisterEmptyBatchPlaceholder).
 		//
-		// Only when the scan wasn't cancelled: a cancelled scan also reports zero
-		// files queued, and the placeholder is a COMPLETED task, so it made a
-		// cancelled download render as a finished one.
+		// Only when the scan wasn't cancelled: the placeholder is a COMPLETED
+		// task, so it made a cancelled download render as a finished one.
 		if filesQueued == 0 && scanCtx.Err() == nil {
 			ts.RegisterEmptyBatchPlaceholder(enumID, displayName, "download")
 		}
@@ -938,6 +906,51 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 		FoldersCreated:  1, // Root folder created synchronously
 		FilesDownloaded: 0, // Streaming — files are being discovered/queued
 	}
+}
+
+// placeFolderFiles returns where each file of a scanned folder goes under root,
+// or why it goes nowhere: a failed row with the reason, and no transfer.
+//
+// With flatten, which drops a job folder's Input/Output split, the files come
+// in the order holdSplitFiles gives them. Input/x and Output/x then come to one
+// local file. The first keeps the path. The other's row keeps its split path,
+// which no download takes, so a retry cannot write over the file that took the
+// path. Case is folded, as Windows and macOS file systems fold it by default.
+func placeFolderFiles(found []scan.RemoteFileTask, root string, flatten bool) []paths.FileForDownload {
+	type claim struct{ from, split string } // the remote path of the first file to take a local one, and jobIOMove's half of the split
+	claims := map[string]claim{}
+	files := make([]paths.FileForDownload, len(found))
+	for i, task := range found {
+		file := &files[i]
+		*file = paths.FileForDownload{FileID: task.FileID, Name: task.Name, LocalPath: root, Size: task.Size}
+		if task.Err != nil {
+			file.Refused = reporting.UsageError(task.Err) // the user's to fix on the platform, never a report
+			continue
+		}
+		relPath, split := task.RelativePath, ""
+		if flatten {
+			relPath, split = jobIOMove(relPath)
+		}
+		// Validate file path to prevent path traversal
+		localPath, err := resolveSafeDownloadPath(relPath, root)
+		if err != nil {
+			file.Refused = err
+			continue
+		}
+		file.LocalPath = localPath
+		if !flatten {
+			continue
+		}
+		key := strings.ToLower(localPath)
+		if first, taken := claims[key]; !taken {
+			claims[key] = claim{task.RelativePath, split}
+		} else if split != first.split {
+			file.Refused = reporting.UsageError(fmt.Errorf("file %s not downloaded: without the Input/Output split it lands on the same local file as %s",
+				validation.Quote(task.RelativePath), validation.Quote(first.from)))
+			file.LocalPath, _ = resolveSafeDownloadPath(task.RelativePath, root)
+		}
+	}
+	return files
 }
 
 // FolderUploadResultDTO is the JSON-safe version of cli.UploadResult.

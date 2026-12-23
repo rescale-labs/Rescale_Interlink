@@ -32,7 +32,7 @@ var (
 	Compat = Policy{OnePath: true, Folder: Refuse, File: KeepSameSize}
 
 	// AppFolder is a folder downloaded in the app and merged into a local one.
-	AppFolder = Policy{OnePath: true, Folder: Refuse, File: KeepSameSize}
+	AppFolder = Policy{Folder: Refuse, File: KeepSameSize}
 
 	// AppFile is a file selected in the app. The transfer service also holds
 	// every file to it as its transfer starts, whoever asked for it.
