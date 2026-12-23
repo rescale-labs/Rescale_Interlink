@@ -36,7 +36,6 @@ func (c *Client) paginateRaw(ctx context.Context, startURL string) ([]json.RawMe
 		}
 
 		var result struct {
-			Count   int               `json:"count"`
 			Next    *string           `json:"next"`
 			Results []json.RawMessage `json:"results"`
 		}

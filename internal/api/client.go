@@ -1343,7 +1343,6 @@ func (c *Client) ListProjects(ctx context.Context) ([]Project, error) {
 		}
 
 		var result struct {
-			Count   int       `json:"count"`
 			Next    *string   `json:"next"`
 			Results []Project `json:"results"`
 		}
@@ -1536,7 +1535,6 @@ func (c *Client) listJobsSince(ctx context.Context, nextURL string, cutoff time.
 		}
 
 		var result struct {
-			Count   int                  `json:"count"`
 			Next    *string              `json:"next"`
 			Results []models.JobResponse `json:"results"`
 		}
@@ -1658,7 +1656,6 @@ func (c *Client) GetCoreTypes(ctx context.Context, includeInactive bool) ([]mode
 		}
 
 		var result struct {
-			Count   int               `json:"count"`
 			Next    *string           `json:"next"`
 			Results []models.CoreType `json:"results"`
 		}
@@ -1707,7 +1704,6 @@ func (c *Client) GetAnalyses(ctx context.Context) ([]models.Analysis, error) {
 		}
 
 		var result struct {
-			Count   int               `json:"count"`
 			Next    *string           `json:"next"`
 			Results []models.Analysis `json:"results"`
 		}
@@ -1910,10 +1906,8 @@ func (c *Client) ListFilesPageWithOptions(ctx context.Context, pageURL string, p
 	}
 
 	var result struct {
-		Count    int    `json:"count"`
-		Next     string `json:"next"`
-		Previous string `json:"previous"`
-		Results  []struct {
+		Next    string `json:"next"`
+		Results []struct {
 			ID            string    `json:"id"`
 			Name          string    `json:"name"`
 			DecryptedSize int64     `json:"decryptedSize"`
@@ -1944,7 +1938,6 @@ func (c *Client) ListFilesPageWithOptions(ctx context.Context, pageURL string, p
 				DecryptedSize: f.DecryptedSize,
 				DateUploaded:  f.DateUploaded,
 				Owner:         f.Owner,
-				TypeID:        f.TypeID,
 				DateInserted:  f.DateUploaded, // Use DateUploaded as creation date
 			}
 
@@ -1981,10 +1974,8 @@ type FolderContents struct {
 	Folders []FolderInfo
 	Files   []FileInfo
 	// Pagination metadata for server-side pagination
-	NextURL  string // URL to fetch next page (empty if no more pages)
-	PrevURL  string // URL to fetch previous page (empty if on first page)
-	PageSize int    // Number of items per page (from API)
-	HasMore  bool   // True if there are more pages after this one
+	NextURL string // URL to fetch next page (empty if no more pages)
+	HasMore bool   // True if there are more pages after this one
 }
 
 // FolderInfo represents basic folder information
@@ -1994,7 +1985,6 @@ type FolderInfo struct {
 	DateUploaded time.Time
 	Size         int64  // Storage size for job folders
 	Owner        string // Job owner email
-	JobID        string // Associated job ID (for My Jobs folders)
 }
 
 // FileInfo represents file information from folder contents listing.
@@ -2019,7 +2009,6 @@ type FileInfo struct {
 	Path                 string
 
 	// Additional display fields for legacy files browser
-	TypeID       int
 	TypeCode     string
 	DateInserted time.Time
 }
@@ -2162,7 +2151,7 @@ func parseFileChecksums(itemData map[string]interface{}) []models.FileChecksum {
 }
 
 // ListFolderContentsPage fetches a specific page of folder contents.
-// Pass pageURL="" for the first page, or use NextURL/PrevURL from previous response.
+// Pass pageURL="" for the first page, or use NextURL from the previous response.
 // pageSize: pass 0 for API default, or specify items per page.
 func (c *Client) ListFolderContentsPage(ctx context.Context, folderID, pageURL string, pageSize int) (*FolderContents, error) {
 	url := pageURL
@@ -2219,7 +2208,7 @@ func (c *Client) SearchFolderContents(ctx context.Context, folderID, searchQuery
 }
 
 // fetchFolderContentsPage issues a GET to the given URL and parses the
-// standard folder-contents response shape (results / next / previous).
+// standard folder-contents response shape (results / next).
 // Shared by folder listings and trash-bin listings.
 func (c *Client) fetchFolderContentsPage(ctx context.Context, url string) (*FolderContents, error) {
 	contents := &FolderContents{
@@ -2239,9 +2228,8 @@ func (c *Client) fetchFolderContentsPage(ctx context.Context, url string) (*Fold
 	}
 
 	var result struct {
-		Results  []map[string]interface{} `json:"results"`
-		Next     *string                  `json:"next"`
-		Previous *string                  `json:"previous"`
+		Results []map[string]interface{} `json:"results"`
+		Next    *string                  `json:"next"`
 	}
 
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
@@ -2273,19 +2261,12 @@ func (c *Client) fetchFolderContentsPage(ctx context.Context, url string) (*Fold
 							if parsed, err := strconv.ParseInt(v, 10, 64); err == nil {
 								folder.Size = parsed
 							}
-						case json.Number:
-							if parsed, err := v.Int64(); err == nil {
-								folder.Size = parsed
-							}
 						}
 					}
-					// Parse owner and job ID from job object (for My Jobs folders)
+					// Parse owner from job object (for My Jobs folders)
 					if jobData, ok := itemData["job"].(map[string]interface{}); ok {
 						if ownerEmail, ok := jobData["owner"].(string); ok {
 							folder.Owner = ownerEmail
-						}
-						if jobID, ok := jobData["id"].(string); ok {
-							folder.JobID = jobID
 						}
 					}
 					if dateStr, ok := itemData["dateUploaded"].(string); ok {
@@ -2322,10 +2303,6 @@ func (c *Client) fetchFolderContentsPage(ctx context.Context, url string) (*Fold
 					if parsed, err := strconv.ParseInt(v, 10, 64); err == nil {
 						size = parsed
 					}
-				case json.Number:
-					if parsed, err := v.Int64(); err == nil {
-						size = parsed
-					}
 				}
 			}
 			file := FileInfo{
@@ -2359,13 +2336,9 @@ func (c *Client) fetchFolderContentsPage(ctx context.Context, url string) (*Fold
 		}
 	}
 
-	contents.PageSize = len(result.Results)
 	if result.Next != nil && *result.Next != "" {
 		contents.NextURL = extractAPIPath(*result.Next)
 		contents.HasMore = true
-	}
-	if result.Previous != nil && *result.Previous != "" {
-		contents.PrevURL = extractAPIPath(*result.Previous)
 	}
 
 	return contents, nil
@@ -2768,7 +2741,6 @@ func (c *Client) GetJobRuns(ctx context.Context, jobID string) ([]models.JobRun,
 		}
 
 		var result struct {
-			Count   int             `json:"count"`
 			Next    *string         `json:"next"`
 			Results []models.JobRun `json:"results"`
 		}
@@ -2922,9 +2894,8 @@ func (c *Client) DeleteJobTag(ctx context.Context, jobID, tag string) error {
 
 // JobCustomField represents a custom field on a job
 type JobCustomField struct {
-	FieldID string      `json:"fieldId"`
-	Name    string      `json:"name"`
-	Value   interface{} `json:"value"`
+	Name  string      `json:"name"`
+	Value interface{} `json:"value"`
 }
 
 // GetJobCustomFields retrieves all custom fields for a job.
@@ -2945,9 +2916,6 @@ func (c *Client) GetJobCustomFields(ctx context.Context, jobID string) ([]JobCus
 
 	// API returns object format: {"fieldName": {"meta": {...}, "value": "..."}, ...}
 	type fieldData struct {
-		Meta struct {
-			Name string `json:"name"`
-		} `json:"meta"`
 		Value interface{} `json:"value"`
 	}
 	var fieldsMap map[string]fieldData

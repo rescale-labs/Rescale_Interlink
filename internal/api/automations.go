@@ -14,7 +14,6 @@ import (
 
 // paginatedAutomationsResponse handles paginated API responses.
 type paginatedAutomationsResponse struct {
-	Count   int                 `json:"count"`
 	Results []models.Automation `json:"results"`
 }
 
