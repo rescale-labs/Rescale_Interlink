@@ -318,7 +318,10 @@ Rescale Interlink resolves API credentials through a priority chain that differs
 3. `RESCALE_API_KEY` environment variable (lowest priority)
 
 This decides only whether a key is there before Start; the daemon itself then reads its
-key as the native CLI does.
+key as the native CLI does, `RESCALE_API_KEY` before the token file, and its platform
+address too, `RESCALE_API_URL` before `config.csv`. The app uses the token file before
+`RESCALE_API_KEY` and does not read `RESCALE_API_URL`, so where these variables are set
+auto-download can work with another account than the one the app shows.
 
 **Source:** `internal/config/apikey.go`
 
@@ -369,11 +372,12 @@ Two further filters run ahead of `IsReportable()` on the CLI and daemon path, in
 
 - **Usage errors** — a missing required flag, an unknown flag, conflicting flags, a
   refusal to prompt without a terminal, a user abort, an output file that already
-  exists, a word that is no subcommand of its group, a jobs CSV in which `pur plan` finds
-  errors, a PUR state file that is missing or does not match the jobs CSV, a file name from
-  the platform that cannot be used for a local file, a refused `daemon run`, a `daemon stop`
-  that timed out or could not reach the daemon, asking for the rate limit coordinator's
-  status when none runs, or a pre-flight validation failure ("no valid files to upload").
+  exists, a word that is no subcommand of its group, a jobs CSV that cannot be used or in
+  which `pur plan` finds errors, a PUR state file that is missing, is not a state file or
+  does not match the jobs CSV, a file name from the platform that cannot be used for a local
+  file, a refused `daemon run`, a `daemon stop` that timed out or could not reach the daemon,
+  asking for the rate limit coordinator's status when none runs, or a pre-flight validation
+  failure ("no valid files to upload").
   These are user mistakes or local conditions, not system failures. An error marked as a
   usage error is also refused by `IsReportable()` itself, so the GUI does not offer a report
   for one either (for example "No files found in the selected paths").
