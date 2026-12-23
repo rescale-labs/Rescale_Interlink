@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/rescale/rescale-int/internal/config"
+	"github.com/rescale/rescale-int/internal/daemon"
 	"github.com/rescale/rescale-int/internal/ipc"
 	"github.com/rescale/rescale-int/internal/version"
 )
@@ -93,9 +94,14 @@ type State struct {
 	Installation InstallationState
 	PerUser      PerUserState
 
-	// PendingSince is the time at which PerUser first transitioned to
-	// PerUserPending. Used by Compute to enforce PendingTimeout. Zero value
-	// means "not in a pending state" (or "pending state started now").
+	// DaemonPID is the process this user's PID file names, or 0 where no daemon
+	// runs. While an old service runs it is not looked up.
+	DaemonPID int
+
+	// PendingSince is when the wait for that process, or for any, to answer
+	// began. Compute carries it from one refresh to the next, in PerUserPending
+	// and, once PendingTimeout is over, in PerUserError. Zero when nothing is
+	// waited for.
 	PendingSince time.Time
 
 	// Liveness / observability fields surfaced by IPC. All optional; any may
@@ -138,7 +144,11 @@ type Detector interface {
 type realDetector struct{}
 
 func (realDetector) Detect(ctx context.Context) ServiceDetectionResult {
-	return DetectDaemon()
+	d := DetectDaemon()
+	if runtime.GOOS != "windows" {
+		d.SubprocessPID = daemon.IsDaemonRunning() // DetectDaemon looks only on Windows
+	}
+	return d
 }
 
 // IPCClient abstracts the methods Compute calls on a real *ipc.Client.
@@ -194,14 +204,18 @@ func DefaultComputer(client IPCClient) *Computer {
 }
 
 // Compute builds the current State given an optional prior State. The prior
-// State carries PendingSince across refreshes so the 10s timeout can fire.
+// State carries PendingSince across refreshes so the 10s timeout can fire, and
+// the error then stays until the daemon answers, another one is started or
+// auto-download is turned off.
 // Fresh/one-shot callers (e.g., CLI daemon status) pass prior = State{} and
 // accept that pending renders as pending.
 func (c *Computer) Compute(ctx context.Context, prior State) State {
 	now := c.Clock.Now()
 
+	detected := c.Detector.Detect(ctx)
 	s := State{
-		Installation: classifyInstallation(c.Detector.Detect(ctx)),
+		Installation: classifyInstallation(detected),
+		DaemonPID:    detected.SubprocessPID,
 		Version:      version.Version,
 	}
 
@@ -257,17 +271,16 @@ func (c *Computer) Compute(ctx context.Context, prior State) State {
 	// Pending-state timeout promotion. Only applies when we are still in
 	// PerUserPending after the IPC round-trip.
 	if s.PerUser == PerUserPending {
-		if prior.PerUser == PerUserPending && !prior.PendingSince.IsZero() {
-			s.PendingSince = prior.PendingSince
-			if now.Sub(prior.PendingSince) > PendingTimeout {
-				s.PerUser = PerUserError
-				if s.LastErrorCode == "" {
-					s.LastErrorCode = ipc.CodeTransientTimeout
-					s.LastError = ipc.CanonicalText[ipc.CodeTransientTimeout]
-				}
+		s.PendingSince = prior.PendingSince
+		if s.PendingSince.IsZero() || s.DaemonPID != prior.DaemonPID {
+			s.PendingSince = now // a daemon just started gets the whole time to answer
+		}
+		if now.Sub(s.PendingSince) > PendingTimeout {
+			s.PerUser = PerUserError
+			if s.LastErrorCode == "" {
+				s.LastErrorCode = ipc.CodeTransientTimeout
+				s.LastError = ipc.CanonicalText[ipc.CodeTransientTimeout]
 			}
-		} else {
-			s.PendingSince = now
 		}
 	}
 

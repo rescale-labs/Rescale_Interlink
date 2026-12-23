@@ -22,6 +22,11 @@ type fakeDetector struct{ result ServiceDetectionResult }
 
 func (f fakeDetector) Detect(ctx context.Context) ServiceDetectionResult { return f.result }
 
+// daemonPID is a Detector that finds this process and nothing else.
+func daemonPID(pid int) fakeDetector {
+	return fakeDetector{result: ServiceDetectionResult{SubprocessPID: pid}}
+}
+
 type fakeIPC struct {
 	status    *ipc.StatusData
 	statusErr error
@@ -408,6 +413,91 @@ func TestCompute_PendingTimeoutPromotesToError(t *testing.T) {
 	}
 	if third.LastErrorCode != ipc.CodeTransientTimeout {
 		t.Errorf("LastErrorCode = %v, want CodeTransientTimeout", third.LastErrorCode)
+	}
+}
+
+// A minute of the app's refreshes, one every 5 seconds. A daemon that does not
+// answer is waited for ("a", activating) and then stays an error ("E"), so what
+// the error says to do can be read. The daemon's answer ("R") or auto-download
+// turned off ("-") ends the error at once, and a daemon started after one gets
+// its own wait.
+func TestCompute_TheErrorStaysWhileTheDaemonDoesNotAnswer(t *testing.T) {
+	type moment struct {
+		pid           int
+		answers, conf bool
+	}
+	silent, up, stopped, off := moment{pid: 1234, conf: true}, moment{pid: 1234, answers: true, conf: true}, moment{conf: true}, moment{pid: 1234}
+	for _, tc := range []struct {
+		name string
+		at   func(refresh int) moment
+		want string
+	}{
+		{"a PID file left behind", func(int) moment { return silent }, "aaaEEEEEEEEEE"},
+		{"a start", func(n int) moment {
+			if n < 2 {
+				return silent
+			}
+			return up
+		}, "aaRRRRRRRRRRR"},
+		{"a start after a long stop", func(n int) moment {
+			switch {
+			case n < 6:
+				return stopped
+			case n < 8:
+				return silent
+			}
+			return up
+		}, "aaaEEEaaRRRRR"},
+		{"a start after a long stop that does not answer", func(n int) moment {
+			if n < 6 {
+				return stopped
+			}
+			return silent
+		}, "aaaEEEaaaEEEE"},
+		{"a daemon that answers late", func(n int) moment {
+			if n < 9 {
+				return silent
+			}
+			return up
+		}, "aaaEEEEEERRRR"},
+		{"a daemon that stops answering", func(n int) moment {
+			if n < 3 {
+				return up
+			}
+			return silent
+		}, "RRRaaaEEEEEEE"},
+		{"auto-download turned off and on again", func(n int) moment {
+			if n == 6 || n == 7 {
+				return off
+			}
+			return silent
+		}, "aaaEEE--aaaEE"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clk := &fakeClock{t: time.Unix(1000, 0)}
+			var state State
+			got := ""
+			for n := range 13 {
+				m := tc.at(n)
+				c := &Computer{Clock: clk, Detector: daemonPID(m.pid), Identity: fakeIdentity{},
+					IPC: fakeIPC{statusErr: errors.New("no answer")}, Config: fakeConfig{cfg: newDisabledConfig()}}
+				if m.conf {
+					c.Config = fakeConfig{cfg: newEnabledConfig()}
+				}
+				if m.answers {
+					c.IPC = fakeIPC{status: &ipc.StatusData{}, users: []ipc.UserStatus{{State: "running"}}}
+				}
+				state = c.Compute(context.Background(), state)
+				got += map[PerUserState]string{PerUserPending: "a", PerUserError: "E", PerUserRunning: "R", PerUserNotConfigured: "-"}[state.PerUser]
+				if (state.PerUser == PerUserError) != (state.LastErrorCode == ipc.CodeTransientTimeout) {
+					t.Errorf("refresh %d: state %v with error code %q", n, state.PerUser, state.LastErrorCode)
+				}
+				clk.t = clk.t.Add(5 * time.Second)
+			}
+			if got != tc.want {
+				t.Errorf("the refreshes show %s, want %s", got, tc.want)
+			}
+		})
 	}
 }
 
