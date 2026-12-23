@@ -6,9 +6,7 @@
 //
 // Features:
 //   - ValidateJobSpec: shared job validation for CLI and GUI
-//   - CoreTypeValidator: API-based hardware validation with caching
-//   - Suggestions for typos (e.g., "emerld" -> "emerald")
-//   - Thread-safe with concurrent access support
+//   - CoreTypeValidator: API-based hardware validation that suggests similar core types
 package validation
 
 import (
@@ -16,11 +14,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
-	"time"
 
 	"github.com/rescale/rescale-int/internal/api"
-	"github.com/rescale/rescale-int/internal/constants"
 	"github.com/rescale/rescale-int/internal/models"
 )
 
@@ -120,30 +115,15 @@ type CoreTypeValidator struct {
 	client      *api.Client
 	coreTypes   []models.CoreType
 	coreTypeMap map[string]bool
-	mu          sync.RWMutex
-	lastFetch   time.Time
-	cacheTTL    time.Duration
 }
 
 // NewCoreTypeValidator creates a new core type validator
 func NewCoreTypeValidator(client *api.Client) *CoreTypeValidator {
-	return &CoreTypeValidator{
-		client:      client,
-		coreTypeMap: make(map[string]bool),
-		cacheTTL:    constants.ValidationCacheTTL,
-	}
+	return &CoreTypeValidator{client: client}
 }
 
 // FetchCoreTypes fetches available core types from API
 func (v *CoreTypeValidator) FetchCoreTypes(ctx context.Context) error {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-
-	// Check if cache is still valid
-	if time.Since(v.lastFetch) < v.cacheTTL && len(v.coreTypes) > 0 {
-		return nil
-	}
-
 	coreTypes, err := v.client.GetCoreTypes(ctx, true)
 	if err != nil {
 		return fmt.Errorf("failed to fetch core types: %w", err)
@@ -152,40 +132,35 @@ func (v *CoreTypeValidator) FetchCoreTypes(ctx context.Context) error {
 	v.coreTypes = coreTypes
 	v.coreTypeMap = make(map[string]bool)
 
-	// All core types returned by the API are available for use
+	// The listing holds inactive core types too.
 	for _, ct := range coreTypes {
 		v.coreTypeMap[strings.ToLower(ct.Code)] = true
 	}
-
-	v.lastFetch = time.Now()
 
 	return nil
 }
 
 // Validate checks if a core type is valid
 func (v *CoreTypeValidator) Validate(coreType string) error {
-	v.mu.RLock()
-	defer v.mu.RUnlock()
-
 	if len(v.coreTypeMap) == 0 {
 		return fmt.Errorf("core types not loaded - call FetchCoreTypes first")
 	}
 
 	normalizedType := strings.ToLower(strings.TrimSpace(coreType))
 	if !v.coreTypeMap[normalizedType] {
-		// Find similar core types for helpful error message
-		similar := v.findSimilarCoreTypes(normalizedType, 3)
-		if len(similar) > 0 {
-			return fmt.Errorf("invalid core type %q, did you mean: %s", coreType, strings.Join(similar, ", "))
-		}
-		return fmt.Errorf("invalid core type %q - not found in available core types", coreType)
+		return fmt.Errorf("invalid core type %q, did you mean: %s", coreType,
+			strings.Join(v.findSimilarCoreTypes(normalizedType), ", "))
 	}
 
 	return nil
 }
 
-// findSimilarCoreTypes finds core types similar to the given invalid type
-func (v *CoreTypeValidator) findSimilarCoreTypes(invalid string, limit int) []string {
+// maxSuggestions is how many core types findSimilarCoreTypes returns at most.
+const maxSuggestions = 3
+
+// findSimilarCoreTypes finds core types similar to the given invalid type, or
+// the first available ones when none is.
+func (v *CoreTypeValidator) findSimilarCoreTypes(invalid string) []string {
 	var similar []string
 
 	for _, ct := range v.coreTypes {
@@ -194,7 +169,7 @@ func (v *CoreTypeValidator) findSimilarCoreTypes(invalid string, limit int) []st
 		// Check if invalid type is a substring of valid type
 		if strings.Contains(code, invalid) || strings.Contains(invalid, code) {
 			similar = append(similar, ct.Code)
-			if len(similar) >= limit {
+			if len(similar) >= maxSuggestions {
 				break
 			}
 		}
@@ -202,11 +177,8 @@ func (v *CoreTypeValidator) findSimilarCoreTypes(invalid string, limit int) []st
 
 	// If no similar found, return first few available types
 	if len(similar) == 0 {
-		for i, ct := range v.coreTypes {
+		for _, ct := range v.coreTypes[:min(maxSuggestions, len(v.coreTypes))] {
 			similar = append(similar, ct.Code)
-			if i >= limit-1 {
-				break
-			}
 		}
 	}
 
