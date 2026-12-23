@@ -1312,7 +1312,7 @@ func (a *App) StartFolderUpload(localPath string, destFolderID string, uploadTag
 				n := skipCount.Add(1)
 				ts.GetQueue().IncrementBatchSkipped(enumID, 1)
 
-				msg := skippedLinkMessage(entry)
+				msg := entry.SkipMessage(entry.Path)
 				switch {
 				case n <= 10:
 					a.logWarn("folder-upload", msg)
@@ -1447,15 +1447,6 @@ func (a *App) StartFolderUpload(localPath string, destFolderID string, uploadTag
 		TotalBytes:     0,
 		MergedInto:     mergedIntoFolder,
 	}
-}
-
-// skippedLinkMessage says which entry a folder upload left out, and why, as
-// 'folders upload-dir' does.
-func skippedLinkMessage(entry localfs.FileEntry) string {
-	if !entry.IsSymlink {
-		return fmt.Sprintf("Skipped %s: %s", entry.Path, entry.SkipReason)
-	}
-	return fmt.Sprintf("Skipped link %s: %s", entry.Path, entry.SkipReason)
 }
 
 // LocalFileInfoDTO contains information about a local file or directory.

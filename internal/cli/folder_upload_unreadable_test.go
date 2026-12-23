@@ -2,6 +2,8 @@ package cli
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -19,13 +21,38 @@ import (
 	"github.com/rescale/rescale-int/internal/transfer/folder"
 )
 
+// treeWithModes makes a folder named tree with files in it, then gives some of
+// its paths the modes for the test.
+func treeWithModes(t *testing.T, files []string, modes map[string]os.FileMode) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("a mode does not keep anything from being read on Windows")
+	}
+	root := filepath.Join(t.TempDir(), "tree")
+	for _, name := range files {
+		path := filepath.Join(root, name)
+		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, []byte("x"), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, mode := range modes {
+		path := filepath.Join(root, name)
+		if err := os.Chmod(path, mode); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(path, 0o755) })
+		if f, err := os.Open(path); err == nil && mode == 0 {
+			_ = f.Close()
+			t.Skip("this user reads everything")
+		}
+	}
+	return root
+}
+
 // folders upload-dir uploads what it can read, names each folder it cannot,
 // with the reason, among the files that failed, and fails without an error
 // report. When the folder given is itself unreadable, that is the failure.
 func TestUploadDirFailsForAFolderItCannotRead(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("a mode does not keep a folder from being read on Windows")
-	}
 	defer func(fn func(context.Context, upload.UploadParams) (*models.CloudFile, error)) { uploadFileFn = fn }(uploadFileFn)
 	var mu sync.Mutex
 	var uploaded []string
@@ -45,24 +72,7 @@ func TestUploadDirFailsForAFolderItCannotRead(t *testing.T) {
 		} {
 			t.Run(strings.Join(append(flags, locked), " "), func(t *testing.T) {
 				useFolderTreeAPI(t, &folderTreeAPI{children: map[string][]string{}})
-				root := filepath.Join(t.TempDir(), "tree")
-				for _, name := range []string{"locked/x.txt", "ok/a.txt", "z.txt"} {
-					path := filepath.Join(root, name)
-					if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-						t.Fatal(err)
-					}
-					if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
-						t.Fatal(err)
-					}
-				}
-				unreadable := filepath.Join(root, locked)
-				if err := os.Chmod(unreadable, 0); err != nil {
-					t.Fatal(err)
-				}
-				defer func() { _ = os.Chmod(unreadable, 0o755) }()
-				if _, err := os.ReadDir(unreadable); err == nil {
-					t.Skip("this user reads every folder")
-				}
+				root := treeWithModes(t, []string{"locked/x.txt", "ok/a.txt", "z.txt"}, map[string]os.FileMode{locked: 0})
 
 				uploaded = nil
 				e := transferRun{}.runCommand(t, "rescale-int folders upload-dir", newFoldersUploadDirCmd(),
@@ -81,13 +91,44 @@ func TestUploadDirFailsForAFolderItCannotRead(t *testing.T) {
 	}
 }
 
+// A folder the system keeps for itself, such as a volume's lost+found, holds
+// nothing of the user's. One that cannot be read is named as skipped, is not
+// created on the platform and does not fail the upload. An ordinary folder
+// beside it that cannot be read still does.
+func TestUploadDirPassesOverASystemFolderItCannotRead(t *testing.T) {
+	defer func(fn func(context.Context, upload.UploadParams) (*models.CloudFile, error)) { uploadFileFn = fn }(uploadFileFn)
+	uploadFileFn = func(context.Context, upload.UploadParams) (*models.CloudFile, error) {
+		return &models.CloudFile{ID: "FAKEID"}, nil
+	}
+	for _, flags := range [][]string{nil, {"--sequential", "--continue-on-error"}} {
+		for wantErr, modes := range map[string]map[string]os.FileMode{
+			"":                           {"lost+found": 0},
+			"1 file(s) failed to upload": {"lost+found": 0, "locked": 0},
+		} {
+			t.Run(strings.Join(append(flags, wantErr), " "), func(t *testing.T) {
+				platform := &folderTreeAPI{children: map[string][]string{}}
+				useFolderTreeAPI(t, platform)
+				root := treeWithModes(t, []string{"locked/x.txt", "lost+found/x.txt", "z.txt"}, modes)
+				e := transferRun{}.runCommand(t, "rescale-int folders upload-dir", newFoldersUploadDirCmd(),
+					append([]string{root, "--parent-id", "lib"}, flags...)...)
+				if got := strings.TrimPrefix(fmt.Sprint(e.err), "<nil>"); got != wantErr {
+					t.Errorf("the command returned %v, want %q", e.err, wantErr)
+				}
+				if want := "Skipped folder lost+found: it belongs to the system and cannot be read\n"; !strings.Contains(e.printed, want) || strings.Contains(e.printed, "  - lost+found") {
+					t.Errorf("the command printed\n%s\nwant %q, and no failure for the folder", e.printed, want)
+				}
+				if slices.Contains(platform.children["tree"], "lost+found") {
+					t.Error("the skipped folder was created on the platform")
+				}
+			})
+		}
+	}
+}
+
 // Overwrite deletes the remote file for good before the upload starts. A local
 // file that cannot be read keeps its remote copy and is named among the files
 // that failed; one that can be read replaces it.
 func TestUploadDirKeepsTheRemoteCopyOfAFileItCannotRead(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("a mode does not keep a file from being read on Windows")
-	}
 	defer func(exists func(context.Context, *api.Client, *folder.FolderCache, string, string) (string, bool, error),
 		prompt func(string, string) (FileConflictAction, error),
 		upload func(context.Context, upload.UploadParams) (*models.CloudFile, error), client func() (*api.Client, error)) {
@@ -125,26 +166,8 @@ func TestUploadDirKeepsTheRemoteCopyOfAFileItCannotRead(t *testing.T) {
 				return api.NewClientForTest(&config.Config{APIBaseURL: server.URL, APIKey: "test"}), nil
 			}
 
-			root := filepath.Join(t.TempDir(), "tree")
-			for _, name := range []string{"closed/x.txt", "secret.txt", "z.txt"} {
-				path := filepath.Join(root, name)
-				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
-					t.Fatal(err)
-				}
-			}
-			closed, secret := filepath.Join(root, "closed"), filepath.Join(root, "secret.txt")
-			defer func() { _ = os.Chmod(closed, 0o755) }()
-			for path, mode := range map[string]os.FileMode{closed: 0o444, secret: 0} { // closed can be listed, not entered
-				if err := os.Chmod(path, mode); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if _, err := os.ReadFile(secret); err == nil {
-				t.Skip("this user reads every file")
-			}
+			root := treeWithModes(t, []string{"closed/x.txt", "secret.txt", "z.txt"},
+				map[string]os.FileMode{"closed": 0o444, "secret.txt": 0}) // closed can be listed, not entered
 
 			e := transferRun{}.runCommand(t, "rescale-int folders upload-dir", newFoldersUploadDirCmd(),
 				append([]string{root, "--parent-id", "lib"}, flags...)...)

@@ -81,3 +81,28 @@ func TestWalkPassesOverAFolderRemovedMeanwhile(t *testing.T) {
 		t.Errorf("the walk gave files %+v (%v), want z.txt alone", result.Files, err)
 	}
 }
+
+// A folder the system keeps for itself on a volume is passed over when it, or a
+// folder in it, cannot be read, whatever the case of its name. One that can be
+// read is walked as any folder is, and one the walk starts at is reported.
+func TestWalkPassesOverSystemFoldersItCannotRead(t *testing.T) {
+	root := mkTree(t, nil, []string{"locked/x", "lost+found/x", "disk/System Volume Information/x", "$RECYCLE.BIN/S-1-5-18/x",
+		".Trashes/x", "old/lost+found/a.txt"})
+	for _, dir := range []string{"locked", "lost+found", "disk/System Volume Information", "$RECYCLE.BIN/S-1-5-18", ".Trashes"} {
+		restrict(t, filepath.Join(root, filepath.FromSlash(dir)), 0)
+	}
+	want := linkWalk{
+		dirs:  []string{"$RECYCLE.BIN", "disk", "locked", "old", "old/lost+found"},
+		files: []string{"locked" + cannotRead, "old/lost+found/a.txt"},
+		skipped: map[string]string{"lost+found": skipSystemFolder, "disk/System Volume Information": skipSystemFolder,
+			"$RECYCLE.BIN/S-1-5-18": skipSystemFolder, ".Trashes": skipSystemFolder},
+	}
+	for name, walk := range map[string]func(*testing.T, string) linkWalk{"WalkStream": streamLinkWalk, "WalkCollect": collectLinkWalk} {
+		if got := walk(t, root); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s:\n got %+v\nwant %+v", name, got, want)
+		}
+	}
+	if result, err := WalkCollect(filepath.Join(root, "lost+found"), WalkOptions{}); err != nil || len(result.Files) != 1 || result.Files[0].Err == nil {
+		t.Errorf("a walk of an unreadable system folder gave %+v (%v), want the folder itself", result, err)
+	}
+}

@@ -53,8 +53,8 @@ type OrchestratorCallbacks[T any] struct {
 	OnUnmappedFiles func(parentDir string, count int)
 
 	// OnSkippedEntry: called for each filesystem entry the walker chose to
-	// skip rather than upload — a link it does not follow, or a Windows
-	// reparse-point junction — with entry.SkipReason saying why. Callers show
+	// skip rather than upload — such as a link it does not follow, or a system
+	// folder it cannot read — with entry.SkipReason saying why. Callers show
 	// it, so users know why a folder upload didn't include certain children.
 	OnSkippedEntry func(entry localfs.FileEntry)
 

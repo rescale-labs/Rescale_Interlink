@@ -5,9 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -163,12 +165,58 @@ type FileEntry struct {
 	Err error
 }
 
+// SkipMessage says that a walk left the entry out, and why, naming it as path.
+func (e FileEntry) SkipMessage(path string) string {
+	kind := ""
+	switch {
+	case e.IsSymlink:
+		kind = "link "
+	case e.IsDir:
+		kind = "folder "
+	}
+	return fmt.Sprintf("Skipped %s%s: %s", kind, path, e.SkipReason)
+}
+
 // The reasons a walk that follows links gives for one it does not follow.
 const (
 	skipBroken    = "its target is missing or cannot be read"
 	skipCycle     = "it leads back into a folder that contains it"
 	skipNoDirLink = "links to folders are not followed on Windows"
 )
+
+// systemFolders are the folders, in lower case, that an operating system keeps
+// for itself on each volume. An ordinary user can rarely read them, so counting
+// them as failures would fail every upload of a whole volume.
+var systemFolders = []string{
+	"lost+found",                // Linux: what a file system check recovered
+	"system volume information", // Windows: restore points and the search index
+	"$recycle.bin",              // Windows: deleted files, in a folder for each user
+	".trashes",                  // macOS: deleted files, in a folder for each user
+	".spotlight-v100",           // macOS: the search index
+	".fseventsd",                // macOS: a record of the volume's changes
+	".documentrevisions-v100",   // macOS: earlier versions of documents
+	".temporaryitems",           // macOS: temporary files of applications
+}
+
+// skipSystemFolder is the reason a walk gives for a system folder it cannot read.
+const skipSystemFolder = "it belongs to the system and cannot be read"
+
+// unreadableSystemFolder reports whether path, at rel below the folder being
+// walked, cannot be read and is a system folder or in one, as another user's
+// part of the recycle bin is.
+func unreadableSystemFolder(path, rel string) bool {
+	if !slices.ContainsFunc(strings.Split(rel, string(filepath.Separator)), func(name string) bool {
+		return slices.Contains(systemFolders, strings.ToLower(name))
+	}) {
+		return false
+	}
+	dir, err := os.Open(path)
+	if err == nil {
+		defer dir.Close()
+		_, err = dir.Readdirnames(1)
+	}
+	return err != nil && err != io.EOF && !errors.Is(err, fs.ErrNotExist)
+}
 
 // UnreadableFolder is the error of a folder whose reading failed with err.
 func UnreadableFolder(err error) error {
@@ -371,10 +419,11 @@ func resolveSymlinksParallel(ctx context.Context, entries []entryInfo, symlinkIn
 //
 // skippedChan receives entries that the walker chose not to descend into and
 // not to emit as a file or directory: links it does not follow (see
-// followLink) and Windows reparse-point junctions. Each entry has
-// IsSymlink=true, IsDir reflecting the target type when there is a target, and
-// a SkipReason. Consumers should report these to the user so that "missing
-// files" cases are visible rather than silent.
+// followLink), Windows reparse-point junctions, an upload's resume and lock
+// files, and system folders it cannot read (see systemFolders). Each entry has
+// a SkipReason, and IsSymlink=true when it is a link, with IsDir reflecting the
+// target type when there is a target. Consumers should report these to the user
+// so that "missing files" cases are visible rather than silent.
 func WalkStream(ctx context.Context, root string, opts WalkOptions) (
 	dirChan <-chan FileEntry,
 	fileChan <-chan FileEntry,
@@ -479,6 +528,10 @@ func (w walker) walk(dir, shown string, ancestry *ancestryMap, linked bool) erro
 		}
 		if !d.IsDir() && state.IsUploadSidecar(path) {
 			return w.emit(FileEntry{Path: shownPath, Name: name, SkipReason: SkipUploadSidecar})
+		}
+		if d.IsDir() && unreadableSystemFolder(path, rel) {
+			_ = w.emit(FileEntry{Path: shownPath, Name: name, IsDir: true, SkipReason: skipSystemFolder})
+			return filepath.SkipDir
 		}
 
 		// Check if symlink using Lstat (doesn't follow symlinks)

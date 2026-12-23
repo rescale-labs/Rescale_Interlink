@@ -158,11 +158,7 @@ func printSkippedLink(w io.Writer, root string, link localfs.FileEntry) {
 	if err != nil {
 		rel = link.Path
 	}
-	kind := "link "
-	if !link.IsSymlink {
-		kind = ""
-	}
-	fmt.Fprintf(w, "⚠️  Skipped %s%s: %s\n", kind, rel, link.SkipReason)
+	fmt.Fprintf(w, "⚠️  %s\n", link.SkipMessage(rel))
 }
 
 // checkFileExists checks if a file with the given name exists in the folder

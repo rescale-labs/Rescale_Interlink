@@ -1,6 +1,7 @@
 package wailsapp
 
 import (
+	"errors"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -20,7 +21,8 @@ import (
 // reason, beside the rows of the files it can, and in the Activity log. It is
 // no reason for an error report, and a retry, which cannot upload a folder,
 // leaves the row as it is. With nothing else to upload, the upload does not
-// pass for one of an empty folder.
+// pass for one of an empty folder. A folder the system keeps for itself has no
+// row when it cannot be read: the Activity log names it as skipped.
 func TestFolderUploadShowsAFolderItCannotRead(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("a mode does not keep a folder from being read on Windows")
@@ -35,13 +37,13 @@ func TestFolderUploadShowsAFolderItCannotRead(t *testing.T) {
 		name, finish string
 		files        int
 	}{
-		{"mixed", "Folder upload finished: mixed — 1 files queued, 1 folder(s) could not be read", 1},
-		{"alone", "Folder upload finished: alone — 0 files queued, 1 folder(s) could not be read", 0},
+		{"mixed", "Folder upload finished: mixed — 1 files queued, 1 items skipped, 1 folder(s) could not be read", 1},
+		{"alone", "Folder upload finished: alone — 0 files queued, 1 items skipped, 1 folder(s) could not be read", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := filepath.Join(t.TempDir(), tc.name)
-			locked := filepath.Join(root, "locked")
-			if err := os.MkdirAll(locked, 0o755); err != nil {
+			locked, system := filepath.Join(root, "locked"), filepath.Join(root, "lost+found")
+			if err := errors.Join(os.MkdirAll(locked, 0o755), os.Mkdir(system, 0o755)); err != nil {
 				t.Fatal(err)
 			}
 			if tc.files > 0 {
@@ -49,10 +51,10 @@ func TestFolderUploadShowsAFolderItCannotRead(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := os.Chmod(locked, 0); err != nil {
+			if err := errors.Join(os.Chmod(locked, 0), os.Chmod(system, 0)); err != nil {
 				t.Fatal(err)
 			}
-			defer func() { _ = os.Chmod(locked, 0o755) }()
+			defer func() { _ = errors.Join(os.Chmod(locked, 0o755), os.Chmod(system, 0o755)) }()
 			if _, err := os.ReadDir(locked); err == nil {
 				t.Skip("this user reads every folder")
 			}
@@ -97,8 +99,10 @@ func TestFolderUploadShowsAFolderItCannotRead(t *testing.T) {
 			for len(logs) > 0 {
 				logged.WriteString((<-logs).(*events.LogEvent).Message + "\n")
 			}
-			if said := logged.String(); !strings.Contains(said, tc.finish) || !strings.Contains(said, "Folder "+locked+": cannot read this folder") {
-				t.Errorf("the log says\n%s\nwant the folder with the reason, and %q", said, tc.finish)
+			for _, want := range []string{tc.finish, "Folder " + locked + ": cannot read this folder", "Skipped folder " + system + ": it belongs to the system and cannot be read"} {
+				if !strings.Contains(logged.String(), want) {
+					t.Errorf("the log says\n%s\nwant %q", logged.String(), want)
+				}
 			}
 		})
 	}
