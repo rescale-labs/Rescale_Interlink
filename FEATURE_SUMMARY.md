@@ -109,10 +109,11 @@ All production builds are compiled with `GOFIPS140=certified` (the CMVP-validate
 - Optional hidden-file inclusion (`--include-hidden`)
 - Concurrent file uploads with adaptive concurrency, plus concurrent folder creation (`--folder-concurrency`)
 - Folder conflict handling: skip existing subfolders, or merge into them. The root folder cannot be skipped
+- When the local file cannot be read, overwriting keeps the one on Rescale and lists the file as failed
 - Each unfinished file resumes on a re-run, as a single-file upload does
 - Streaming folder creation (creates remote folders as parent becomes ready)
 - Symbolic links are followed wherever they point; a link that leads back into the folder being uploaded (or a folder containing it), a broken link, and on Windows a link to a folder are skipped, named with the reason, and counted
-- A local folder that cannot be read, or a file in a folder that cannot be entered, is named among the failed files with the reason, and the rest is uploaded
+- A local folder that cannot be read, or a file in a folder that cannot be entered, is named among the failed files with the reason, and the rest is uploaded; a folder the system keeps for itself on a volume, such as `lost+found`, is named as skipped instead when it cannot be read, and is no failure
 - Exits non-zero when a file could not be uploaded, a remote folder could not be created or a local folder could not be read, and when a cancel stopped it before every file was uploaded, with an error that says so and, once all files are found, how many never started
 
 ### Download Directory
@@ -261,7 +262,7 @@ Batch job submission pipeline for parallel computational studies.
 - Concurrent tar/upload/submit workers
 - Context-aware cancellation
 - Tar subpath and scan prefix support
-- Common input files (upload once, attach to every job) — `--common-input-files`, with `--extra-input-files` kept as a deprecated hidden alias. Takes local files, folders (every file under one, leaving out files and folders whose names start with `.`) and `id:<fileId>` references, all checked before the run starts
+- Common input files (upload once, attach to every job) — `--common-input-files`, with `--extra-input-files` kept as a deprecated hidden alias. Takes local files, folders (every file under one, leaving out files and folders whose names start with `.`) and `id:<fileId>` references, all checked before the run starts. A folder that is, or holds, one Interlink cannot read is refused, as it is for Single Job's **Add Folder**
 - Iterate command patterns (vary commands across runs)
 - Optional remote folder and file tags for a batch's uploads (`--folder`, `--folder-parent`, `--file-tags`)
 
@@ -291,7 +292,7 @@ A jobs CSV that `make-dirs-csv`, `scan-files`, `doe` or the app writes is saved 
 - Common input files from **Add Files**, **Add Folder** or **Browse Rescale Library**, listed as in Single Job
 - Pipeline Settings (workers, tar options)
 - Real-time monitoring dashboard with live progress
-- Run queue: "Queue Run" when another run is active, auto-start on completion. A queued run that is refused when its turn comes is kept, with the reason, until it is started again or discarded
+- Run queue: "Queue Run" when another run is active, auto-start when that run ends. One run can be queued at a time; it is shown above the steps until it has started, and can be discarded while it waits. A queued run that is refused when its turn comes is kept, with the reason, until it is started again or discarded
 
 ---
 
@@ -380,11 +381,11 @@ and says so once per transition, with a matching notice on reconnect.
 Seven tabs, in order:
 
 1. **Setup Tab**: API configuration, proxy settings, logging configuration, auto-download daemon management. Surfaces the daemon's most recent error with its age and an actionable hint.
-2. **Single Job Tab**: Job template builder with three input modes (directory, local files, remote files). The remote file picker lists the first page of a folder or of your jobs, and says when there is more and how to reach a file that is not listed. Tar options for directory mode. A Back button between step one and step two returns to the first step without losing what was entered. The tag field accepts multiple comma-separated tags, and values typed without blurring are still captured on save and on template reload. Form state persists across tab navigation.
+2. **Single Job Tab**: Job template builder with three input modes (directory, local files, remote files). The remote file picker lists the first page of a folder or of your jobs, and says when there is more and how to reach a file that is not listed. Tar options for directory mode. A Back button between step one and step two returns to the first step without losing what was entered. The page of a job that failed gives the reason, and **Try Again** returns to the review step with the job. The tag field accepts multiple comma-separated tags, and values typed without blurring are still captured on save and on template reload. Form state persists across tab navigation.
 3. **PUR Tab**: Batch job pipeline with view modes (choice screen, monitoring, configuration), pipeline settings, run queue. Jobs come from a folder scan, a file scan, or a parameter sweep built in the tab with a live case preview
 4. **Job Status Tab**: Paginated listing of your jobs with status badges, an ID, name or status filter, and manual refresh. Pages forward with "Load next"; Refresh is disabled while a page load is in flight, and a tab-switch refresh that supersedes an in-flight page does not wedge the control.
-5. **File Browser Tab**: Two-pane local/remote browser with upload, download, and delete operations. The remote pane offers four browse modes — My Library, My Jobs, Legacy, and Trash. My Library and My Jobs support server-side search within a folder; Legacy adds an owner filter (any / mine / shared with me), server-side sorting by name, size, or created date, and Type / Owner / Created columns. Filters are scoped per mode and cleared on mode switch. A search or listing failure is reported rather than rendered as an empty library. Trash shows soft-deleted entries with restore/purge actions; Upload is disabled in Trash and My Jobs, and the button says why ("N/A in Trash view", "N/A in Jobs view"). An optional setting, **Download jobs without Input/Output split** (`flatten_job_download`), puts a downloaded job folder's files directly under the job folder, as auto-download lays them out. A folder download or upload that is refused opens a dialog with the reason and does not hold back the rest of the selection, and files that would share a local path get their file IDs in their names, which their rows show. Folders of one selection with the same name, ignoring case, each download into a local folder with their folder ID added (`cfd-run_AbCdEf`), and the status line lists them.
-6. **Transfers Tab**: Transfer progress with batch grouping (folder ops, PUR, single-job collapse into single rows), cancel/retry, filter chips, disk space error banner. A cancelled batch reads as cancelled end to end rather than as a clean completion, and storage retries surface on the rows and in the Activity log. A folder download's row counts the files as the scan finds them. Daemon auto-download batches appear inline with a `Daemon` badge and their file counts; opened, one lists its files, with Cancel and Retry via IPC; Retry works on all failed files of a job at once. The counts at the top and bottom of the tab include them. A Cancel or Retry that cannot be carried out says why above the list. Names are cut to fit their column and keep their end, where files and folders of one name have their IDs.
+5. **File Browser Tab**: Two-pane local/remote browser with upload, download, and delete operations. The remote pane offers four browse modes — My Library, My Jobs, Legacy, and Trash. My Library and My Jobs support server-side search within a folder; Legacy adds an owner filter (any / mine / shared with me), server-side sorting by name, size, or created date, and Type / Owner / Created columns. Filters are scoped per mode and cleared on mode switch. A search or listing failure is reported rather than rendered as an empty library. Trash shows soft-deleted entries with restore/purge actions; Upload is disabled in Trash and My Jobs, and the button says why ("N/A in Trash view", "N/A in Jobs view"). An optional setting, **Download jobs without Input/Output split** (`flatten_job_download`), puts a downloaded job folder's files directly under the job folder, as auto-download lays them out. A folder download or upload that is refused opens a dialog with the reason and does not hold back the rest of the selection, unless an upload's destination is what was refused, and files that would share a local path get their file IDs in their names, which their rows show. Folders of one selection with the same name, ignoring case, each download into a local folder with their folder ID added (`cfd-run_AbCdEf`), and the status line lists them.
+6. **Transfers Tab**: Transfer progress with batch grouping (folder ops, PUR, single-job collapse into single rows), cancel/retry, filter chips, disk space error banner. A cancelled batch reads as cancelled end to end rather than as a clean completion, and storage retries surface on the rows and in the Activity log. A folder download's row counts the files as the scan finds them. Daemon auto-download batches appear inline with a `Daemon` badge and their file counts; opened, one lists its files, with Cancel and Retry via IPC; Retry works on all failed files of a job at once. The counts at the top and bottom of the tab include them. A Cancel or Retry that cannot be carried out says why above the list. Names are cut to fit their column and keep their end, where files and folders of one name have their IDs; one written from right to left is cut at its end.
 7. **Activity Logs Tab**: Logs with level filtering (DEBUG/INFO/WARN/ERROR), run history with expandable job tables. A past run that cannot be read shows the reason, with **Try again**
 
 ### Transfer Grouping
@@ -398,7 +399,8 @@ Bulk operations collapse into single aggregate batch rows instead of showing tho
 
 ### Run Session Persistence
 - Active runs tracked across tab navigation via `runStore`
-- Job queue: submit becomes "Queue Run"/"Queue Job" when a run is active
+- Job queue: submit becomes "Queue Run"/"Queue Job" when a run is active, and is greyed out while a run is queued already
+- A run that ends without the app learning how its jobs ended is shown as such, and as `interrupted` in the run history, not as completed
 - Restart recovery: localStorage persistence + historical state file loading, with each job shown as it ended
 - Activity tab shows completed runs with expandable job tables
 - A run starts with the settings on screen: it waits for the last change to be applied, and does not start when the app does not accept one, such as a negative worker count, or while a changed API key, platform or proxy is not in use yet. The tab says why and keeps the jobs, so the run can be started again
