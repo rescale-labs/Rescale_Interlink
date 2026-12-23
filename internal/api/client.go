@@ -3033,13 +3033,10 @@ func (c *Client) ValidateAutoDownloadSetup(ctx context.Context) (*AutoDownloadVa
 	}
 
 	// Search for "Auto Download" field in all job types and sections
-	autoDownloadFieldName := "Auto Download"
-	autoDownloadPathFieldName := "Auto Download Path"
-
 	for jobType, sections := range fields.Fields {
 		for section, fieldList := range sections {
 			for _, field := range fieldList {
-				if field.Name == autoDownloadFieldName {
+				if field.Name == config.AutoDownloadFieldName {
 					result.HasAutoDownloadField = true
 					result.AutoDownloadFieldType = field.ValueType
 					result.AutoDownloadFieldSection = section
@@ -3049,11 +3046,11 @@ func (c *Client) ValidateAutoDownloadSetup(ctx context.Context) (*AutoDownloadVa
 					if jobType != "compute" {
 						result.Warnings = append(result.Warnings,
 							fmt.Sprintf("'%s' field found in '%s' job type (expected 'compute')",
-								autoDownloadFieldName, jobType))
+								config.AutoDownloadFieldName, jobType))
 					}
 				}
 
-				if field.Name == autoDownloadPathFieldName {
+				if field.Name == config.AutoDownloadPathFieldName {
 					result.HasAutoDownloadPathField = true
 				}
 			}
@@ -3064,13 +3061,13 @@ func (c *Client) ValidateAutoDownloadSetup(ctx context.Context) (*AutoDownloadVa
 	if !result.HasAutoDownloadField {
 		result.Errors = append(result.Errors,
 			fmt.Sprintf("Required custom field '%s' not found in workspace. Please create it in Workspace Settings > Custom Fields.",
-				autoDownloadFieldName))
+				config.AutoDownloadFieldName))
 	} else {
 		// Field type must be "select" (Option List)
 		if result.AutoDownloadFieldType != "select" {
 			result.Errors = append(result.Errors,
 				fmt.Sprintf("'%s' field must be type 'select' (Option List), but is '%s'",
-					autoDownloadFieldName, result.AutoDownloadFieldType))
+					config.AutoDownloadFieldName, result.AutoDownloadFieldType))
 		} else {
 			// Verify required options exist
 			requiredOptions := []string{"Enabled", "Conditional", "Disabled"}
@@ -3084,7 +3081,7 @@ func (c *Client) ValidateAutoDownloadSetup(ctx context.Context) (*AutoDownloadVa
 				}
 				if !found {
 					result.Errors = append(result.Errors,
-						fmt.Sprintf("'%s' field missing required option '%s'", autoDownloadFieldName, required))
+						fmt.Sprintf("'%s' field missing required option '%s'", config.AutoDownloadFieldName, required))
 				}
 			}
 
@@ -3099,7 +3096,7 @@ func (c *Client) ValidateAutoDownloadSetup(ctx context.Context) (*AutoDownloadVa
 				}
 				if !isExpected {
 					result.Warnings = append(result.Warnings,
-						fmt.Sprintf("'%s' field has unexpected option '%s'", autoDownloadFieldName, actual))
+						fmt.Sprintf("'%s' field has unexpected option '%s'", config.AutoDownloadFieldName, actual))
 				}
 			}
 		}

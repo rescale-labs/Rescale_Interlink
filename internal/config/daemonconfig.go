@@ -20,17 +20,10 @@ import (
 // Mode is per-job via the "Auto Download" custom field, not global in Interlink.
 const (
 	// AutoDownloadFieldName is the custom field name that controls per-job auto-download.
-	// Must exist in the Rescale workspace as an Option List field.
+	// Must exist in the Rescale workspace as an Option List field with the options
+	// Enabled (download the job), Conditional (only if it has the configured tag)
+	// and Disabled (never).
 	AutoDownloadFieldName = "Auto Download"
-
-	// AutoDownloadValueEnabled means download the job regardless of tag.
-	AutoDownloadValueEnabled = "Enabled"
-
-	// AutoDownloadValueConditional means download only if job has the configured tag.
-	AutoDownloadValueConditional = "Conditional"
-
-	// AutoDownloadValueDisabled means never auto-download this job.
-	AutoDownloadValueDisabled = "Disabled"
 
 	// StartedTag begins the tag a client adds to a job as it starts
 	// downloading it, "autodownload:started:<client>:<time>", so other clients
