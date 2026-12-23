@@ -1,3 +1,5 @@
+// Package buffers provides reusable byte buffers, so that uploads, downloads and
+// encryption put less pressure on the heap and the garbage collector.
 package buffers
 
 import (
@@ -8,16 +10,9 @@ import (
 	"github.com/rescale/rescale-int/internal/constants"
 )
 
-// Pool provides reusable byte buffers to reduce heap allocations
-// during upload/download operations. This significantly reduces GC pressure
-// and improves overall performance.
-
-// Pool monitoring counters. sync.Pool does not report whether a Get was served
-// from cache, so only fresh allocations can be counted.
-var (
-	chunkAllocations int64 // Total chunk buffer allocations (new creates)
-	smallAllocations int64 // Total small buffer allocations (new creates)
-)
+// chunkAllocations counts the chunk buffers created. sync.Pool does not report
+// whether a Get was served from cache, so only fresh allocations can be counted.
+var chunkAllocations int64
 
 var (
 	// chunkPool provides buffers for upload/download chunks
@@ -40,7 +35,6 @@ var (
 	// These are used during streaming encryption/decryption
 	smallPool = &sync.Pool{
 		New: func() interface{} {
-			atomic.AddInt64(&smallAllocations, 1)
 			buf := make([]byte, constants.EncryptionChunkSize)
 			return &buf
 		},
