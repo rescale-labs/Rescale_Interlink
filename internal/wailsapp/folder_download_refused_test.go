@@ -13,6 +13,7 @@ import (
 
 	"github.com/rescale/rescale-int/internal/api"
 	"github.com/rescale/rescale-int/internal/config"
+	"github.com/rescale/rescale-int/internal/downloadtest"
 	"github.com/rescale/rescale-int/internal/transfer"
 )
 
@@ -95,5 +96,60 @@ func TestFolderDownloadShowsEveryRefusedEntryAsAFailedRow(t *testing.T) {
 		if got, _ := os.ReadFile(path); string(got) != "keep" {
 			t.Errorf("%s now holds %q", path, got)
 		}
+	}
+}
+
+// A file refused for what is at its path can be retried once that is gone. Its
+// row has the name it is saved under, here with its ID, since another file of
+// the folder has its name.
+func TestFolderDownloadRetriesARenamedFileOnceItsPathIsFree(t *testing.T) {
+	for what, block := range map[string]func(path string) error{
+		"a folder": func(path string) error { return os.Mkdir(path, 0o755) },
+		"a link":   func(path string) error { return os.Symlink("elsewhere", path) },
+	} {
+		t.Run(what, func(t *testing.T) {
+			p := downloadtest.New(t, downloadtest.File{ID: "F1", Name: "out.dat"}, downloadtest.File{ID: "F2", Name: "out.dat"})
+			defer func(f func(*App) *api.Client) { folderDownloadAPI = f }(folderDownloadAPI)
+			folderDownloadAPI = func(*App) *api.Client { return p.Client }
+			a, eng := appWithEngine(t)
+			eng.TransferService().SetAPIClient(p.Client)
+			path := filepath.Join(p.Dir, "out_F1.dat")
+			if err := os.Mkdir(p.Dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := block(path); err != nil {
+				t.Skipf("cannot make %s here: %v", what, err)
+			}
+			if result := a.StartFolderDownload(downloadtest.FolderID, downloadtest.FolderID, p.Root, "merge"); result.Error != "" {
+				t.Fatalf("StartFolderDownload: %s", result.Error)
+			}
+			ends := func(state transfer.TaskState) *transfer.TransferTask {
+				tasks := waitForTasks(eng, func(tasks []transfer.TransferTask) bool {
+					row := find(tasks, "F1")
+					return row != nil && row.State == state
+				})
+				if find(tasks, "F1") == nil {
+					t.Fatalf("no row for file F1: %s", describe(tasks))
+				}
+				return find(tasks, "F1")
+			}
+			refused := ends(transfer.TaskFailed)
+			if refused.Name != "out_F1.dat" || refused.Dest != path || refused.Error == nil || !strings.Contains(refused.Error.Error(), "refusing to download to") {
+				t.Errorf("the refused file's row is %q, %s: %v; want out_F1.dat refused", refused.Name, refused.State, refused.Error)
+			}
+
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := eng.TransferService().RetryTransfer(refused.ID); err != nil {
+				t.Fatalf("RetryTransfer: %v", err)
+			}
+			if retried := ends(transfer.TaskCompleted); retried.State != transfer.TaskCompleted {
+				t.Fatalf("the retry with the path free ended as %s: %v", retried.State, retried.Error)
+			}
+			if got, err := os.ReadFile(path); string(got) != "<F1>" {
+				t.Errorf("%s holds %q (%v), want the file's content", path, got, err)
+			}
+		})
 	}
 }

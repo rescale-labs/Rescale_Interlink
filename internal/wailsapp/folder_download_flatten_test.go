@@ -71,6 +71,16 @@ func waitForTasks(eng *core.Engine, done func([]transfer.TransferTask) bool) []t
 	return tasks
 }
 
+// find returns the row of the file with that ID, or nil.
+func find(tasks []transfer.TransferTask, source string) *transfer.TransferTask {
+	for i := range tasks {
+		if tasks[i].Source == source {
+			return &tasks[i]
+		}
+	}
+	return nil
+}
+
 func describe(tasks []transfer.TransferTask) string {
 	var rows []string
 	for i := range tasks {
@@ -212,14 +222,6 @@ func TestFolderDownloadSplitClashIsSettledTheSameWayEveryTime(t *testing.T) {
 			}
 			winnerPath := filepath.Join(dest, "JOB", "shared.dat")
 			loserPath := filepath.Join(dest, "JOB", tc.loserSplit, "shared.dat")
-			find := func(tasks []transfer.TransferTask, source string) *transfer.TransferTask {
-				for i := range tasks {
-					if tasks[i].Source == source {
-						return &tasks[i]
-					}
-				}
-				return nil
-			}
 			tasks := waitForTasks(eng, func(tasks []transfer.TransferTask) bool {
 				winner, loser := find(tasks, tc.winner), find(tasks, tc.loser)
 				return winner != nil && !winner.StartedAt.IsZero() && loser != nil && loser.State == transfer.TaskFailed

@@ -53,6 +53,12 @@ type Platform struct {
 	alone time.Time      // when a download stops waiting for the others
 }
 
+// New starts a platform with files for a test that is not one of the table's.
+func New(t *testing.T, files ...File) *Platform {
+	t.Helper()
+	return newPlatform(t, scenario{remote: files})
+}
+
 // newPlatform starts the platform. Every request goes to a server on this
 // machine: the API's to one, and the storage's, whatever host they are meant
 // for, to the other.

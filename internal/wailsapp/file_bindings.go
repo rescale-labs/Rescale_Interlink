@@ -783,7 +783,7 @@ func (a *App) StartFolderDownload(folderID string, folderName string, destPath s
 				place, refusal := policy.Decide(file)
 				if refusal != nil {
 					emitLog(events.WarnLevel, refusal.Error())
-					ts.RecordRefusedDownload(enumID, displayName, file.Name, file.FileID, place.Path, refusal)
+					ts.RecordRefusedDownload(enumID, displayName, file.LocalName(), file.FileID, place.Path, refusal)
 					totalBytes -= file.Size
 					ts.GetQueue().UpdateBatchDiscovered(enumID, filesQueued, totalBytes)
 					continue
