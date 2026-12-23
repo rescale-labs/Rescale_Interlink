@@ -1,7 +1,5 @@
 //go:build windows
 
-// Package diskspace provides utilities for checking available disk space
-// across different operating systems and file systems.
 package diskspace
 
 import (
@@ -28,7 +26,7 @@ func CheckAvailableSpace(targetPath string, requiredBytes int64, safetyMargin fl
 	// Get the directory containing the target path (must exist for stat)
 	dir := filepath.Dir(targetPath)
 
-	availableBytes := getAvailableSpaceWindows(dir)
+	availableBytes := GetAvailableSpace(dir)
 	if availableBytes == 0 {
 		// If we can't get the disk space, we can't reliably check space.
 		// Return nil to allow the operation to proceed and fail naturally if needed.
@@ -57,14 +55,9 @@ func CheckAvailableSpace(targetPath string, requiredBytes int64, safetyMargin fl
 // filepath.Dir(file) themselves — querying dir's parent here would report the
 // wrong volume whenever dir is itself a mount point.
 func GetAvailableSpace(dir string) int64 {
-	return getAvailableSpaceWindows(dir)
-}
-
-// getAvailableSpaceWindows uses the Windows API GetDiskFreeSpaceExW to get available disk space.
-func getAvailableSpaceWindows(path string) int64 {
 	var freeBytesAvailable, totalBytes, totalFreeBytes uint64
 
-	pathPtr, err := syscall.UTF16PtrFromString(path)
+	pathPtr, err := syscall.UTF16PtrFromString(dir)
 	if err != nil {
 		return 0
 	}

@@ -1,7 +1,5 @@
 //go:build !windows
 
-// Package diskspace provides utilities for checking available disk space
-// across different operating systems and file systems.
 package diskspace
 
 import (
