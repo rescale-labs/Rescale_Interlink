@@ -1,6 +1,7 @@
 package paths
 
 import (
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"io"
@@ -49,6 +50,11 @@ func WriteFileAtomic(path string, perm os.FileMode, unique bool, write func(io.W
 	return err
 }
 
+// ErrStagingRefused is what WriteFileAtomic fails with when something other
+// than a file stands at its fixed staging name. It is part of the failure's
+// message.
+var ErrStagingRefused = errors.New("refusing to stage")
+
 // createStaging creates WriteFileAtomic's staging file for path.
 func createStaging(path string, perm os.FileMode, unique bool) (*os.File, error) {
 	if unique {
@@ -65,7 +71,7 @@ func createStaging(path string, perm os.FileMode, unique bool) (*os.File, error)
 	tmp := stagingPath(path)
 	if info, err := os.Lstat(tmp); err == nil {
 		if !info.Mode().IsRegular() {
-			return nil, fmt.Errorf("refusing to stage %s: %s is a link or not a regular file", validation.Quote(path), validation.Quote(tmp))
+			return nil, fmt.Errorf("%w %s: %s is a link or not a regular file", ErrStagingRefused, validation.Quote(path), validation.Quote(tmp))
 		}
 		if err := os.Remove(tmp); err != nil {
 			return nil, err

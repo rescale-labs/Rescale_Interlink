@@ -375,6 +375,9 @@ func replaceCSV(path string, records [][]string) error {
 		}
 	}
 	if err := paths.WriteFileAtomic(path, perm, false, write); err != nil {
+		if errors.Is(err, paths.ErrStagingRefused) {
+			return refusedSave{fmt.Errorf("%w; move it away, then save again", err)}
+		}
 		// Only making the new file fails with a path error of this kind.
 		var staging *fs.PathError
 		if errors.As(err, &staging) && errors.Is(err, fs.ErrPermission) {
@@ -389,6 +392,15 @@ func replaceCSV(path string, records [][]string) error {
 	}
 	return nil
 }
+
+// refusedSave is a save refused for what stands where it stages its file. It
+// matches validation.ErrRefusedTarget, the mark of a path the user can clear, so
+// the refusal saves no error report.
+type refusedSave struct{ error }
+
+func (e refusedSave) Unwrap() error { return e.error }
+
+func (refusedSave) Is(target error) bool { return target == validation.ErrRefusedTarget }
 
 // writtenInPlace reports whether a save writes into what has this mode: a
 // device or a pipe takes the data itself, where a file renamed over it would
