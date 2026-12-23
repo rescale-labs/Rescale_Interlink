@@ -104,7 +104,7 @@ var scenarios = []scenario{
 		local:  map[string]string{"out.dat@": "mine"},
 		want: map[FrontEnd]string{
 			CLIJob:    "out.dat@=mine → exit 1: refusing to download to …: it is a symbolic link",
-			CLIFolder: "out.dat@=mine → exit 1: some files failed to download ✗ refusing to download to …: it is a symbolic link",
+			CLIFolder: "out.dat@=mine → exit 1: some files failed to download: 1 failed, the first: refusing to download to …: it is a symbolic link",
 			Compat:    "out.dat@=mine → exit 33: refusing to download to …: it is a symbolic link",
 			AppFolder: "out.dat@=mine → out.dat failed: refusing to download to …: it is a symbolic link",
 			AppFiles:  "out.dat@=mine → out.dat failed: refusing to download to …: it is a symbolic link",
@@ -173,7 +173,7 @@ var scenarios = []scenario{
 		remote: []File{{ID: "F1", Name: "a.dat"}, {ID: "F2", Name: "b.dat", Lost: true}, {ID: "F3", Name: "c.dat"}},
 		want: map[FrontEnd]string{
 			CLIJob:    `a.dat=<F1>, c.dat=<F3> → exit 1: download failed for "b.dat" (file F2, job JOB1, …HTTP 404…`,
-			CLIFolder: "a.dat=<F1> → exit 1: some files failed to download ✗ …b.dat: S3Storage download failed: …404…",
+			CLIFolder: `a.dat=<F1> → exit 1: some files failed to download: 1 failed, the first: download failed for "b.dat" (file F2, …HTTP 404…`,
 			Compat:    "a.dat=<F1>, c.dat=<F3> → exit 33: failed to download b.dat: S3Storage download failed: …404…",
 			AppFolder: "a.dat=<F1>, c.dat=<F3> → a.dat completed, b.dat failed: S3Storage download failed: …404…, c.dat completed",
 			AppFiles:  "a.dat=<F1>, c.dat=<F3> → a.dat completed, b.dat failed: S3Storage download failed: …404…, c.dat completed",
@@ -188,7 +188,7 @@ var scenarios = []scenario{
 func secondNameRefused(reason string) map[FrontEnd]string {
 	return map[FrontEnd]string{
 		CLIJob:    "a.dat=<F1> → exit 1: invalid filename from API for file F2: " + reason,
-		CLIFolder: "a.dat=<F1> → exit 1: some files failed to download ✗ file at the top level not downloaded: " + reason,
+		CLIFolder: "a.dat=<F1> → exit 1: some files failed to download: 1 failed, the first: file at the top level not downloaded: " + reason,
 		Compat:    "a.dat=<F1> → exit 33: invalid filename from API for file F2: " + reason,
 		AppFolder: "a.dat=<F1> → a.dat completed, b?1.dat failed: file at the top level not downloaded: " + reason,
 		AppFiles:  "a.dat=<F1> → a.dat completed, b?1.dat failed: invalid filename from API for file F2: " + reason,

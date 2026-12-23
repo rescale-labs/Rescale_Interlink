@@ -154,7 +154,6 @@ func isAggregateFailure(msg string) bool {
 	lower := strings.ToLower(msg)
 	return strings.HasSuffix(lower, "file(s) failed to upload") ||
 		strings.HasSuffix(lower, "deletion(s) failed") ||
-		strings.HasSuffix(lower, "some files failed to download") ||
 		reJobRollup.MatchString(lower)
 }
 

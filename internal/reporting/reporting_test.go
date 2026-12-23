@@ -1132,7 +1132,6 @@ func TestIsAggregateFailure(t *testing.T) {
 		"3 file(s) failed to upload",
 		"pipeline failed: 2 of 10 job(s) failed",
 		"2 deletion(s) failed",
-		"some files failed to download",
 	}
 	for _, msg := range aggregates {
 		if !isAggregateFailure(msg) {
@@ -1198,7 +1197,6 @@ func TestAggregateSuppressionIsSymmetric(t *testing.T) {
 		"3 file(s) failed to upload",
 		"pipeline failed: 2 of 10 job(s) failed",
 		"2 deletion(s) failed",
-		"some files failed to download",
 	}
 	for _, msg := range rollups {
 		if !isAggregateFailure(msg) {

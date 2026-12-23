@@ -793,11 +793,7 @@ Examples:
 			if err := ctx.Err(); err != nil {
 				return fmt.Errorf("download cancelled: %w", err)
 			}
-			if result.FilesFailed > 0 {
-				return fmt.Errorf("some files failed to download")
-			}
-
-			return nil
+			return result.Err()
 		},
 	}
 
