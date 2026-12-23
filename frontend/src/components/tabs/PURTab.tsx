@@ -23,7 +23,7 @@ import { useJobStore, useConfigStore, useRunStore, isUnconfirmedRow, isFailedRow
 import type { JobRow, PipelineLogEntry, PipelineStageStats, WorkflowState } from '../../types/jobs'
 import { isTerminalRunState, type RunState } from '../../types/run'
 import { wailsapp } from '../../../wailsjs/go/models'
-import { TemplateBuilder, DOEBuilder, JobsTable, StatsBar, PipelineStageSummary, PipelineLogPanel, ErrorSummary, RemoteFilePicker, SelectedFilesList } from '../widgets'
+import { TemplateBuilder, DOEBuilder, JobsTable, StatsBar, PipelineStageSummary, PipelineLogPanel, ErrorSummary, RefusedQueuedRun, RemoteFilePicker, SelectedFilesList } from '../widgets'
 import { formatDuration } from '../../utils/formatDuration'
 import { normalizeJobSpec } from '../../utils/jobs'
 import * as App from '../../../wailsjs/go/wailsapp/App'
@@ -556,6 +556,7 @@ export function PURTab() {
     const optsSnapshot = structuredClone(purRunOptions) as wailsapp.PURRunOptionsDTO
     setQueuedJob({
       runType: 'pur',
+      source: scannedJobs,
       input: { jobs: jobsSnapshot, opts: optsSnapshot },
     })
     useRunStore.setState({ queueStatus: 'queued' })
@@ -1544,6 +1545,7 @@ export function PURTab() {
                 <button
                   onClick={handleQueueRun}
                   disabled={!!queuedJob}
+                  title={queuedJob ? 'One run can be queued at a time' : undefined}
                   className={clsx(
                     'flex items-center gap-2 px-4 py-2 rounded',
                     queuedJob
@@ -1552,7 +1554,7 @@ export function PURTab() {
                   )}
                 >
                   <PlayIcon className="w-5 h-5" />
-                  {queuedJob ? 'Run Queued' : 'Queue Run'}
+                  {queuedJob && !queueStatus?.startsWith('failed') ? 'Run Queued' : 'Queue Run'}
                 </button>
               ) : (
                 <button
@@ -1578,18 +1580,16 @@ export function PURTab() {
             </div>
           )}
 
-          {queueStatus && (
+          {queueStatus && !queueStatus.startsWith('failed') && (
             <div className={clsx(
               'mb-3 p-2 text-sm rounded',
               queueStatus === 'queued' && 'bg-yellow-50 text-yellow-700 border border-yellow-200',
               queueStatus === 'starting' && 'bg-blue-50 text-blue-700 border border-blue-200',
               queueStatus === 'started' && 'bg-green-50 text-green-700 border border-green-200',
-              queueStatus.startsWith('failed') && 'bg-red-50 text-red-700 border border-red-200',
             )}>
               {queueStatus === 'queued' && 'Run queued — will start automatically when current run completes'}
               {queueStatus === 'starting' && 'Starting queued run...'}
               {queueStatus === 'started' && 'Queued run started successfully'}
-              {queueStatus.startsWith('failed') && `Queue failed: ${queueStatus.replace('failed: ', '')}`}
             </div>
           )}
 
@@ -1800,6 +1800,7 @@ export function PURTab() {
   return (
     <div className="h-full flex flex-col">
       {renderMonitoringBanner()}
+      <RefusedQueuedRun />
 
       {/* Progress bar */}
       <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">

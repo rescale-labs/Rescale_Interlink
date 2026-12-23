@@ -19,6 +19,8 @@ const app = vi.hoisted(() => ({
   GetLocalFilesInfo: vi.fn(),
   UpdateConfig: vi.fn(),
   StartBulkRunWithOptions: vi.fn(),
+  GetRunStatus: vi.fn(),
+  GetJobRows: vi.fn(() => Promise.resolve([])),
 }))
 
 vi.mock('../../../wailsjs/go/wailsapp/App', () => app)
@@ -42,7 +44,8 @@ afterEach(() => {
     workflowState: 'initial', scannedJobs: [], jobRows: [], errorMessage: '',
     scanOptions: initialScanOptions, purRunOptions: initialPURRunOptions,
   })
-  useRunStore.setState({ activeRun: null, purViewMode: 'auto' })
+  useRunStore.getState().stopPolling()
+  useRunStore.setState({ activeRun: null, purViewMode: 'auto', queuedJob: null, queueStatus: null })
 })
 
 // The scan step of a new batch, scanning for files under a chosen root.
@@ -342,14 +345,52 @@ describe('PURTab results for unconfirmed creations', () => {
   })
 })
 
-it('PURTab says why the backend refused a start', async () => {
+it('PURTab stays on the step with its jobs when the backend refuses a start, and says why', async () => {
   app.StartBulkRunWithOptions.mockRejectedValueOnce('FAKE: the new connection settings are not in use yet')
   useJobStore.setState({ workflowState: 'jobsValidated', scannedJobs: [{ ...DEFAULT_JOB_TEMPLATE }] })
 
   render(<PURTab />)
   fireEvent.click(screen.getByRole('button', { name: 'Start Pipeline' }))
 
-  expect(await screen.findByText('FAKE: the new connection settings are not in use yet')).toBeInTheDocument()
+  expect(await screen.findByText('The run was not started: FAKE: the new connection settings are not in use yet')).toBeInTheDocument()
+  expect(screen.getByText('1 job validated')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Start Pipeline' })).toBeInTheDocument()
+})
+
+describe('PURTab with a queued run that was refused', () => {
+  const jobs = ['Run_1', 'Run_2'].map((jobName) => ({ ...DEFAULT_JOB_TEMPLATE, jobName }))
+  // The run before it has finished, and its results are on screen.
+  const refused = () => {
+    app.GetRunStatus.mockResolvedValue({ state: 'idle' })
+    useRunStore.getState().registerRun('run_0', 'pur', 1, [])
+    useRunStore.setState((s) => ({
+      activeRun: { ...s.activeRun!, status: 'completed' }, queueStatus: 'queued',
+      queuedJob: { runType: 'pur', source: jobs, input: { jobs, opts: initialPURRunOptions as wailsapp.PURRunOptionsDTO } },
+    }))
+    app.StartBulkRunWithOptions.mockRejectedValueOnce('FAKE: refused').mockResolvedValueOnce('run_1')
+    render(<PURTab />)
+    expect(screen.getByText('Run Results')).toBeInTheDocument()
+    useRunStore.getState().startQueuedAgain() // what the end of a run does
+    return screen.findByText('Queue failed: FAKE: refused')
+  }
+
+  it('says so above the steps and starts its jobs again on request', async () => {
+    await refused()
+    expect(screen.getByText('The 2 queued jobs are kept.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Start Again' }))
+
+    await vi.waitFor(() => expect(app.StartBulkRunWithOptions).toHaveBeenCalledTimes(2))
+    expect(app.StartBulkRunWithOptions).toHaveBeenLastCalledWith(jobs, initialPURRunOptions)
+    await vi.waitFor(() => expect(screen.queryByText(/^Queue failed/)).toBeNull())
+  })
+
+  it('lets it go on Discard', async () => {
+    await refused()
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+
+    expect(screen.queryByText(/^Queue failed/)).toBeNull()
+    expect(useRunStore.getState().queuedJob).toBeNull()
+  })
 })
 
 describe('PURTab starting a run whose settings were refused', () => {

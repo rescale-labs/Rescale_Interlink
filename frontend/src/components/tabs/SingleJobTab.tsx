@@ -22,7 +22,7 @@ import type { JobSpec } from '../../stores'
 import { useSingleJobStore } from '../../stores/singleJobStore'
 import { useRunStore } from '../../stores/runStore'
 import { isTerminalRunState } from '../../types/run'
-import { TemplateBuilder, RemoteFilePicker, JobsTable, SelectedFilesList } from '../widgets'
+import { TemplateBuilder, RefusedQueuedRun, RemoteFilePicker, JobsTable, SelectedFilesList } from '../widgets'
 import { normalizeJobSpec } from '../../utils/jobs'
 import * as App from '../../../wailsjs/go/wailsapp/App'
 import type { wailsapp } from '../../../wailsjs/go/models'
@@ -792,18 +792,16 @@ export function SingleJobTab() {
             </div>
           </div>
 
-          {queueStatus && (
+          {queueStatus && !queueStatus.startsWith('failed') && (
             <div className={clsx(
               'mb-4 p-3 rounded text-sm',
               queueStatus === 'queued' && 'bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 text-yellow-700 dark:text-yellow-400',
               queueStatus === 'starting' && 'bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-400',
               queueStatus === 'started' && 'bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 text-green-700 dark:text-green-400',
-              queueStatus.startsWith('failed') && 'bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400',
             )}>
               {queueStatus === 'queued' && 'Job queued. It will start automatically when the current run completes.'}
               {queueStatus === 'starting' && 'Starting queued job...'}
               {queueStatus === 'started' && 'Queued job started successfully.'}
-              {queueStatus.startsWith('failed') && `Queue failed: ${queueStatus.replace('failed: ', '')}`}
             </div>
           )}
 
@@ -978,6 +976,8 @@ export function SingleJobTab() {
 
   return (
     <div className="h-full flex flex-col">
+      <RefusedQueuedRun />
+
       {/* Step indicator */}
       <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
         {renderStepIndicator()}

@@ -155,7 +155,7 @@ export function mergePolledJobRow(existing: JobRow | undefined, polled: JobRow):
 interface RunStore {
   activeRun: ActiveRun | null
   completedRuns: CompletedRun[]
-  queuedJob: QueuedJob | null
+  queuedJob: QueuedJob | null // Kept after a refusal ('failed:...') until started again or dropped
   queueStatus: string | null  // 'queued' | 'starting' | 'started' | 'failed:...' | null
   purViewMode: 'auto' | 'monitor' | 'configure'
 
@@ -164,6 +164,8 @@ interface RunStore {
   clearActiveRun: () => Promise<void>
   setQueuedJob: (job: QueuedJob | null) => void
   setQueueStatus: (status: string | null) => void
+  startQueuedAgain: () => void // After a refusal: at once, or when the active run ends
+  dropQueued: () => void
   setPurViewMode: (mode: 'auto' | 'monitor' | 'configure') => void
   cancelRun: () => Promise<void>
 
@@ -230,7 +232,7 @@ export const useRunStore = create<RunStore>((set, get) => ({
       await App.ResetRun()
     } catch { /* ignore — may already be idle */ }
 
-    set({ activeRun: null, purViewMode: 'auto', queueStatus: null })
+    set((prev) => ({ activeRun: null, purViewMode: 'auto', queueStatus: prev.queuedJob ? prev.queueStatus : null }))
     try {
       localStorage.removeItem(ACTIVE_RUN_KEY)
     } catch { /* ignore */ }
@@ -238,6 +240,11 @@ export const useRunStore = create<RunStore>((set, get) => ({
 
   setQueuedJob: (job) => set({ queuedJob: job }),
   setQueueStatus: (status) => set({ queueStatus: status }),
+  startQueuedAgain: () => {
+    if (get().activeRun?.status === 'active') set({ queueStatus: 'queued' })
+    else void startQueuedJobWithRetry()
+  },
+  dropQueued: () => set({ queuedJob: null, queueStatus: null }),
 
   setPurViewMode: (mode) => set({ purViewMode: mode }),
 
@@ -364,7 +371,7 @@ export const useRunStore = create<RunStore>((set, get) => ({
     })
 
     const unsubComplete = EventsOn(EVENT_NAMES.COMPLETE, (data: CompleteEventDTO) => {
-      const { activeRun, queuedJob, stopPolling } = get()
+      const { activeRun, queuedJob, queueStatus, stopPolling } = get()
       if (!activeRun) return
 
       stopPolling()
@@ -416,8 +423,9 @@ export const useRunStore = create<RunStore>((set, get) => ({
 
       try { localStorage.removeItem(ACTIVE_RUN_KEY) } catch { /* ignore */ }
 
-      // Auto-start the queued job, retrying with backoff
-      if (queuedJob) {
+      // Auto-start the queued job, retrying with backoff. A refused one waits
+      // for the user.
+      if (queuedJob && !queueStatus?.startsWith('failed')) {
         startQueuedJobWithRetry()
       }
     })
@@ -681,6 +689,7 @@ async function startQueuedJobWithRetry(maxAttempts = 5) {
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     await sleep(500 * (attempt + 1)) // 500ms, 1s, 1.5s, 2s, 2.5s
+    if (useRunStore.getState().queuedJob !== queuedJob) return // started from its tab meanwhile
 
     try {
       const status = await App.GetRunStatus()
@@ -728,17 +737,19 @@ async function startQueuedJobWithRetry(maxAttempts = 5) {
     } catch (err) {
       const errMsg = String(err)
       if (errMsg.includes('already in progress')) continue
-      useRunStore.setState({
-        queueStatus: `failed: ${err instanceof Error ? err.message : errMsg}`,
-        queuedJob: null,
-      })
+      queueRefused(queuedJob, err instanceof Error ? err.message : errMsg)
       return
     }
   }
 
-  // All attempts failed
-  useRunStore.setState({
-    queueStatus: 'failed: run still active after retries',
-    queuedJob: null,
-  })
+  queueRefused(queuedJob, 'run still active after retries')
+}
+
+// Keeps a queued run that could not start, for the user to start again, and
+// brings the PUR tab back from the finished run to its steps, where that is shown.
+function queueRefused(queuedJob: QueuedJob, reason: string) {
+  useRunStore.setState((prev) => ({
+    queueStatus: `failed: ${reason}`,
+    purViewMode: queuedJob.runType === 'pur' ? 'configure' : prev.purViewMode,
+  }))
 }

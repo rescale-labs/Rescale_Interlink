@@ -3,6 +3,7 @@ import { useConfigStore } from './configStore'
 import { DEFAULT_JOB_TEMPLATE, useJobStore } from './jobStore'
 import { useRunStore } from './runStore'
 import { useSingleJobStore } from './singleJobStore'
+import type { QueuedJob } from '../types/run'
 import { wailsapp } from '../../wailsjs/go/models'
 
 const runtime = vi.hoisted(() => ({ handlers: new Map<string, (data: unknown) => void>() }))
@@ -47,6 +48,7 @@ const starts = [
     call: app.StartBulkRunWithOptions,
     refusal: () => useJobStore.getState().errorMessage,
     prepareNew: () => useJobStore.getState().reset(),
+    again: () => void useJobStore.getState().startBulkRun(),
     step: () => useJobStore.getState().workflowState,
     stepAfterRefusal: 'jobsValidated',
   },
@@ -59,6 +61,7 @@ const starts = [
     call: app.StartSingleJob,
     refusal: () => useSingleJobStore.getState().startError,
     prepareNew: () => useSingleJobStore.getState().reset(),
+    again: () => void useSingleJobStore.getState().submitJob(),
     step: () => useSingleJobStore.getState().state,
     stepAfterRefusal: 'inputsReady',
   },
@@ -66,20 +69,23 @@ const starts = [
     name: 'a queued PUR run',
     start: () => startQueued({
       runType: 'pur',
+      source: [],
       input: { jobs: [job], opts: useJobStore.getState().purRunOptions as wailsapp.PURRunOptionsDTO },
     }),
     call: app.StartBulkRunWithOptions,
     refusal: () => useRunStore.getState().queueStatus,
-    step: () => useRunStore.getState().queuedJob,
-    stepAfterRefusal: null,
+    again: () => useRunStore.getState().startQueuedAgain(),
+    step: () => useRunStore.getState().queuedJob !== null, // whether its jobs are kept
+    stepAfterRefusal: true,
   },
   {
     name: 'a queued single job',
-    start: () => startQueued({ runType: 'single', input: { job } as wailsapp.SingleJobInputDTO }),
+    start: () => startQueued({ runType: 'single', source: job, input: { job } as wailsapp.SingleJobInputDTO }),
     call: app.StartSingleJob,
     refusal: () => useRunStore.getState().queueStatus,
-    step: () => useRunStore.getState().queuedJob,
-    stepAfterRefusal: null,
+    again: () => useRunStore.getState().startQueuedAgain(),
+    step: () => useRunStore.getState().queuedJob !== null, // whether its jobs are kept
+    stepAfterRefusal: true,
   },
 ]
 
@@ -236,11 +242,61 @@ describe('settings refused before the start', () => {
 })
 
 // For example while a new API key's client is still being built.
-it.each(starts.slice(2))('$name says why the backend refused it', async ({ start, call, refusal, step }) => {
-  call.mockRejectedValueOnce('FAKE: the new connection settings are not in use yet')
-  start()
+it.each(starts)('$name rejected by the backend keeps its jobs and can be made again', async (s) => {
+  s.call.mockRejectedValueOnce('FAKE: not in use yet')
+  s.start()
   await vi.advanceTimersByTimeAsync(1000)
+  expect(s.refusal()).toContain('FAKE: not in use yet')
+  expect(s.step()).toBe(s.stepAfterRefusal)
 
-  expect(refusal()).toBe('failed: FAKE: the new connection settings are not in use yet')
-  expect(step()).toBeNull()
+  s.again()
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(s.call).toHaveBeenCalledTimes(2)
+  expect(s.call.mock.calls[1]).toEqual(s.call.mock.calls[0])
+  expect(useRunStore.getState().activeRun?.runId).toBe(await s.call.mock.results[1].value)
+  expect(useRunStore.getState().queuedJob).toBeNull()
+})
+
+describe('a queued run that was refused', () => {
+  const queuedPUR = starts[2]
+  const endRun = () => runtime.handlers.get('interlink:complete')!({ totalJobs: 1, successJobs: 1, failedJobs: 0, unconfirmedJobs: 0 })
+  const refuseQueued = async () => {
+    app.StartBulkRunWithOptions.mockRejectedValueOnce('FAKE: refused')
+    queuedPUR.start()
+    await vi.advanceTimersByTimeAsync(1000)
+  }
+
+  it('does not start by itself when another run ends, only when asked to', async () => {
+    await refuseQueued()
+    useRunStore.getState().registerRun('run_other', 'single', 1, [])
+    endRun()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(app.StartBulkRunWithOptions).toHaveBeenCalledTimes(1)
+
+    // Asked behind an active run, it takes its place in the queue again.
+    useRunStore.getState().registerRun('run_third', 'single', 1, [])
+    useRunStore.getState().startQueuedAgain()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(app.StartBulkRunWithOptions).toHaveBeenCalledTimes(1)
+    endRun()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(app.StartBulkRunWithOptions).toHaveBeenCalledTimes(2)
+  })
+
+  // Otherwise the same jobs could be created twice.
+  it.each([
+    ['Start Pipeline', starts[0], () => useJobStore.getState().scannedJobs],
+    ['Submit Job', starts[1], () => useSingleJobStore.getState().job],
+  ] as const)('is gone once %s has started the same jobs from their tab', async (_, fromTab, source) => {
+    fromTab.call.mockRejectedValueOnce('FAKE: refused')
+    fromTab.start()
+    await vi.advanceTimersByTimeAsync(0)
+    useRunStore.setState({ queueStatus: 'failed: FAKE: refused', queuedJob: { source: source() } as unknown as QueuedJob })
+    useRunStore.getState().startQueuedAgain()
+    fromTab.again()
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(fromTab.call).toHaveBeenCalledTimes(2)
+    expect(useRunStore.getState()).toMatchObject({ queuedJob: null, queueStatus: null })
+  })
 })

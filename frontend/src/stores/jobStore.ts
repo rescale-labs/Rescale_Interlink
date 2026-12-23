@@ -761,22 +761,29 @@ export const useJobStore = create<JobStore>((set, get) => ({
 
     set({ workflowState: 'executing', errorMessage: '' })
 
-    const saveError = await useConfigStore.getState().waitForSave()
-    if (saveError) {
-      // Back to the step it was started from, which has the settings to correct,
-      // unless a new run is being prepared by now, whose job list is another one.
+    let runId = ''
+    let refusal = await useConfigStore.getState().waitForSave()
+    if (!refusal) {
+      try {
+        runId = await App.StartBulkRunWithOptions(
+          scannedJobs,
+          get().purRunOptions as wailsapp.PURRunOptionsDTO,
+        )
+      } catch (error) {
+        refusal = `The run was not started: ${error instanceof Error ? error.message : String(error)}`
+      }
+    }
+    if (refusal) {
+      // Back to the step it was started from, to correct the settings or start
+      // again, unless a new run is being prepared by now, whose job list is
+      // another one.
       if (get().scannedJobs === scannedJobs) {
-        set({ workflowState: 'jobsValidated', errorMessage: saveError })
+        set({ workflowState: 'jobsValidated', errorMessage: refusal })
       }
       return null
     }
 
     try {
-      const runId = await App.StartBulkRunWithOptions(
-        scannedJobs,
-        get().purRunOptions as wailsapp.PURRunOptionsDTO,
-      )
-
       // Build initial jobRows (all pending) and register with runStore
       const initialJobRows: JobRow[] = jobRows.length > 0
         ? jobRows.map((r) => ({ ...r, tarStatus: r.tarStatus || 'pending', uploadStatus: r.uploadStatus || 'pending', submitStatus: r.submitStatus || 'pending', status: 'pending' }))
@@ -787,6 +794,7 @@ export const useJobStore = create<JobStore>((set, get) => ({
       const runStore = useRunStore.getState()
       runStore.registerRun(runId, 'pur', scannedJobs.length, initialJobRows)
       runStore.startPolling(3000)
+      if (runStore.queuedJob?.source === scannedJobs) runStore.dropQueued()
 
       return runId
     } catch (error) {

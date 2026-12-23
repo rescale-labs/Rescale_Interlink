@@ -4,7 +4,7 @@ import { SingleJobTab } from './SingleJobTab'
 import { useConfigStore, useRunStore } from '../../stores'
 import { useSingleJobStore } from '../../stores/singleJobStore'
 import type { JobRow } from '../../types/jobs'
-import type { RunState } from '../../types/run'
+import type { QueuedJob, RunState } from '../../types/run'
 import { computeStageStats } from '../../utils/stageStats'
 import * as App from '../../../wailsjs/go/wailsapp/App'
 import { wailsapp } from '../../../wailsjs/go/models'
@@ -12,7 +12,7 @@ import { wailsapp } from '../../../wailsjs/go/models'
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
-  useRunStore.setState({ activeRun: null, purViewMode: 'auto' })
+  useRunStore.setState({ activeRun: null, purViewMode: 'auto', queuedJob: null, queueStatus: null })
   useSingleJobStore.getState().reset()
 })
 
@@ -167,14 +167,28 @@ describe('SingleJobTab loading job settings from a file', () => {
   })
 })
 
-it('SingleJobTab says why the backend refused a start', async () => {
+it('SingleJobTab stays on the review step with its job when the backend refuses a start, and says why', async () => {
   vi.mocked(App.StartSingleJob).mockRejectedValueOnce('FAKE: the new connection settings are not in use yet')
   useSingleJobStore.setState({ state: 'inputsReady', directory: '/scratch/Sim_A' })
 
   render(<SingleJobTab />)
   fireEvent.click(screen.getByRole('button', { name: 'Submit Job' }))
 
-  expect(await screen.findByText('FAKE: the new connection settings are not in use yet')).toBeInTheDocument()
+  expect(await screen.findByText('The job was not started: FAKE: the new connection settings are not in use yet')).toBeInTheDocument()
+  expect(screen.getByText('/scratch/Sim_A')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Submit Job' })).toBeInTheDocument()
+})
+
+it('SingleJobTab names a queued job that was refused, on any step', () => {
+  useRunStore.setState({
+    queueStatus: 'failed: FAKE: refused',
+    queuedJob: { runType: 'single', input: { job: { jobName: 'Sim_A' } } } as QueuedJob,
+  })
+  render(<SingleJobTab />)
+
+  expect(screen.getByText('Queue failed: FAKE: refused')).toBeInTheDocument()
+  expect(screen.getByText('The queued job "Sim_A" is kept.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Start Again' })).toBeInTheDocument()
 })
 
 describe('SingleJobTab starting a job whose settings were refused', () => {
