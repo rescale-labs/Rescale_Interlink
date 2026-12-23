@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useState, useRef } from 'react'
+import { useEffect, useCallback, useState } from 'react'
 import {
   ArrowLeftIcon,
   HomeIcon,
@@ -22,7 +22,6 @@ export function LocalBrowser() {
   } = useFileBrowserStore()
 
   const [pathInput, setPathInput] = useState(currentPath)
-  const pathInputRef = useRef<HTMLInputElement>(null)
 
   // Initialize with home directory
   useEffect(() => {
@@ -82,7 +81,6 @@ export function LocalBrowser() {
         {/* Path input */}
         <form onSubmit={handlePathSubmit} className="flex-1">
           <input
-            ref={pathInputRef}
             type="text"
             value={pathInput}
             onChange={(e) => setPathInput(e.target.value)}

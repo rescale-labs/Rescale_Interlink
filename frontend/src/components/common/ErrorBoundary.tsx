@@ -3,7 +3,6 @@ import { ExclamationTriangleIcon, ArrowPathIcon } from '@heroicons/react/24/outl
 
 interface Props {
   children: ReactNode
-  fallback?: ReactNode
 }
 
 interface State {
@@ -51,12 +50,6 @@ class ErrorBoundary extends Component<Props, State> {
 
   render(): ReactNode {
     if (this.state.hasError) {
-      // Custom fallback if provided
-      if (this.props.fallback) {
-        return this.props.fallback
-      }
-
-      // Default error UI
       return (
         <div className="flex flex-col items-center justify-center h-full p-8 bg-slate-50">
           <div className="max-w-md w-full bg-white rounded-lg shadow-lg p-6 border border-red-200">

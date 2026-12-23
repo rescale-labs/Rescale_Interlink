@@ -11,7 +11,6 @@ import {
   PlusIcon,
   MinusIcon,
 } from '@heroicons/react/24/outline'
-import clsx from 'clsx'
 import { useJobStore, JobSpec, DEFAULT_JOB_TEMPLATE, AnalysisCode, Project } from '../../stores'
 import * as App from '../../../wailsjs/go/wailsapp/App'
 
@@ -70,18 +69,16 @@ interface SearchableSelectProps {
   options: string[]
   value: string
   onChange: (value: string) => void
-  placeholder?: string
-  disabled?: boolean
-  className?: string
+  placeholder: string
+  disabled: boolean
 }
 
 function SearchableSelect({
   options,
   value,
   onChange,
-  placeholder = 'Search...',
-  disabled = false,
-  className = '',
+  placeholder,
+  disabled,
 }: SearchableSelectProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -99,7 +96,7 @@ function SearchableSelect({
   }
 
   return (
-    <div className={clsx('relative', className)}>
+    <div className="relative">
       <div className="relative">
         <input
           type="text"

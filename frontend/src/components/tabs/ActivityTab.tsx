@@ -575,5 +575,3 @@ export function ActivityTab() {
     </div>
   );
 }
-
-export default ActivityTab;

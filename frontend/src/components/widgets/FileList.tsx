@@ -22,11 +22,10 @@ interface FileListProps {
   lastSelectedId?: string | null // Anchor for shift-click range selection
   onSelectionChange: (ids: Set<string>, lastId: string | null) => void
   onFolderOpen: (item: wailsapp.FileItemDTO) => void
-  isLoading?: boolean
-  error?: string | null
-  emptyMessage?: string
+  isLoading: boolean
+  error: string | null
+  emptyMessage: string
   loadingMessage?: string // Custom loading message (e.g., for Legacy mode)
-  showPath?: boolean // Show full path instead of just name
   isLocal?: boolean // Local browser uses different pagination defaults
   mode?: 'library' | 'jobs' | 'legacy' | 'trash' // Display mode for conditional column rendering
   // Show the Rescale file ID column. Opt-in: local listings key items by
@@ -82,11 +81,10 @@ export function FileList({
   lastSelectedId,
   onSelectionChange,
   onFolderOpen,
-  isLoading = false,
-  error = null,
-  emptyMessage = 'No files or folders',
+  isLoading,
+  error,
+  emptyMessage,
   loadingMessage = 'Loading...',
-  showPath = false,
   isLocal = false,
   mode,
   showFileId = false,
@@ -512,7 +510,7 @@ export function FileList({
 
                     {/* Name */}
                     <span className={mode === 'legacy' ? "w-64 truncate text-gray-900 dark:text-gray-100" : "flex-1 truncate text-gray-900 dark:text-gray-100"}>
-                      {showPath ? item.path || item.name : item.name}
+                      {item.name}
                     </span>
 
                     {/* Legacy mode columns */}

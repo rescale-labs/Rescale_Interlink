@@ -1584,5 +1584,3 @@ export function SetupTab() {
     </div>
   );
 }
-
-export default SetupTab;
