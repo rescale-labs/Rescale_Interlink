@@ -281,9 +281,9 @@ func checkSourceUnchanged(path string, before os.FileInfo) error {
 	}
 
 	if after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) {
-		return fmt.Errorf("%s changed during the upload (size %d→%d, modified %s→%s); "+
+		return fmt.Errorf("%s %w (size %d→%d, modified %s→%s); "+
 			"not registering it, because the recorded size and checksum would not match the uploaded bytes",
-			filepath.Base(path), before.Size(), after.Size(),
+			filepath.Base(path), state.ErrSourceChanged, before.Size(), after.Size(),
 			before.ModTime().Format(time.RFC3339Nano), after.ModTime().Format(time.RFC3339Nano))
 	}
 
@@ -759,8 +759,8 @@ func uploadStreaming(ctx context.Context, provider cloud.CloudTransfer, params U
 			}
 			if readErr == io.EOF && parts < uploadState.TotalParts {
 				errOnce.Do(func() {
-					firstErr = fmt.Errorf("%s changed during the upload: it now ends before part %d of %d",
-						filepath.Base(params.LocalPath), parts+1, uploadState.TotalParts)
+					firstErr = fmt.Errorf("%s %w: it now ends before part %d of %d",
+						filepath.Base(params.LocalPath), state.ErrSourceChanged, parts+1, uploadState.TotalParts)
 				})
 				cancelUpload()
 				return
@@ -771,8 +771,8 @@ func uploadStreaming(ctx context.Context, provider cloud.CloudTransfer, params U
 			// was fixed when it was opened.
 			if n > 0 && partIndex >= uploadState.TotalParts {
 				errOnce.Do(func() {
-					firstErr = fmt.Errorf("%s changed during the upload: it grew past its planned %d parts; upload it again once nothing is writing to it",
-						filepath.Base(params.LocalPath), uploadState.TotalParts)
+					firstErr = fmt.Errorf("%s %w: it grew past its planned %d parts; upload it again once nothing is writing to it",
+						filepath.Base(params.LocalPath), state.ErrSourceChanged, uploadState.TotalParts)
 				})
 				cancelUpload()
 				return

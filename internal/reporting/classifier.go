@@ -174,10 +174,12 @@ func reportedError(err error, category ErrorCategory) error {
 }
 
 // ClassifyErrorClass maps an error to an ErrorClass. An upload refused by
-// another transfer's lock, a save refused by a read-only file and a file another
-// program holds are the user's to act on, whatever their text says.
+// another transfer's lock or for a source written to under it, a save refused
+// by a read-only file and a file another program holds are the user's to act
+// on, whatever their text says.
 func ClassifyErrorClass(err error) ErrorClass {
-	if errors.Is(err, state.ErrUploadLocked) || errors.Is(err, config.ErrReadOnlyFile) || fileInUse(err) {
+	if errors.Is(err, state.ErrUploadLocked) || errors.Is(err, state.ErrSourceChanged) ||
+		errors.Is(err, config.ErrReadOnlyFile) || fileInUse(err) {
 		return ClassLocalFS
 	}
 	status, response := StatusOf(err)
@@ -364,7 +366,6 @@ func classifyMessage(err error, status int, response string) ErrorClass {
 		strings.Contains(lower, "operation not permitted") ||
 		strings.Contains(lower, "no such file or directory") ||
 		strings.Contains(lower, "read-only file system") ||
-		strings.Contains(lower, " changed during the upload") ||
 		strings.Contains(lower, "file name too long") ||
 		strings.Contains(lower, "is a directory") ||
 		strings.Contains(lower, "not a directory") ||

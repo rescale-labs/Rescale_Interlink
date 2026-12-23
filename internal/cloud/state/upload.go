@@ -136,6 +136,11 @@ var ErrUploadLockUnavailable = errors.New("the source directory cannot hold an u
 // not a failure of the transfer. Its text is never part of a refusal's message.
 var ErrUploadLocked = errors.New("the upload is locked by another transfer")
 
+// ErrSourceChanged is what an upload whose source file was written to under it
+// fails with. That is the user's to act on too, by uploading the file again
+// once nothing writes to it. It is part of the failure's message.
+var ErrSourceChanged = errors.New("changed during the upload")
+
 // lockRefusal marks a refusal as ErrUploadLocked without changing its message.
 type lockRefusal struct{ error }
 

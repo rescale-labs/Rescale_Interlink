@@ -226,7 +226,7 @@ func TestUploadStreamingSourceShrankAfterStat(t *testing.T) {
 			}
 			continue
 		}
-		if err == nil || !strings.Contains(err.Error(), "changed during the upload") {
+		if !errors.Is(err, state.ErrSourceChanged) || !strings.Contains(err.Error(), "changed during the upload: it now ends before part") {
 			t.Errorf("%d of %d planned bytes: got %v, want the upload refused because the source changed", tc.size, tc.planned, err)
 		}
 		if tc.size < partSize && len(uploader.uploaded) != 0 {
@@ -1103,7 +1103,7 @@ func TestCheckSourceUnchanged(t *testing.T) {
 		if !strings.Contains(err.Error(), filepath.Base(path)) {
 			t.Errorf("error = %v, want it to name %s", err, filepath.Base(path))
 		}
-		if !strings.Contains(err.Error(), "changed during") {
+		if !errors.Is(err, state.ErrSourceChanged) || !strings.Contains(err.Error(), "changed during the upload (size ") {
 			t.Errorf("error = %v, want it to say the file changed during the upload", err)
 		}
 	})

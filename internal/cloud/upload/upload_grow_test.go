@@ -2,8 +2,11 @@ package upload
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
+
+	"github.com/rescale/rescale-int/internal/cloud/state"
 )
 
 // TestUploadStreamingSourceGrewAfterStat covers a source that reads longer than
@@ -17,7 +20,7 @@ func TestUploadStreamingSourceGrewAfterStat(t *testing.T) {
 		localPath, _ := writeStreamingSource(t, size)
 		uploader := newResumableStreamingUploader(newFakeStreamingBackend(), partSize)
 		_, err := uploadStreaming(context.Background(), uploader, UploadParams{LocalPath: localPath}, planned)
-		if err == nil || !strings.Contains(err.Error(), "changed during the upload: it grew past its planned 2 parts") {
+		if !errors.Is(err, state.ErrSourceChanged) || !strings.Contains(err.Error(), "changed during the upload: it grew past its planned 2 parts") {
 			t.Errorf("%d bytes planned as %d: got %v, want the upload refused because the source grew", size, planned, err)
 		}
 		for _, index := range append(uploader.encrypted, uploader.uploaded...) {

@@ -113,7 +113,8 @@ func TestClassifyErrorClass(t *testing.T) {
 		{`download failed: refusing to download to "/tmp/out/f.dat": it is not a regular file`, ClassLocalFS},
 		{"open /Volumes/gone/f.dat: no such file or directory", ClassLocalFS},
 		{"write /mnt/ro/f.dat: read-only file system", ClassLocalFS},
-		{"upload failed: run.log changed during the upload: it grew past its planned 4 parts; upload it again once nothing is writing to it", ClassLocalFS},
+		// Words that only a file's name holds.
+		{"failed to upload /Users/jd/what changed during the upload.txt: some unknown error", ClassInternal},
 		// fd exhaustion is usually our own leak — deliberately NOT LocalFS.
 		{"open /tmp/f.dat: too many open files", ClassInternal},
 		{"open /tmp/aaaa...: file name too long", ClassLocalFS},
@@ -335,6 +336,15 @@ func TestUploadLockRefusalIsNotReportable(t *testing.T) {
 
 	err = fmt.Errorf("failed to upload %s: S3Storage upload failed: failed to acquire upload lock: %w", src, refusal)
 	if class := Classify(err, CategoryTransfer, "files upload").ErrorClass; class != ClassLocalFS || IsReportable(err, CategoryTransfer) {
+		t.Errorf("classified %s, reportable %v; want %s, not reportable: %v", class, IsReportable(err, CategoryTransfer), ClassLocalFS, err)
+	}
+}
+
+// A source written to while it was uploaded, whatever its name says.
+func TestChangedSourceIsNotReportable(t *testing.T) {
+	err := fmt.Errorf("S3Storage upload failed: %w",
+		fmt.Errorf("status 500, run.log %w: it grew past its planned 4 parts", state.ErrSourceChanged))
+	if class := ClassifyErrorClass(err); class != ClassLocalFS || IsReportable(err, CategoryTransfer) {
 		t.Errorf("classified %s, reportable %v; want %s, not reportable: %v", class, IsReportable(err, CategoryTransfer), ClassLocalFS, err)
 	}
 }
