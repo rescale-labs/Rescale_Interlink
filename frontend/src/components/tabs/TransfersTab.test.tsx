@@ -133,9 +133,39 @@ describe('TransfersTab names', () => {
     expect(screen.getAllByText(/Attempt 2: Completed 5 of 5 files/)).toHaveLength(1)
   })
 
+  // Cut in two, letters written from right to left would change places.
+  it.each([
+    ['short', 'wingtip_run_AbCdEf'],
+    ['short, in wide letters', '解析ケース_AbCdEf'],
+    ['in Arabic', 'نتائج محاكاة الهواء حول الجناح_AbCdEf'],
+    ['in Hebrew', 'תוצאות סימולציה של כנף המטוס_AbCdEf'],
+  ])('are one text when %s', async (_, name) => {
+    showDaemon({ batches: [daemonBatch({ batchLabel: name })] })
+    expect((await screen.findByTitle(name)).children).toHaveLength(0)
+  })
+
+  it.each([
+    ['whole, after a triple click', () => {}, 'wing-section-optimization_AbCdEf'],
+    ['whole, with what follows it', (range: Range) => range.setEndAfter(screen.getByText(/Completed 5 of 5 files —/)), 'wing-section-optimization_AbCdEf\nDaemon'],
+  ])('are copied %s, as one line', async (_, extend, copied) => {
+    const name = 'wing-section-optimization_AbCdEf'
+    showDaemon({ batches: [daemonBatch({ batchLabel: name })] })
+    const row = await screen.findByTitle(name)
+    fireEvent.click(row, { detail: 3 })
+    const selection = window.getSelection()!
+    expect(String(selection)).toBe(name)
+
+    // A browser ends a line after each part, jsdom does not.
+    extend(selection.getRangeAt(0))
+    vi.spyOn(selection, 'toString').mockReturnValueOnce(`${copied.replace('ion_', '\nion_')}\n`)
+    const setData = vi.fn()
+    fireEvent.copy(row, { clipboardData: { setData } })
+    expect(setData).toHaveBeenCalledWith('text/plain', copied)
+  })
+
   it('are cut between whole characters', async () => {
     const korean = '사례연구_이월분석결과_AbCd'.normalize('NFD')
-    const emoji = 'case_\u{1F600}_12345678'
+    const emoji = 'case_of_\u{1F600}_12345678'
     showDaemon({ batches: [korean, emoji].map(batchLabel => daemonBatch({ batchId: batchLabel, batchLabel })) })
 
     expect(await alwaysShown(korean)).toBe('월분석결과_AbCd')

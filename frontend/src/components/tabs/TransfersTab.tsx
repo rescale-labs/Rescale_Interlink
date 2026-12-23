@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useMemo, useState, memo } from 'react'
+import { useEffect, useCallback, useMemo, useState, memo, type ClipboardEvent, type MouseEvent } from 'react'
 import {
   ArrowUpIcon,
   ArrowDownIcon,
@@ -32,14 +32,41 @@ function formatNumber(n: number): string {
 // extension.
 const NAME_END = 10
 
+// Letters written from right to left, whose order on screen a cut would change
+const RTL_LETTER = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/
+
+// Whether a name fits the first column, where Asian letters take two places each
+function isShort(name: string): boolean {
+  return name.length + (name.match(/[\u1100-\uffff]/g)?.length ?? 0) <= 18
+}
+
+// The two parts of a cut name are two lines to the browser, for a copy as for
+// the triple click that selects a line.
+function selectWholeName(e: MouseEvent<HTMLElement>) {
+  if (e.detail === 3) window.getSelection()?.selectAllChildren(e.currentTarget)
+}
+function copyAsOneLine(e: ClipboardEvent<HTMLElement>) {
+  const [start, end] = e.currentTarget.children
+  const selection = window.getSelection()
+  const range = selection?.rangeCount ? selection.getRangeAt(0) : null
+  if (!range || range.collapsed || end.contains(range.startContainer) || start.contains(range.endContainer)) return
+  e.clipboardData.setData('text/plain', String(selection).replace('\n', '').replace(/\n$/, ''))
+  e.preventDefault()
+}
+
 // A name in the narrow first column. What does not fit is left out before its
 // end, since names often differ only there: files and folders with the same name
 // have their IDs there. The browser measures, so wide letters and badges are
 // allowed for. Normalised, a letter and its accents are one character to cut at.
-function RowName({ name, title = name }: { name: string; title?: string }) {
-  const chars = Array.from(name.normalize())
+// A short name, or one with letters written from right to left, is one part.
+function RowName({ name: raw, title = raw }: { name: string; title?: string }) {
+  const name = raw.normalize()
+  if (isShort(name) || RTL_LETTER.test(name)) {
+    return <span className="block truncate whitespace-pre text-sm font-medium" title={title}>{name}</span>
+  }
+  const chars = Array.from(name)
   return (
-    <span className="flex min-w-0 text-sm font-medium" title={title}>
+    <span className="flex min-w-0 text-sm font-medium" title={title} onClick={selectWholeName} onCopy={copyAsOneLine}>
       <span className="truncate whitespace-pre">{chars.slice(0, -NAME_END).join('')}</span>
       <span className="flex-shrink-0 whitespace-pre">{chars.slice(-NAME_END).join('')}</span>
     </span>
