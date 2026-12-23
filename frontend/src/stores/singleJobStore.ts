@@ -138,7 +138,7 @@ export const useSingleJobStore = create<SingleJobStore>((set, get) => ({
   },
 
   submitJob: async () => {
-    const { job, inputMode, directory, localFiles, remoteFileIds, isInputsValid } = get()
+    const { job, inputMode, directory, localFiles, remoteFileIds, isInputsValid, runId: lastRunId } = get()
     if (!isInputsValid()) return null
 
     set({ error: null, startError: null, runId: null, state: 'executing' })
@@ -160,8 +160,9 @@ export const useSingleJobStore = create<SingleJobStore>((set, get) => ({
       }
     }
     if (refusal) {
-      // Unless another job is being prepared by now
-      if (get().job === job) set({ startError: refusal, state: 'inputsReady' })
+      // Unless another job is being prepared by now. The review step goes on
+      // saying what the try before left on the platform.
+      if (get().job === job) set({ startError: refusal, state: 'inputsReady', runId: lastRunId })
       return null
     }
 

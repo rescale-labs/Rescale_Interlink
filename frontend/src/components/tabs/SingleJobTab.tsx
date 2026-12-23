@@ -318,10 +318,11 @@ export function SingleJobTab() {
   }, [activeRun, clearActiveRun, resetSingleJob])
 
   const submittedJobId = run?.jobRows[0]?.jobId
+  const runJobName = run?.jobRows[0]?.jobName || job.jobName
 
   const unconfirmedNotice = run && run.unconfirmedJobs > 0 && (
     <div className="max-w-md mb-6 p-3 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded text-yellow-800 dark:text-yellow-300 text-sm">
-      <p className="font-medium">{run.jobRows[0]?.jobName || job.jobName} could not be confirmed as created</p>
+      <p className="font-medium">{runJobName} could not be confirmed as created</p>
       <p className="mt-1">
         The request may or may not have reached the platform, so the job may or may not
         exist. Check the platform for a job of this name. Nothing is created again on its
@@ -329,6 +330,15 @@ export function SingleJobTab() {
       </p>
     </div>
   )
+
+  // What the last try left on the platform. The review step says it as well: a
+  // creation can be answered after Try Again, and Submit Job creates another.
+  const leftBehind = unconfirmedNotice || (submittedJobId && runStatus !== 'completed' && (
+    <div className="max-w-md mb-6 p-3 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded text-yellow-800 dark:text-yellow-300 text-sm">
+      <p className="font-medium">{runJobName} was created, with the job ID {submittedJobId}</p>
+      <p className="mt-1">Check it on the platform first: submitting again creates another job.</p>
+    </div>
+  ))
 
   // Render step indicator
   const renderStepIndicator = () => {
@@ -786,6 +796,8 @@ export function SingleJobTab() {
             </div>
           </div>
 
+          {leftBehind}
+
           {startError && (
             <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded text-red-700 dark:text-red-400 text-sm">
               {startError}
@@ -927,13 +939,9 @@ export function SingleJobTab() {
     // Failed, or over with nothing to say how
     if (state === 'failed') {
       const noResult = runStatus === 'interrupted'
-      let reason = noResult ? NO_RESULT : error || run?.jobRows[0]?.error
-      if (runStatus === 'cancelled') {
-        // A creation in flight at the cancel can still be answered.
-        reason = submittedJobId
-          ? `Job cancelled by user after it was created, with the job ID ${submittedJobId}. Check it on the platform before submitting it again.`
-          : 'Job cancelled by user'
-      }
+      const reason = noResult ? NO_RESULT
+        : runStatus === 'cancelled' ? 'Job cancelled by user'
+        : error || run?.jobRows[0]?.error
       return (
         <div className="flex flex-col items-center justify-center h-full">
           <XCircleIcon className="w-16 h-16 text-red-500 mb-4" />
@@ -943,7 +951,7 @@ export function SingleJobTab() {
               {reason}
             </div>
           )}
-          {unconfirmedNotice}
+          {leftBehind}
           <button
             onClick={() => setState('inputsReady')}
             className="flex items-center gap-2 px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"

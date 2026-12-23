@@ -105,19 +105,28 @@ describe('SingleJobTab with an unconfirmed creation', () => {
     expect(screen.queryByText(/could not be confirmed as created/)).toBeNull()
   })
 
-  // Try Again is one step from creating it a second time.
+  // Try Again is one step from creating it a second time, also when the next
+  // submit is refused.
   it.each([
-    ['may exist', { jobId: '' }, 1, /^Sim_A could not be confirmed as created$/],
-    ['exists', { jobId: 'job-123' }, 0, /^Job cancelled by user after it was created, with the job ID job-123\. Check it/],
-  ])('says so when a cancelled job %s', (_, overrides, unconfirmedJobs, text) => {
-    singleRun('cancelled', [row({ createStatus: 'creating', submitStatus: 'creating', ...overrides })])
+    ['cancelled', 'may exist', { jobId: '' }, 1, 'Sim_A could not be confirmed as created', 'Job cancelled by user'],
+    ['cancelled', 'exists', {}, 0, 'Sim_A was created, with the job ID job-123', 'Job cancelled by user'],
+    ['failed', 'exists', { submitStatus: 'failed', error: 'FAKE: submit refused' }, 0, 'Sim_A was created, with the job ID job-123', 'FAKE: submit refused'],
+  ] as const)('says so when a %s job %s, also on the review step', async (status, _, overrides, unconfirmedJobs, text, reason) => {
+    singleRun(status, [row({ createStatus: 'creating', submitStatus: 'creating', ...overrides })])
     useRunStore.setState((s) => ({ activeRun: { ...s.activeRun!, unconfirmedJobs } }))
+    useSingleJobStore.setState({ directory: '/scratch/Sim_A' })
 
     render(<SingleJobTab />)
 
+    expect(screen.getByText(reason)).toBeInTheDocument()
     expect(screen.getByText(text)).toBeInTheDocument()
-    expect(screen.getByText(/^Job cancelled by user/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Try Again' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }))
+    expect(screen.getByText(text)).toBeInTheDocument()
+
+    vi.mocked(App.StartSingleJob).mockRejectedValueOnce('FAKE: refused')
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Job' }))
+    expect(await screen.findByText('The job was not started: FAKE: refused')).toBeInTheDocument()
+    expect(screen.getByText(text)).toBeInTheDocument()
   })
 
   it('sends a failed run to the failure view', () => {
