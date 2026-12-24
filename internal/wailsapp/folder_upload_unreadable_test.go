@@ -42,7 +42,13 @@ func TestFolderUploadShowsAFolderItCannotRead(t *testing.T) {
 		{"alone", "Folder upload finished: alone — 0 files queued, 1 items skipped, 1 folder(s) could not be read", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			root := filepath.Join(t.TempDir(), tc.name)
+			// The messages name the folder where links lead, and macOS keeps
+			// its temporary folder behind one.
+			temp, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			root := filepath.Join(temp, tc.name)
 			locked, system := filepath.Join(root, "locked"), filepath.Join(root, "lost+found")
 			if err := errors.Join(os.MkdirAll(locked, 0o755), os.Mkdir(system, 0o755)); err != nil {
 				t.Fatal(err)
