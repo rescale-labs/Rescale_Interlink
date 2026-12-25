@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -232,6 +234,50 @@ func TestUploadDirExplainsANameThePlatformDoesNotAccept(t *testing.T) {
 			}
 			if c.lastErr != "" && !strings.Contains(e.printed, "Files uploaded:     1\n") {
 				t.Errorf("%v printed\n%s\nwant the file outside the folder uploaded", c.args, e.printed)
+			}
+		}
+	}
+}
+
+// upload-dir gives the remote folder the last name of the path it is given, a
+// symbolic link's own too. An empty path, and one that ends in no name, is
+// refused before the command has an API client, so the platform is asked nothing.
+func TestUploadDirNeedsAPathThatEndsInAName(t *testing.T) {
+	tree := treeWithModes(t, []string{"a.txt", "sub/b.txt"}, nil)
+	linkErr := os.Symlink(tree, filepath.Join(filepath.Dir(tree), "link"))
+	t.Chdir(filepath.Dir(tree))
+
+	client := getAPIClientFn
+	t.Cleanup(func() { getAPIClientFn = client }) // after useFolderTreeAPI's own
+	getAPIClientFn = func() (*api.Client, error) { return nil, errors.New("the command asked for an API client") }
+	top := string(filepath.Separator)
+	for _, given := range []string{"", ".", "." + top, "..", ".." + top + "..", "link" + top + "..", top, filepath.VolumeName(tree) + top} {
+		want := `cannot name the folder on Rescale after "` + given + `": `
+		if given == "" {
+			want = "the path of the folder to upload is empty"
+		}
+		for _, flags := range [][]string{nil, {"--sequential", "-m"}} {
+			_, err := runWithCancel(t, newFoldersUploadDirCmd(), nil, append([]string{given, "--parent-id", "lib"}, flags...)...)
+			if !reporting.IsUsageError(err) || !strings.Contains(err.Error(), want) {
+				t.Errorf("%q %v returned %v, want a usage error saying %q", given, flags, err, want)
+			}
+		}
+	}
+
+	defer func(fn func(context.Context, upload.UploadParams) (*models.CloudFile, error)) { uploadFileFn = fn }(uploadFileFn)
+	uploadFileFn = func(context.Context, upload.UploadParams) (*models.CloudFile, error) {
+		return &models.CloudFile{ID: "FAKEID"}, nil
+	}
+	for given, name := range map[string]string{tree: "tree", "tree" + top: "tree", "link": "link"} {
+		if name == "link" && linkErr != nil {
+			continue // no symbolic links here
+		}
+		for _, flags := range [][]string{nil, {"--sequential"}} {
+			platform := &folderTreeAPI{children: map[string][]string{}}
+			useFolderTreeAPI(t, platform)
+			e := transferRun{}.runCommand(t, "rescale-int folders upload-dir", newFoldersUploadDirCmd(), append([]string{given, "--parent-id", "lib"}, flags...)...)
+			if e.err != nil || !slices.Equal(platform.children["lib"], []string{name}) || !strings.Contains(e.printed, "Files uploaded:     2\n") {
+				t.Errorf("%q %v returned %v with %q on the platform, want both files in %q", given, flags, e.err, platform.children["lib"], name)
 			}
 		}
 	}

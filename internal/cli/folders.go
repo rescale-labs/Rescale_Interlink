@@ -19,6 +19,7 @@ import (
 	"github.com/rescale/rescale-int/internal/reporting"
 	"github.com/rescale/rescale-int/internal/transfer/folder"
 	"github.com/rescale/rescale-int/internal/util/tags"
+	"github.com/rescale/rescale-int/internal/validation"
 )
 
 // newFoldersCmd creates the 'folders' command group.
@@ -218,7 +219,16 @@ Examples:
   rescale-int folders upload-dir ./data --continue-on-error --include-hidden`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if args[0] == "" {
+				return reporting.UsageError(fmt.Errorf("the path of the folder to upload is empty: give the path of a folder"))
+			}
 			localPath := filepath.Clean(args[0]) // Normalize path (removes trailing slash for consistency)
+			// The folder on Rescale gets this name. Where the path ends in none, it
+			// can stand for another folder than the user means, so none is guessed.
+			if name := filepath.Base(localPath); name == "." || name == ".." || name == string(filepath.Separator) {
+				return reporting.UsageError(fmt.Errorf("cannot name the folder on Rescale after %s: "+
+					"give the folder to upload by a path that ends in its name, such as ../my_project", validation.Quote(args[0])))
+			}
 			logger := GetLogger()
 
 			// Start timing
