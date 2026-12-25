@@ -51,7 +51,7 @@ func NewClient(cfg *config.Config) (*Client, error) {
 	// Validate platform URL against allowlist — this is the primary enforcement point,
 	// covering all call sites including paths that bypass config.Validate().
 	if err := config.ValidatePlatformURL(cfg.APIBaseURL); err != nil {
-		return nil, fmt.Errorf("invalid platform URL %q: %w", cfg.APIBaseURL, err)
+		return nil, fmt.Errorf("invalid platform URL %q: %w", config.AddressForMessages(cfg.APIBaseURL), err)
 	}
 
 	// Configure HTTP client with proxy support

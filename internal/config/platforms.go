@@ -30,6 +30,31 @@ var AllowedPlatformURLs = []PlatformURL{
 // DefaultPlatformURL is the default platform for new configurations.
 var DefaultPlatformURL = AllowedPlatformURLs[0].URL
 
+// AddressForMessages returns a platform address as messages name it: its
+// scheme, host, port and path. Where a "/" stands before an "@", "…@" stands
+// for everything before the "@"; where a "?" or "#" does, "…" stands for all
+// but the scheme.
+func AddressForMessages(address string) string {
+	scheme, named := "", address
+	if at := strings.LastIndex(address, "@"); at >= 0 {
+		if i := strings.Index(address[:at], "://"); i >= 0 && !strings.ContainsAny(address[:i], ":/?#@") {
+			scheme = address[:i+len("://")]
+		}
+		before := address[len(scheme):at]
+		if strings.ContainsAny(before, "?#") {
+			return scheme + "…"
+		}
+		named = address[at+1:]
+		if strings.Contains(before, "/") {
+			scheme += "…@"
+		}
+	}
+	if i := strings.IndexAny(named, "?#"); i >= 0 {
+		named = named[:i]
+	}
+	return scheme + named
+}
+
 // ValidatePlatformURL checks if a URL is an exact approved HTTPS origin.
 // Rejects: http:// scheme, custom ports, userinfo, path/query/fragment.
 // Only the exact scheme+host of a known platform is accepted.
@@ -46,7 +71,7 @@ func ValidatePlatformURL(rawURL string) error {
 
 	u, err := url.Parse(normalized)
 	if err != nil {
-		return fmt.Errorf("invalid URL format: %w", err)
+		return fmt.Errorf("invalid URL format") // the message names the address itself; see AddressForMessages
 	}
 
 	// Strict origin validation: must be HTTPS, no userinfo, no port, no path/query/fragment

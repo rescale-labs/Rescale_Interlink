@@ -579,7 +579,7 @@ func (c *Config) Validate() error {
 	// Defense-in-depth: also validate platform URL here for paths that
 	// check config validity before creating a client.
 	if err := ValidatePlatformURL(c.APIBaseURL); err != nil {
-		return fmt.Errorf("invalid platform URL %q: %w", c.APIBaseURL, err)
+		return fmt.Errorf("invalid platform URL %q: %w", AddressForMessages(c.APIBaseURL), err)
 	}
 	if c.TarWorkers < 1 {
 		return fmt.Errorf("tar_workers must be at least 1")

@@ -60,6 +60,57 @@ func TestRefusedPlatformURLSavesNoReport(t *testing.T) {
 	}
 }
 
+// 'config test' and a command that builds a client refuse an address, and
+// 'config show' prints it. Each gives its scheme, host, port and path, also
+// where it cannot be read as a URL.
+func TestAddressIsNamedByItsSchemeHostPortAndPath(t *testing.T) {
+	home := isolateClientConfig(t)
+	for _, tc := range []struct{ given, named string }{
+		{"https://user:pa55@" + strings.TrimPrefix(config.DefaultPlatformURL, "https://"), config.DefaultPlatformURL},
+		{"user:pa55@example.com:8443/a/b?c=a55", "https://example.com:8443/a/b"},
+		{"https://user:p@a55@example.com", "https://example.com"},
+		{"https://user:p%zza55@example.com", "https://example.com"},
+		{"https://user:p/a55@example.com", "https://…@example.com"},
+		{"https://example.com/a?b=a55", "https://example.com/a"},
+		{"https://example.com/a#a55%zz", "https://example.com/a"},
+		{"https://example.com/a?email=user:a55@example.org&token=a55", "https://…"},
+		{"https://example.com/a#user:a55@example.org/a55", "https://…"},
+		{"https://user:p?a55@example.com", "https://…"},
+	} {
+		cfgFile, apiKey, tokenFile, apiBaseURL = filepath.Join(home, "config.csv"), "FAKEKEY", "", tc.given
+		_, clientErr := runDaemonCommand(t, newHardwareCmd(), "list")
+		_, testErr := runDaemonCommand(t, newConfigTestCmd())
+		shown, err := runDaemonCommand(t, newConfigShowCmd())
+		if clientErr == nil || testErr == nil || err != nil {
+			t.Fatalf("%s: hardware list %v, config test %v, config show %v, want two refusals and no error", tc.given, clientErr, testErr, err)
+		}
+		for what, text := range map[string]string{"hardware list": clientErr.Error(), "config test": testErr.Error(), "config show": shown} {
+			want := `invalid platform URL "` + tc.named + `": `
+			if what == "config show" {
+				want = "API Base URL: " + tc.named + "\n"
+			}
+			if !strings.Contains(text, want) {
+				t.Errorf("%s: %s says %q, want it to hold %q", tc.given, what, text, want)
+			}
+			for _, part := range []string{"user:", "a55", "zz"} {
+				if strings.Contains(text, part) {
+					t.Errorf("%s: %s names %q", tc.given, what, part)
+				}
+			}
+		}
+	}
+	// The commands put https:// before an address without a scheme, whose "://"
+	// may then stand in a login or a query.
+	for given, named := range map[string]string{
+		"user:p://a55@example.com":            "…@example.com",
+		"example.com/a?b=a55://c@example.org": "…",
+	} {
+		if got := config.AddressForMessages(given); got != named {
+			t.Errorf("%s is named %q, want %q", given, got, named)
+		}
+	}
+}
+
 // The refusal's words quoted inside another failure are not a refusal: a job
 // listing whose server answer quotes them, and a client that cannot be built
 // for a setting whose value holds them, still save reports of their own class.

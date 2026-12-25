@@ -388,7 +388,7 @@ Priority: flags > environment > config file > defaults`,
 			fmt.Println()
 
 			fmt.Println("API Settings:")
-			fmt.Printf("  API Base URL: %s\n", cfg.APIBaseURL)
+			fmt.Printf("  API Base URL: %s\n", config.AddressForMessages(cfg.APIBaseURL))
 			if cfg.APIKey != "" {
 				// Security: Never display any portion of the API key (FedRAMP compliance)
 				fmt.Printf("  API Key:      <set (%d chars)>\n", len(cfg.APIKey))
