@@ -45,7 +45,8 @@ Most of this release is fixes, but some of them change what a script or a routin
   left across a reboot needs the same check and deletion.
 - **Exit codes.** These now exit 1 (most used to exit 0):
   - `folders upload-dir` and `pur run` when any item failed, and choosing Abort at a
-    prompt, which now stops the batch; a local folder `folders upload-dir` cannot read
+    prompt, which now stops the batch, except in `files download` (see
+    [Known limitations](#known-limitations)); a local folder `folders upload-dir` cannot read
     counts as failed, where it was left out without a word, except a folder the system
     keeps for itself on a volume, such as `lost+found` or `System Volume Information`,
     which is named as skipped;
@@ -1452,6 +1453,11 @@ The **Cores** control now steps through the core counts the selected coretype ac
   network drive does not answer, restart the app to start another.
 - In a folder download, a file-conflict prompt that is waiting for your answer stays open
   after another file's failure has stopped the download; answer it to finish.
+- In `files download` and its shortcut `download`, **Abort** at the question about a file that
+  already exists leaves out only that file. The others still download, and the next one that
+  exists is asked about again. To stop the whole download, press Ctrl+C, then answer
+  **Abort** to every question that is open or still opens: another answer can delete the
+  local file without downloading the new one.
 - The single-request download for a network that changes the Range header covers only
   legacy-format files. A file uploaded with the default (streaming) upload is always
   fetched from S3 in ranges and cannot be downloaded over such a network: ask your network

@@ -214,7 +214,7 @@ Background service for automatically downloading completed jobs.
 
 ### Features
 - Automatic polling for completed jobs (configurable interval, default 5m)
-- Job name filtering (prefix, contains, exclude patterns)
+- Job name filtering (prefix, contains, excluded prefixes)
 - Persistent state tracking (downloaded/failed jobs)
 - Output directories are named after the sanitized job name; the job ID is recorded in a `.jobid` file inside the folder (rather than appended to the folder name). If a same-named folder already exists for a different job, the job ID is appended to avoid collisions
 - Graceful shutdown on Ctrl+C
@@ -334,7 +334,8 @@ Behavior that applies across the native CLI rather than to one command.
 `0` on success, `1` on failure, `2` when the binary was not built with FIPS support. Code
 `1` covers partial outcomes: a batch that transferred some files and failed others exits
 non-zero, `pur run` fails when any job in the pipeline failed, and choosing **Abort** at a
-prompt stops the batch rather than continuing through the rest of the files. A cancelled
+prompt stops the batch rather than continuing through the rest of the files (except in
+`files download`, where it leaves out only the file it was asked about). A cancelled
 PUR run, download, `files upload` or `folders upload-dir` exits `1`. A command that reads
 only flags refuses any other argument, such as the second name in `--files a.dat b.dat`,
 before it does anything, and says how to give several values. A command group refuses a word

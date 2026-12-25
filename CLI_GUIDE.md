@@ -528,7 +528,9 @@ failure:
   group run alone, such as `rescale-int jobs`, prints its help and exits `0`, and so does
   one run with an empty word, such as an unset script variable leaves.
 - Choosing **Abort** at a conflict or error prompt stops the batch and exits non-zero.
-  Remaining files are not uploaded.
+  Remaining files are not transferred. The exception is `files download` and its shortcut
+  `download`: there **Abort** leaves out only the file it was asked about, the others still
+  download, and the command exits `1`.
 - A prompt that cannot run — no terminal, so the read fails immediately — is
   recorded as a failure rather than silently skipping the file. Pass the flag that
   answers the question (`--overwrite`, `--skip`, `--merge`, `--confirm`, or
@@ -863,7 +865,7 @@ file. Use 'folders upload-dir' to upload directories`. Neither writes an error r
 
 **Duplicate Detection Modes:**
 - **Interactive mode (no flags)**: Prompts for duplicate handling mode at start
-- **Non-interactive mode**: Defaults to no-check with warning; use explicit flags for other behavior
+- **Non-interactive mode**: Defaults to no-check with warning; `--skip-duplicates` and `--allow-duplicates` check without asking. `--check-duplicates` has to ask, so it fails when a file already exists, and nothing is uploaded
 
 With `--check-duplicates`, or when you choose to check at that prompt, the question about
 each duplicate offers to skip it or to upload it anyway, once or for all the duplicates
@@ -881,10 +883,11 @@ account.
 
 **`--dry-run` never uploads.** Every duplicate mode answers the flag before any
 transfer starts, so a preview moves no bytes — including the two cases that skip
-the duplicate check: `--no-check-duplicates`, and a run with no terminal (CI, a
-pipe, a cron job), which falls back to no-check after printing `⚠️  Warning:
+the duplicate check: `--no-check-duplicates`, and a run with no terminal (CI,
+input from a pipe, a cron job), which falls back to no-check after printing `⚠️  Warning:
 Duplicate checking disabled (non-interactive mode). Use --check-duplicates to
-enable.` A no-check dry run makes no API call at all; the checking modes still
+enable.` (without a terminal, use `--skip-duplicates` or `--allow-duplicates`
+instead). A no-check dry run makes no API call at all; the checking modes still
 list the destination folder first, because that is what decides which files the
 preview would skip. The paths are validated in every mode, so a missing file
 still fails the command.
@@ -2384,7 +2387,7 @@ rescale-int daemon config set download_folder ~/Downloads/rescale-jobs
 # Set poll interval to 10 minutes
 rescale-int daemon config set poll_interval_minutes 10
 
-# Set exclude patterns
+# Leave out jobs whose names start with one of these (no wildcards)
 rescale-int daemon config set exclude "test,debug,scratch"
 
 # Enable the daemon
@@ -3795,19 +3798,25 @@ is a separate step, and the target directory has to exist and be writable.
 
 ### Bash
 
+The script needs the `bash-completion` package, installed and loaded by your shell.
+
 **Linux** (`/etc` needs root):
 ```bash
 rescale-int completion bash | sudo tee /etc/bash_completion.d/rescale-int > /dev/null
 ```
 
-**macOS:**
+**macOS** (for the system's own bash, 3.2; with bash 4.2 or later, install
+`bash-completion@2` instead):
 ```bash
+brew install bash-completion
 rescale-int completion bash > $(brew --prefix)/etc/bash_completion.d/rescale-int
+# then in ~/.bash_profile:
+#   [[ -r "$(brew --prefix)/etc/profile.d/bash_completion.sh" ]] && . "$(brew --prefix)/etc/profile.d/bash_completion.sh"
 ```
 
 **Current session:**
 ```bash
-source <(rescale-int completion bash)
+eval "$(rescale-int completion bash)"
 ```
 
 ### Zsh
@@ -3826,14 +3835,16 @@ rescale-int completion zsh > ~/.zsh/completions/_rescale-int
 rescale-int completion zsh > "${fpath[1]}/_rescale-int"
 ```
 
-**Current session:**
+**Current session** (the first line is for a zsh whose `~/.zshrc` does not run `compinit`):
 ```bash
+autoload -Uz compinit && compinit
 source <(rescale-int completion zsh)
 ```
 
 ### Fish
 
 ```bash
+mkdir -p ~/.config/fish/completions
 rescale-int completion fish > ~/.config/fish/completions/rescale-int.fish
 ```
 
@@ -4545,18 +4556,22 @@ error in the message. The refusal writes no error report.
 
 ### Non-Interactive Runs
 
-In CI or over a pipe there is no terminal to prompt on. Commands that would ask a
-question fail and name the flag that answers it rather than guessing. Supply the
+In CI, or with input from a pipe, there is no terminal to prompt on. Commands that would ask
+a question fail and name the flag that answers it rather than guessing. Supply the
 relevant flag up front: `--overwrite` / `--skip` / `--resume` / `--merge` for conflicts,
 `--confirm` for destructive operations, and `--continue-on-error` for error prompts.
+Supply it also when you redirect only the output at a terminal: the question can go into the
+redirected output, and the command waits for your answer.
 
 `folders download-dir` asks only when the destination already holds files, so a new or
 empty destination, or a `--dry-run`, needs no flag. `files upload` (and the `upload`
 shortcut) is the other exception. Without a duplicate-handling flag it does not
 fail: it warns that duplicate checking is disabled and uploads everything. Pass
-`--check-duplicates`, `--skip-duplicates`, `--allow-duplicates`, or
-`--no-check-duplicates` to choose deliberately. `--dry-run` is safe either way —
-it previews and uploads nothing in every mode, including the no-check fallback —
+`--skip-duplicates`, `--allow-duplicates`, or `--no-check-duplicates` to choose
+deliberately; `--check-duplicates` has to ask, so it fails when a file already
+exists. `--dry-run` is safe either way —
+it uploads nothing in any mode, and previews in every mode that does not have to ask,
+including the no-check fallback —
 but pairing it with `--skip-duplicates` or `--allow-duplicates` is what makes the
 preview report which files already exist.
 
