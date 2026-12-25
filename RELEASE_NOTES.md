@@ -208,6 +208,14 @@ Most of this release is fixes, but some of them change what a script or a routin
 - **The next steps `config init` prints are quoted for macOS and Linux shells.** In Windows
   `cmd.exe`, replace the single quotes around a path with double quotes. The command
   `pur doe` prints is not quoted: put quotes around a file name that holds a space.
+- **Going back to v4.9.8.** Before you return to v4.9.8:
+  - end auto-download that this version started: v4.9.8's `daemon run` starts a second
+    one beside it;
+  - run `pur resume --dry-run --jobs-csv <jobs CSV> --state <state file>` with this version
+    for every batch you mean to continue, and check the platform for each job it lists
+    under `Could not be confirmed as created`. If one of them is there, finish that batch
+    with this version: v4.9.8 does not know that record, takes each of those jobs as not
+    yet created and creates it again.
 - **From a version older than v4.9.4**, these apply too:
   - an `api_key` or `proxy_password` row in `config.csv` is ignored, with a warning: give
     the key in `RESCALE_API_KEY` or a token file, and the proxy password when asked;
