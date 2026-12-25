@@ -9,6 +9,7 @@ import (
 
 	"github.com/rescale/rescale-int/internal/config"
 	"github.com/rescale/rescale-int/internal/models"
+	"github.com/rescale/rescale-int/internal/reporting"
 )
 
 // writeScanDeck creates one deck file under root, making parents as needed.
@@ -122,6 +123,19 @@ func TestScanFilesSummaryReportsRenderedJobs(t *testing.T) {
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output does not name the skipped %s:\n%s", want, out)
+		}
+	}
+}
+
+// A --root that is no folder is refused as that, and not as a folder in which
+// the pattern matched nothing.
+func TestScanFilesRefusesARootThatIsNoFolder(t *testing.T) {
+	dir := t.TempDir()
+	writeScanDeck(t, dir, "model.inp")
+	for _, root := range []string{filepath.Join(dir, "nodir"), filepath.Join(dir, "model.inp")} {
+		_, err := runScanFiles(t, root, "*.inp", "", "")
+		if want := "there is no folder " + root + " to scan"; !reporting.IsUsageError(err) || !strings.Contains(err.Error(), want) {
+			t.Errorf("--root %s returned %v, want a usage error saying %q", root, err, want)
 		}
 	}
 }

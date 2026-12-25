@@ -310,6 +310,9 @@ Examples:
 					return fmt.Errorf("failed to get current directory: %w", err)
 				}
 			}
+			if info, err := os.Stat(rootDir); os.IsNotExist(err) || err == nil && !info.IsDir() {
+				return reporting.UsageError(fmt.Errorf("there is no folder %s to scan: give an existing folder with --root", rootDir))
+			}
 
 			// --json prints the JSON alone, as the other --json commands do.
 			if !outputJSON {
