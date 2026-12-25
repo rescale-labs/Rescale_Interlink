@@ -145,6 +145,10 @@ Examples:
 				if !cmd.Flags().Changed("method") {
 					opts.Method = doe.MethodExplicit
 				}
+				if opts.Method != doe.MethodExplicit { // every other method ignores the cases
+					return reporting.UsageError(fmt.Errorf("--cases-csv gives the cases itself, so --method %s cannot be used with it: "+
+						"leave --method out, or give --method %s", opts.Method, doe.MethodExplicit))
+				}
 			}
 
 			if len(formats) > 0 {

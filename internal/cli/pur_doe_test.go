@@ -3,9 +3,13 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/rescale/rescale-int/internal/config"
+	"github.com/rescale/rescale-int/internal/models"
 	"github.com/rescale/rescale-int/internal/pur/doe"
+	"github.com/rescale/rescale-int/internal/reporting"
 )
 
 // A domain containing ':' is a numeric range and anything else is a categorical
@@ -169,6 +173,40 @@ func TestParseCasesCSVFile(t *testing.T) {
 
 	if _, _, err := parseCasesCSVFile(filepath.Join(t.TempDir(), "absent.csv")); err == nil {
 		t.Error("parseCasesCSVFile() succeeded for a missing file")
+	}
+}
+
+// The cases of a --cases-csv are the sweep: --method left out or explicit takes
+// their values, and any other method, which would not, is refused before a
+// sweep is written.
+func TestDOECasesCSVTakesOnlyTheExplicitMethod(t *testing.T) {
+	template := filepath.Join(t.TempDir(), "base.csv")
+	if err := config.SaveJobsCSV(template, []models.JobSpec{{JobName: "case", Command: "solve -a {{alpha}}",
+		AnalysisCode: "user_included", CoreType: "emerald", CoresPerSlot: 1, Slots: 1, WalltimeHours: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	cases := writeTempFile(t, "cases.csv", "alpha\n7\n9\n")
+	for _, method := range append(doe.AllMethods(), "") {
+		output := filepath.Join(t.TempDir(), "sweep.csv")
+		args := []string{"--template", template, "--output", output, "--cases-csv", cases}
+		if method != "" {
+			args = append(args, "--method", string(method))
+		}
+		var err error
+		captureStdout(t, func() { err = runPURCommand(t, newDOECmd(), args...) })
+		if method != "" && method != doe.MethodExplicit {
+			if !reporting.IsUsageError(err) || !strings.Contains(err.Error(), "leave --method out, or give --method explicit") {
+				t.Errorf("--method %s returned %v, want a usage error that says what to do", method, err)
+			}
+			if _, err := os.Stat(output); err == nil {
+				t.Errorf("--method %s wrote a sweep", method)
+			}
+			continue
+		}
+		jobs, loadErr := config.LoadJobsCSV(output)
+		if err != nil || loadErr != nil || len(jobs) != 2 || jobs[0].Command != "solve -a 7" || jobs[1].Command != "solve -a 9" {
+			t.Errorf("--method %q returned %v and wrote %+v (%v), want the two cases of the CSV", method, err, jobs, loadErr)
+		}
 	}
 }
 
