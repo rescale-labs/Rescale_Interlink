@@ -140,6 +140,37 @@ func TestScanFilesRefusesARootThatIsNoFolder(t *testing.T) {
 	}
 }
 
+// --root is judged as the scan reads it, by the path as written: a ".." takes
+// away the name before it, one that is missing or a link to a folder elsewhere,
+// the working folder's own too.
+func TestScanFilesTakesTheRootAsWritten(t *testing.T) {
+	dir := t.TempDir()
+	here, link := filepath.Join(dir, "here"), filepath.Join(dir, "here", "link")
+	writeScanDeck(t, here, filepath.Join("inputs", "model.inp"))
+	writeScanDeck(t, dir, filepath.Join("there", "target", "model.inp"))
+	writeScanDeck(t, dir, filepath.Join("there", "beside", "model.inp")) // what link/../beside is to the system
+	linkErr := os.Symlink(filepath.Join(dir, "there", "target"), link)
+	for _, c := range []struct {
+		in, root string
+		scanned  bool
+	}{
+		{here, "missing/../inputs", true},
+		{here, "link/../inputs", true},
+		{here, "link/../beside", false},
+		{link, "../inputs", true},
+	} {
+		if linkErr != nil && (c.in == link || strings.HasPrefix(c.root, "link")) {
+			continue // no symbolic links here
+		}
+		t.Chdir(c.in)
+		_, err := runScanFiles(t, c.root, "*.inp", "", "")
+		refused := reporting.IsUsageError(err) && strings.Contains(err.Error(), "there is no folder "+c.root+" to scan")
+		if c.scanned != (err == nil) || c.scanned == refused {
+			t.Errorf("--root %s in %s returned %v, want it scanned: %v", c.root, filepath.Base(c.in), err, c.scanned)
+		}
+	}
+}
+
 // scan-files builds its jobs through filescan.BuildJobs, which is where the
 // collision rule and its message are covered. What this pins is that the refusal
 // reaches the command as a failure and, with it, that no jobs.csv is left behind
