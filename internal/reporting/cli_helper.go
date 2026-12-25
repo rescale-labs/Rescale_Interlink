@@ -152,7 +152,7 @@ var reJobRollup = regexp.MustCompile(`\d+ of \d+ job\(s\) failed`)
 // reports normally.
 func isAggregateFailure(msg string) bool {
 	lower := strings.ToLower(msg)
-	return strings.HasSuffix(lower, "file(s) failed to upload") ||
+	return strings.HasSuffix(lower, "upload failure(s), listed in the summary") ||
 		strings.HasSuffix(lower, "deletion(s) failed") ||
 		reJobRollup.MatchString(lower)
 }

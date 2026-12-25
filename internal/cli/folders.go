@@ -344,7 +344,7 @@ Examples:
 				fmt.Printf("📁 Creating root folder '%s'...\n", rootFolderName)
 				rootFolderID, err = apiClient.CreateFolder(ctx, rootFolderName, parentID)
 				if err != nil {
-					return api.ExplainFolderNameTaken(fmt.Errorf("failed to create root folder: %w", err))
+					return api.ExplainFolderNameTaken(fmt.Errorf("failed to create root folder: %w", folder.ExplainNameRefused(err, localPath)))
 				}
 				// Populate cache for root folder
 				_, err = cache.Get(ctx, apiClient, rootFolderID)

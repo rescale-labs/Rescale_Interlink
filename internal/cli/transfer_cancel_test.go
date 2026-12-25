@@ -321,7 +321,7 @@ func TestCancelledTransfersSayHowTheyEnded(t *testing.T) {
 			want: "upload cancelled: context canceled", printed: []string{"Files uploaded:     1\n"}},
 		{name: "upload-dir, cancel after a failure",
 			end:     transferRun{files: three, steps: map[string]transferStep{"f0.dat": stepFails, "f1.dat": stepCancels}}.uploadDir,
-			want:    "upload cancelled after an earlier failure: 1 file(s) failed to upload",
+			want:    "upload cancelled after an earlier failure: 1 upload failure(s), listed in the summary",
 			printed: []string{"Files uploaded:     0\n", "- f0.dat: unexpected response from storage\n"}, unstarted: three[2:]},
 		{name: "upload-dir, cancel while it creates a folder",
 			end:  transferRun{files: []string{"sub/f0.dat"}, steps: map[string]transferStep{"sub": stepFinishesAsCancelled}}.uploadDir,

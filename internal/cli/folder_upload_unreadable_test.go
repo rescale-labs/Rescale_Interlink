@@ -119,8 +119,8 @@ func TestUploadDirPassesOverASystemFolderItCannotRead(t *testing.T) {
 	}
 	for _, flags := range [][]string{nil, {"--sequential", "--continue-on-error"}} {
 		for wantErr, modes := range map[string]map[string]os.FileMode{
-			"":                           {"lost+found": 0},
-			"1 file(s) failed to upload": {"lost+found": 0, "locked": 0},
+			"": {"lost+found": 0},
+			"1 upload failure(s), listed in the summary": {"lost+found": 0, "locked": 0},
 		} {
 			t.Run(strings.Join(append(flags, wantErr), " "), func(t *testing.T) {
 				platform := &folderTreeAPI{children: map[string][]string{}}

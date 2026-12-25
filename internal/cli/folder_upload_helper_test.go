@@ -95,7 +95,7 @@ func TestUploadDirOutcome(t *testing.T) {
 				Errors:        []UploadError{{FilePath: "a.txt", Error: errors.New("boom")}},
 			},
 			wantErr:   true,
-			wantMatch: "1 file(s) failed to upload",
+			wantMatch: "1 upload failure(s), listed in the summary",
 		},
 		{
 			name: "prompt failure recorded as an error",
@@ -103,7 +103,7 @@ func TestUploadDirOutcome(t *testing.T) {
 				Errors: []UploadError{{FilePath: "a.txt", Error: io.EOF}},
 			},
 			wantErr:   true,
-			wantMatch: "1 file(s) failed to upload",
+			wantMatch: "1 upload failure(s), listed in the summary",
 		},
 		{
 			name:      "user abort outranks the error count",
@@ -319,8 +319,8 @@ func TestUploadDirAsksOneQuestionAtATime(t *testing.T) {
 		asked   int32
 		wantErr string
 	}{
-		{nil, 0, 6, "3 file(s) failed to upload"},        // 3 folders, 3 files
-		{sequential, 0, 9, "3 file(s) failed to upload"}, // and 3 errors
+		{nil, 0, 6, "3 upload failure(s), listed in the summary"},        // 3 folders, 3 files
+		{sequential, 0, 9, "3 upload failure(s), listed in the summary"}, // and 3 errors
 		{nil, 1, 1, "aborted by user"},
 		{nil, 4, 4, "aborted by user"},
 		{sequential, 1, 1, "aborted by user"},

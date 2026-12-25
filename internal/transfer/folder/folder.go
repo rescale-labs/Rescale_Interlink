@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -16,12 +17,36 @@ import (
 	"github.com/rescale/rescale-int/internal/api"
 	"github.com/rescale/rescale-int/internal/localfs"
 	"github.com/rescale/rescale-int/internal/logging"
+	"github.com/rescale/rescale-int/internal/reporting"
 	"github.com/rescale/rescale-int/internal/transfer"
 )
 
 // ErrAbortedByUser is what creating the folders ends with when the user picks
 // Abort at a folder-conflict prompt.
 var ErrAbortedByUser = errors.New("upload aborted by user")
+
+// nameRefused matches the platform's refusal of a folder for its name, as
+// CreateFolder returns it: a 400 whose answer opens with the name field, as
+// JSON or as a string that holds the Python text of it.
+var nameRefused = regexp.MustCompile(`^API request failed with status 400: "?\{["']name["']:`)
+
+// NameRefusedError is that refusal, for the local folder LocalPath.
+type NameRefusedError struct{ LocalPath string }
+
+func (e NameRefusedError) Error() string {
+	return fmt.Sprintf("the platform does not accept this folder name, so the files in %s were not uploaded "+
+		"and the upload is not complete: rename the folder, then upload again", e.LocalPath)
+}
+
+// ExplainNameRefused returns err, which creating the remote folder for localPath
+// failed with, or a NameRefusedError in its place when it is that refusal. The
+// user settles that one, so it is never filed as an error report.
+func ExplainNameRefused(err error, localPath string) error {
+	if !nameRefused.MatchString(err.Error()) {
+		return err
+	}
+	return reporting.UsageError(NameRefusedError{localPath})
+}
 
 // FolderReadyEvent signals that a folder has been created and is ready for file uploads
 type FolderReadyEvent struct {
@@ -230,7 +255,7 @@ func processFolder(p processFolderParams, dirPath string) (string, bool, error) 
 	// Create new folder
 	folderID, err := p.apiClient.CreateFolder(p.ctx, folderName, parentRemoteID)
 	if err != nil {
-		return "", false, fmt.Errorf("failed to create folder %s: %w", folderName, err)
+		return "", false, fmt.Errorf("failed to create folder %s: %w", folderName, ExplainNameRefused(err, dirPath))
 	}
 
 	// Populate cache for newly created folder

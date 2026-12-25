@@ -14,7 +14,10 @@ import (
 	"testing"
 
 	"github.com/rescale/rescale-int/internal/api"
+	"github.com/rescale/rescale-int/internal/cloud/upload"
 	"github.com/rescale/rescale-int/internal/config"
+	"github.com/rescale/rescale-int/internal/models"
+	"github.com/rescale/rescale-int/internal/pathutil"
 	"github.com/rescale/rescale-int/internal/reporting"
 	"github.com/rescale/rescale-int/internal/resources"
 	"github.com/rescale/rescale-int/internal/transfer/folder"
@@ -148,18 +151,21 @@ func isolateUserFolders(t *testing.T) string {
 
 // Only the platform's answer decides, never the folder's name around it. On
 // either upload path a taken subfolder named like an HTTP status is explained,
-// and a refusal that quotes a name holding the refusal's words keeps the
-// platform's text. Neither files an error report: the refusal returned by
-// --sequential is not reportable, and the CLI's error handler, run as on exit,
-// saves nothing.
+// and a refusal that quotes a name holding the refusal's words is read as one
+// of a name the platform does not accept. A refusal for anything but the name
+// keeps the platform's text. None files an error report: the refusal returned
+// by --sequential is not reportable, and the CLI's error handler, run as on
+// exit, saves nothing.
 func TestUploadDirReadsOnlyThePlatformsAnswer(t *testing.T) {
 	reports := isolateUserFolders(t)
 	const statusLike, wordy = "HTTP 500, rerun", "duplicate key value violates unique constraint"
 	quoting := `{"name":["not a valid name: ` + wordy + `"]}`
+	const other = `{"detail":"no more folders in this one"}`
 	for _, mode := range [][]string{nil, {"--sequential"}} {
 		for name, c := range map[string]struct{ refusal, want string }{
 			statusLike: {takenNameRefusal, "failed to create folder " + statusLike + ": a folder of that name already exists in this location"},
-			wordy:      {quoting, "failed to create folder " + wordy + ": API request failed with status 400: " + quoting},
+			wordy:      {quoting, "failed to create folder " + wordy + ": the platform does not accept this folder name"},
+			"results":  {other, "failed to create folder results: API request failed with status 400: " + other},
 		} {
 			root := filepath.Join(t.TempDir(), "tree")
 			if err := os.MkdirAll(filepath.Join(root, name), 0o755); err != nil {
@@ -177,6 +183,55 @@ func TestUploadDirReadsOnlyThePlatformsAnswer(t *testing.T) {
 			if saved, _ := os.ReadDir(reports); len(saved) > 0 {
 				t.Errorf("upload-dir %v of %q saved an error report in %s", mode, name, reports)
 				_ = os.RemoveAll(reports) // so that the next run's check is its own
+			}
+		}
+	}
+}
+
+// A folder whose name the platform does not accept is named by its local path,
+// on either upload path and as the folder given: the message says in plain
+// words that its files were not uploaded and what to do, without the
+// platform's own text and without an error report. The default path uploads
+// the rest and lists the folder with the failures, and its last line claims no
+// number of files. The platform writes the refusal as a string that holds
+// Python text; JSON is read too.
+func TestUploadDirExplainsANameThePlatformDoesNotAccept(t *testing.T) {
+	defer func(fn func(context.Context, upload.UploadParams) (*models.CloudFile, error)) { uploadFileFn = fn }(uploadFileFn)
+	uploadFileFn = func(context.Context, upload.UploadParams) (*models.CloudFile, error) {
+		return &models.CloudFile{ID: "FAKEID"}, nil
+	}
+	// Resolved, as the command does: macOS keeps its temporary folder behind a link.
+	root, err := pathutil.ResolveAbsolutePath(treeWithModes(t, []string{"a.txt", "runs/1/b.txt", "runs/1/c.txt"}, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := filepath.Join(root, "runs", "1")
+	plain := ": the platform does not accept this folder name, so the files in " + refused + " were not uploaded"
+	for _, refusal := range []string{
+		`"{'name': [ErrorDetail(string=\"Invalid folder name: '1'\", code='invalid')]}"`,
+		`{"name": ["Invalid folder name: '1'"]}`,
+	} {
+		for _, c := range []struct {
+			args    []string
+			want    string // in the summary, or in the error when that comes before it
+			lastErr string // the error of a run that ends with a summary
+		}{
+			{[]string{root}, "  - " + filepath.Join("runs", "1") + ": failed to create folder 1" + plain,
+				"1 upload failure(s), listed in the summary"},
+			{[]string{root, "--sequential"}, "failed to create folder 1" + plain, ""},
+			{[]string{refused}, "failed to create root folder" + plain, ""},
+		} {
+			useFolderTreeAPI(t, &folderTreeAPI{children: map[string][]string{}, refusals: map[string]string{"1": refusal}})
+			e := transferRun{}.runCommand(t, "rescale-int folders upload-dir", newFoldersUploadDirCmd(), append(c.args, "--parent-id", "lib")...)
+			if e.err == nil || e.report || c.lastErr != "" && e.err.Error() != c.lastErr {
+				t.Errorf("%v returned %v (error report: %v), want a failure, %q, and no report", c.args, e.err, e.report, c.lastErr)
+				continue
+			}
+			if said := e.printed + e.err.Error(); !strings.Contains(said, c.want) || strings.Contains(said, "Invalid folder name") {
+				t.Errorf("%v said\n%s\nwant %q and none of the platform's text", c.args, said, c.want)
+			}
+			if c.lastErr != "" && !strings.Contains(e.printed, "Files uploaded:     1\n") {
+				t.Errorf("%v printed\n%s\nwant the file outside the folder uploaded", c.args, e.printed)
 			}
 		}
 	}

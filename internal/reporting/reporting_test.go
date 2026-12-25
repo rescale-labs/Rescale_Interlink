@@ -1150,7 +1150,7 @@ func TestIsCLIUsageError_MissingFlags(t *testing.T) {
 // the individual failures were already shown item by item.
 func TestIsAggregateFailure(t *testing.T) {
 	aggregates := []string{
-		"3 file(s) failed to upload",
+		"3 upload failure(s), listed in the summary",
 		"pipeline failed: 2 of 10 job(s) failed",
 		"2 deletion(s) failed",
 	}
@@ -1215,7 +1215,7 @@ func TestAggregateSuppressionIsSymmetric(t *testing.T) {
 
 	// True roll-ups, where each failure was already listed for the user.
 	rollups := []string{
-		"3 file(s) failed to upload",
+		"3 upload failure(s), listed in the summary",
 		"pipeline failed: 2 of 10 job(s) failed",
 		"2 deletion(s) failed",
 	}

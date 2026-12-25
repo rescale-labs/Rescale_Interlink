@@ -159,9 +159,9 @@ func (r *UploadResult) endCancelled(ctx context.Context, stopped bool, notStarte
 	}
 }
 
-// uploadsFailed is what a folder upload in which n files failed ends with, once
-// its summary has named each.
-func uploadsFailed(n int) error { return fmt.Errorf("%d file(s) failed to upload", n) }
+// uploadsFailed is what a folder upload with n failures ends with, once its
+// summary has listed each. One can be a folder with any number of files in it.
+func uploadsFailed(n int) error { return fmt.Errorf("%d upload failure(s), listed in the summary", n) }
 
 // uploadDirOutcome turns an upload result into the command's exit status.
 // A printed failure list with a zero exit status is invisible to scripts, so
@@ -550,7 +550,11 @@ func uploadDirectoryPipelined(
 	if orchResult.FolderError != nil {
 		folderErr := api.ExplainFolderNameTaken(orchResult.FolderError)
 		logger.Error().Err(folderErr).Msg("Folder creation failed")
-		recordError(rootPath, folderErr)
+		failed := rootPath
+		if refused := (folder.NameRefusedError{}); errors.As(folderErr, &refused) {
+			failed = refused.LocalPath
+		}
+		recordError(failed, folderErr)
 	}
 
 	// Wait for RunBatchFromChannel to finish all uploads
