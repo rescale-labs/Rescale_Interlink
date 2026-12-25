@@ -94,3 +94,24 @@ func TestFoldersDownloadDirWithoutTerminal(t *testing.T) {
 		})
 	}
 }
+
+// A file where the output folder, or the folder made in it, has to be is
+// refused as what it is, with any conflict mode and in a dry run.
+func TestFoldersDownloadDirIntoAFile(t *testing.T) {
+	useFakeLibrary(t, newFakeLibrary(t))
+	dir := t.TempDir()
+	outdirFile, folderFile := filepath.Join(dir, "file.txt"), filepath.Join(dir, libraryRoot)
+	for _, file := range []string{outdirFile, folderFile} {
+		if err := os.WriteFile(file, []byte("kept"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for outdir, file := range map[string]string{outdirFile: outdirFile, dir: folderFile} {
+		for _, flags := range [][]string{nil, {"--dry-run"}, {"--skip"}, {"--overwrite"}, {"--merge"}} {
+			_, err := runWithCancel(t, newFoldersCmd(), nil, append([]string{"download-dir", libraryRoot, "--outdir", outdir}, flags...)...)
+			if want := "cannot download into " + file + ": it is a file, not a folder"; !reporting.IsUsageError(err) || !strings.Contains(err.Error(), want) {
+				t.Errorf("%v into %s returned %v, want a usage error saying %q", flags, outdir, err, want)
+			}
+		}
+	}
+}

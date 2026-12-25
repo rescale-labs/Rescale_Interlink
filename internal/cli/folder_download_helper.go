@@ -118,6 +118,14 @@ func DownloadFolderRecursive(
 		Str("output_dir", rootOutputDir).
 		Msg("Starting recursive folder download")
 
+	// A file where a folder has to be is no conflict that a mode settles.
+	for _, dir := range []string{outputDir, rootOutputDir} {
+		if info, err := os.Stat(dir); err == nil && !info.IsDir() {
+			return nil, reporting.UsageError(fmt.Errorf(
+				"cannot download into %s: it is a file, not a folder; give another output folder with --outdir", dir))
+		}
+	}
+
 	// Determine conflict handling mode
 	var refusal error // why the download itself would not start, for a dry run to say
 	var initialFileMode DownloadConflictAction
