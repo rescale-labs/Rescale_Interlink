@@ -1,6 +1,7 @@
 package doe
 
 import (
+	"bufio"
 	"encoding/csv"
 	"errors"
 	"fmt"
@@ -22,7 +23,12 @@ const maxCasesCSVBytes = 4 << 20
 // reports the offending line number.
 func ParseCasesCSV(r io.Reader) ([]string, []map[string]string, error) {
 	limited := &io.LimitedReader{R: r, N: maxCasesCSVBytes + 1}
-	reader := csv.NewReader(limited)
+	buffered := bufio.NewReader(limited)
+	// A spreadsheet can have saved the file with a byte order mark first.
+	if first, _ := buffered.Peek(len("\ufeff")); string(first) == "\ufeff" {
+		_, _ = buffered.Discard(len(first))
+	}
+	reader := csv.NewReader(buffered)
 
 	tooBig := func() error {
 		return fmt.Errorf("cases CSV is larger than %d bytes", maxCasesCSVBytes)

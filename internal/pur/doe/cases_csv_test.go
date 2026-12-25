@@ -42,6 +42,17 @@ func TestParseCasesCSV_TrimsAndSkipsBlankLines(t *testing.T) {
 	}
 }
 
+// A file that a spreadsheet saved with a byte order mark names the same
+// parameters as one without, its first name quoted or not.
+func TestParseCasesCSV_ByteOrderMark(t *testing.T) {
+	for _, header := range []string{"alpha,beta", `"alpha","beta"`} {
+		names, cases, err := ParseCasesCSV(strings.NewReader("\ufeff" + header + "\n10,15\n"))
+		if err != nil || len(names) != 2 || names[0] != "alpha" || len(cases) != 1 || cases[0]["alpha"] != "10" {
+			t.Errorf("header %s: names = %q, cases = %q, err = %v, want alpha=10", header, names, cases, err)
+		}
+	}
+}
+
 // A quoted field carrying a comma is one value, not two columns. This is the
 // divergence the GUI's own splitter used to introduce: the same text has to mean
 // the same sweep whichever surface it was pasted or loaded into.

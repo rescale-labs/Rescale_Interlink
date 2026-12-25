@@ -66,6 +66,14 @@ func TestDecodeJobFileReportsIgnoredFields(t *testing.T) {
 	}
 }
 
+// A job file saved with a byte order mark reads as the same file without one.
+func TestDecodeJobFileWithAByteOrderMark(t *testing.T) {
+	req, ignored, err := decodeJobFile(writeTempFile(t, "job.json", "\ufeff"+`{"name": "ws-job", "cidrRuel": "x"}`))
+	if err != nil || req.Name != "ws-job" || len(ignored) != 1 || ignored[0] != "cidrRuel" {
+		t.Errorf("decodeJobFile returned %+v, ignored %v, %v, want ws-job and the ignored cidrRuel", req, ignored, err)
+	}
+}
+
 func TestDecodeJobFileErrors(t *testing.T) {
 	t.Run("missing file", func(t *testing.T) {
 		if _, _, err := decodeJobFile(filepath.Join(t.TempDir(), "absent.json")); err == nil {

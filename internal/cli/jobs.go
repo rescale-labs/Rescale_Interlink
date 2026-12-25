@@ -2,6 +2,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -561,6 +562,8 @@ func decodeJobFile(path string) (*models.JobRequest, []string, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to read job file: %w", err)
 	}
+	// An editor can have saved the file with a byte order mark first.
+	fileData = bytes.TrimPrefix(fileData, []byte("\ufeff"))
 
 	var req models.JobRequest
 	if err := json.Unmarshal(fileData, &req); err != nil {

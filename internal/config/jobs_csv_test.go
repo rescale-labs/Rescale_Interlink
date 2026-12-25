@@ -62,6 +62,16 @@ func TestLoadJobsCSV(t *testing.T) {
 			},
 		},
 		{
+			name:    "byte order mark",
+			file:    writeFixtureCSV(t, "bom.csv", "\ufeff"+simpleJobsCSV),
+			wantLen: 2,
+			check: func(t *testing.T, jobs []models.JobSpec) {
+				if jobs[0].Directory != "./Run_1" {
+					t.Errorf("Job 0 directory = %q, want ./Run_1", jobs[0].Directory)
+				}
+			},
+		},
+		{
 			name:    "non-existent file",
 			file:    "nonexistent.csv",
 			wantErr: true,

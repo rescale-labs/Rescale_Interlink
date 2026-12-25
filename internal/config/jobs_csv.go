@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bufio"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
@@ -20,7 +21,12 @@ func LoadJobsCSV(path string) ([]models.JobSpec, error) {
 	}
 	defer file.Close()
 
-	reader := csv.NewReader(file)
+	buffered := bufio.NewReader(file)
+	// A spreadsheet can have saved the file with a byte order mark first.
+	if first, _ := buffered.Peek(len("\ufeff")); string(first) == "\ufeff" {
+		_, _ = buffered.Discard(len(first))
+	}
+	reader := csv.NewReader(buffered)
 	records, err := reader.ReadAll()
 	if err != nil {
 		return nil, fmt.Errorf("failed to read jobs CSV: %w", err)
