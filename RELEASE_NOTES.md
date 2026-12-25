@@ -12,6 +12,14 @@ Most of this release is fixes, but some of them change what a script or a routin
   [Windows: auto-download runs in your session](#windows-auto-download-runs-in-your-session).
   Auto-download that an earlier version started must be ended before this version can
   start it; see [Windows](#windows).
+- **macOS and Linux: end auto-download that was started from the command line.**
+  Auto-download that v4.9.8 started with `daemon run` and without `--ipc`, in the
+  background or not, leaves no record that this version can find: `daemon status` reports
+  no daemon, and starting auto-download adds a second one on the same jobs and folder. End
+  the earlier process before you start auto-download with this version. `ps ax | grep
+  rescale-int` lists the Interlink processes that are running; the earlier auto-download is
+  the one whose command line holds `daemon` and `run`. Auto-download started from the app is
+  found and stopped as before.
 - **Linux: the minimum is now GLIBC 2.28** (Red Hat/Rocky/Alma 8, Debian 10, Ubuntu 20.04
   or later). Ubuntu 18.04 is no longer supported.
 - **Auto-download names job folders after the job, and tags jobs differently.** A job's
@@ -81,6 +89,8 @@ Most of this release is fixes, but some of them change what a script or a routin
     0 included, and `daemon config set` refuses a relative folder, a `max_concurrent`
     outside 1–20, and a true/false setting given anything but true/false, yes/no, on/off
     or 1/0, in any case (`True` and `on` used to store false);
+  - `daemon run` stops with an error when its `--log-file` names a directory or cannot be
+    opened for writing; it used to run without that log, or rename what was there;
   - `pur run`, `pur resume` and a PUR run in the app refuse, before the run starts, two
     common input files that would be uploaded under one name, naming both; v4.9.8
     uploaded both;
@@ -257,7 +267,8 @@ existing `pur run` / `pur submit-existing` pipeline with resume, state and monit
 unchanged. The command `pur doe` prints for running the sweep names a state file of the
 sweep's own, the output's name with `.state` in place of `.csv`, and a note says so when
 that file already exists: a run with an earlier run's state file skips every case it
-records as done.
+records as done. `--cases-csv` gives the cases itself, so `pur doe` refuses it together with
+a `--method` other than `explicit`.
 
 In the GUI, **PUR → Create Parameter Sweep** builds the sweep with a live case preview,
 showing the case table, the first case's rendered command and tags, and any validation
@@ -394,6 +405,9 @@ paths and `id:<fileId>` references. `pur run` and `pur resume` take a folder in
   folder. Its final line counts them. It used to drop them silently.
 - `pur scan-files --json` prints only the JSON on standard output; if the scan fails,
   standard output is empty and the command exits 1.
+- `pur scan-files` says so when the `--root` folder does not exist.
+- A jobs CSV, a `--cases-csv` file and a `--job-file` that start with a byte order mark,
+  as Excel's "CSV UTF-8" writes, load.
 - `pur resume --dry-run` counts each job at the step the resume itself would start it at.
   A created job whose row does not ask for a submit counts as complete, where it was
   counted under `Need submit`; a job without an archive of its own, such as one whose
@@ -640,6 +654,11 @@ removed.
   after about 90 seconds of retries, with no error report, as for a wrong API key. A job
   creation it refused is recorded as failed, not as possibly created, so `pur resume`
   creates the job.
+- A job creation that never got a connection, because a proxy refused it, answered with
+  an error or never answered, or because the certificate is not trusted, is reported as
+  failed with the cause, not as possibly created, and `pur resume` creates the job.
+- The refusal of a platform address, and `config show`, name the address by its scheme,
+  host, port and path.
 - A download the storage service refuses names the storage request as the step that
   failed, and its cause gives the operation, the HTTP status, the error code and the
   request IDs that support needs. When S3 rejects a request's signature and its answer
@@ -742,6 +761,15 @@ removed.
   `pur resume`, and in the app to a folder upload, **New Folder** and a PUR run's upload
   folder. `folders create` and `folders upload-dir` used to pass on the platform's own
   error text.
+- When the platform does not accept a folder's name, `folders upload-dir` says so in plain
+  words, names the local folder and says that its files were not uploaded: `failed to
+  create folder <name>: the platform does not accept this folder name, so the files in
+  <path> were not uploaded and the upload is not complete: rename the folder, then upload
+  again` (`failed to create root folder: …` for the folder given itself). In the app this
+  applies to a folder inside the one uploaded. A `folders upload-dir` that ran to its end
+  with failures ends with `N upload failure(s), listed in the summary`.
+- `folders upload-dir` refuses an empty path, `.`, `..` and the top of a drive before it
+  contacts Rescale, and says what to give instead.
 - `folders upload-dir` names each failed file relative to the uploaded folder, also when
   the folder was given through a link or as a relative path, where it could print a path
   climbing out of it (`../../…`).
@@ -773,6 +801,9 @@ removed.
 - `folders download-dir --dry-run` decides about each file as the download does: with `--merge`
   a local file of another size counts under `Would overwrite`, and a link in a file's place
   under `Would fail`.
+- `folders download-dir` says so when its output path is a file, also with `--dry-run`,
+  which then exits 1: `cannot download into <path>: it is a file, not a folder; give
+  another output folder with --outdir`.
 - Answering Skip for a subfolder in `folders download-dir` leaves out everything that is in it
   and asks about none of it; its files count under `Files skipped`. They used to be downloaded
   all the same. Remote folders of one name in one place share a local folder, so the question
@@ -867,6 +898,9 @@ row. Contributed by @bdobrzelecki-rescale ([PR #64](https://github.com/rescale-l
 
 ### Auto-download reliability
 
+- `daemon run` refuses a `--log-file` that names a directory, whose folder cannot be
+  created or that cannot be opened for writing, and leaves what is at that path as it is.
+  Auto-download started from the app or the tray runs without a log file in that case.
 - A daemon that breaks now reports it on every surface (GUI Setup tab, CLI status, logs)
   instead of silently going idle, and the staleness of the last error is shown.
 - A failed download is retried after 5, 10, 20 and then 30 minutes instead of on every

@@ -486,8 +486,8 @@ failure:
   could not be read, or the folder you upload is gone when the scan starts or ends, and
   when you cancel it before every file was uploaded. A cancel ends as `files upload`'s
   does, without the count while the command is still looking for files or creating folders;
-  after an earlier failure the error is `upload cancelled after an earlier failure: N file(s) failed to
-  upload`, where N leaves out the files the cancel cut off. A cancel while the upload's
+  after an earlier failure the error is `upload cancelled after an earlier failure: N upload failure(s),
+  listed in the summary`, where N leaves out the files the cancel cut off. A cancel while the upload's
   own folder is looked up or created, or with `--sequential` its subfolders, ends with
   that step's error.
 - `folders download-dir` fails when any file failed, including a file conflict it
@@ -627,7 +627,8 @@ layer can retry safely. It is reported as `job may have been created: "<name>"`
 with the instruction to check the platform for a job of that name before creating
 it again. This applies to `jobs submit` as much as to PUR; PUR additionally
 records the job so a later resume will not recreate it on its own (see
-[`pur run`](#pur-run)).
+[`pur run`](#pur-run)). A create that never got a connection, for example because a
+proxy refused it, is not such a case: it is reported as failed, with the cause.
 
 ### Rate limit notices
 
@@ -661,7 +662,8 @@ daemon runs in the foreground, and a file only when `--log-file` names one.
 `--log-file` is empty by default, so a daemon started without it writes no log
 file at all. Auto-download started from the Interlink app or the tray is given
 `--log-file` with `daemon.log` in the log folder (`~/.config/rescale/logs`, or
-`%LOCALAPPDATA%\Rescale\Interlink\logs` on Windows).
+`%LOCALAPPDATA%\Rescale\Interlink\logs` on Windows). If that file cannot be opened for
+writing, it runs without one.
 
 ## Quick Start
 
@@ -1424,6 +1426,11 @@ rescale-int folders list --folder-id abc123
 #### folders upload-dir
 Upload entire directory to a folder
 
+The folder on Rescale gets the last name of the path you give: `./data/` becomes `data`, and
+a symbolic link keeps its own name. An empty path, or one that ends in no name (`.`, `..`,
+`link/..`, or the top of a drive such as `/` or `C:\`), is refused before anything is sent:
+give the folder by a path that ends in its name, such as `../my_project`.
+
 ```bash
 rescale-int folders upload-dir <directory> [flags]
 ```
@@ -1456,6 +1463,13 @@ upload cannot create a folder for that reason, it fails with `Error: failed to c
 root folder: a folder of that name already exists in this location, possibly in Trash
 (…)`, or, for a subfolder, with `failed to create folder <name>: a folder of that
 name …`.
+
+When the platform does not accept a folder's name, the upload fails with `failed to
+create folder <name>: the platform does not accept this folder name, so the files in
+<path> were not uploaded and the upload is not complete: rename the folder, then upload
+again` (`failed to create root folder: …` for the folder given itself). By default the
+files already found for folders already created are still uploaded; with `--sequential`
+nothing is.
 
 **Symbolic links:** a link is followed wherever it points. A link that leads back into the
 folder being uploaded or into a folder containing it, a broken link, and on Windows a
@@ -1565,7 +1579,9 @@ by the same names, and a later `--merge` finds the files under them.
 when it runs. With `--merge`, a local file of another size counts under
 `Would overwrite: … (already exist with another size)`, and a file the download would
 refuse, for its name or for a link in its place, under `Would fail`. The preview itself
-exits `0`.
+exits `0`, unless the output path is a file: that is refused with `cannot download into
+<path>: it is a file, not a folder; give another output folder with --outdir`, as in a
+download.
 
 `--overwrite` replaces an existing file even when its size already matches. A
 file conflict that cannot be resolved counts as a failed file and prints its
@@ -2150,7 +2166,7 @@ The daemon automatically loads settings from the config file. CLI flags override
 - `--state-file string` - Path to daemon state file (default `~/.config/rescale/daemon-state.json` on macOS/Linux, `%LOCALAPPDATA%\Rescale\Interlink\state\daemon-state.json` on Windows)
 - `--use-job-id` - Name output directories `job_<id>` instead of the (sanitized) job name. When using the job name (the default), the job ID is written to a `.jobid` file inside each job folder; if a same-named folder already exists for a different job, the job ID is appended (`<name>_<id>`), and a folder an earlier version named `<name>_<first six characters of the ID>` is reused
 - `--once` - Run once and exit (useful for cron jobs)
-- `--log-file string` - Path to log file (empty = stdout). Each line of the file is the time, the level, the stage and the message, followed by the entry's fields, sorted, as `key=value` (for example `job_id=…`)
+- `--log-file string` - Path to log file (empty = stdout). A path that names a directory, whose folder cannot be created or that cannot be opened for writing is refused. Each line of the file is the time, the level, the stage and the message, followed by the entry's fields, sorted, as `key=value` (for example `job_id=…`)
 - `--background` - Run in background mode (macOS/Linux only; on Windows it fails and says to start auto-download from the Interlink app, or to run `daemon run` without `--background`)
 - `--ipc` - Enable IPC server for GUI/CLI control
 
@@ -2848,7 +2864,8 @@ PUR (Parallel Upload and Run) provides batch job submission with pipeline manage
 `pur make-dirs-csv`, `pur scan-files` and `pur doe` write this CSV, and
 `pur plan`, `pur run`, `pur resume` and `pur submit-existing --jobs-csv` read it:
 one row per job, with a header row naming the columns. Column names are matched
-case-insensitively. (`pur submit-existing --ids` reads no CSV, and
+case-insensitively. A byte order mark at the start of the file, as Excel's "CSV UTF-8"
+writes, is ignored. (`pur submit-existing --ids` reads no CSV, and
 `pur scan-files` without both `--template` and `--output` only prints a summary.)
 
 The CSV is saved whole or not at all, by these commands and by the app: the rows are
@@ -3188,7 +3205,7 @@ shipped as literal text.
 - `--job-name-template string` - Case name template (default `"{{__base}}_{{__index}}"`)
 - `--tag-template stringArray` - Per-case Rescale job tag, e.g. `"alpha={{alpha}}"` (repeatable)
 - `--base-file-ids string` - Comma-separated IDs of already-uploaded input files shared by every case
-- `--cases-csv string` - CSV of explicit cases, one column per parameter (selects `--method explicit` unless `--method` is given)
+- `--cases-csv string` - CSV of explicit cases, one column per parameter (selects `--method explicit`; any other `--method` beside it is refused)
 - `--preview` - Show the generated cases without writing a CSV
 - `--preview-limit int` - How many cases to list; 0 lists all of them (default 20)
 
@@ -3306,7 +3323,7 @@ rescale-int pur doe --template base.csv --output sweep.csv --cases-csv cases.csv
 The `--cases-csv` file is read as ordinary CSV: its header names the parameters,
 values may be quoted to carry embedded commas, and a row whose field count does
 not match the header is an error naming the line rather than a silently dropped
-case. The file is bounded at 4 MiB.
+case. The file is bounded at 4 MiB. A byte order mark at its start is ignored.
 
 #### pur plan
 Validate job pipeline without executing

@@ -382,7 +382,7 @@ Two further filters run ahead of `IsReportable()` on the CLI and daemon path, in
   usage error is also refused by `IsReportable()` itself, so the GUI does not offer a report
   for one either (for example "No files found in the selected paths").
 - **Aggregate roll-ups** — the batch summary a command returns after it has already
-  reported each failure item by item (`N file(s) failed to upload`,
+  reported each failure item by item (`N upload failure(s), listed in the summary`,
   `N of M job(s) failed`, and similar). Reporting the roll-up as well would duplicate
   diagnostics that carry no additional detail.
 
