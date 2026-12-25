@@ -3,9 +3,11 @@ package daemon
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,6 +41,21 @@ type DaemonLogConfig struct {
 
 	// BufferSize is the number of log entries to keep in memory for IPC
 	BufferSize int
+}
+
+// CheckLogFile returns why a DaemonLogWriter could not log to path, if it could
+// not. The writer itself would not say: it renames what it cannot open, a
+// folder too, to put its file there, and drops the entries it cannot write. As
+// the writer would, this makes the file and its folder where they are missing.
+func CheckLogFile(path string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return fmt.Errorf("cannot create the log file's folder: %w", err)
+	}
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+	if err != nil {
+		return fmt.Errorf("cannot write the log file: %w", err)
+	}
+	return file.Close()
 }
 
 // NewDaemonLogWriter creates a new daemon log writer.

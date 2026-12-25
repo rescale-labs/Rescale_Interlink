@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -137,6 +138,48 @@ func TestDaemonRunRefusesBeforeItChangesAnything(t *testing.T) {
 				t.Errorf("the refused start saved an error report to %s", saved)
 			}
 		})
+	}
+}
+
+// 'daemon run' refuses a --log-file it cannot log to, also for the daemon that
+// --background would start, and leaves what stands at that path as it is. The
+// poll interval is invalid, so a run that skips the check fails on it instead.
+func TestDaemonRunRefusesALogFileItCannotWrite(t *testing.T) {
+	home := isolateDaemonHome(t)
+	keepDaemonRunGlobals(t)
+	origDaemonize := daemonize
+	daemonize = func([]string) error { t.Error("daemon run --background started a daemon"); return nil }
+	t.Cleanup(func() { daemonize = origDaemonize })
+	folder, missing := filepath.Join(home, "logs"), filepath.Join(home, "missing")
+	readOnly, file := filepath.Join(home, "read-only"), filepath.Join(home, "file")
+	if err := errors.Join(os.Mkdir(folder, 0o700), os.Mkdir(readOnly, 0o500), os.WriteFile(file, nil, 0o400)); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ logFile, want string }{
+		{folder, "--log-file " + folder + " names a directory; give the path of the file to write"},
+		{missing + "/", "names a directory"},
+		{filepath.Join(file, "x.log"), "cannot create the log file's folder"},
+		{filepath.Join(readOnly, "x.log"), "cannot write the log file"},
+		{file, "cannot write the log file"},
+	} {
+		if os.Geteuid() == 0 && strings.HasPrefix(tc.want, "cannot write") {
+			continue // root can write everywhere
+		}
+		for _, args := range [][]string{nil, {"--background"}} {
+			_, err := runDaemonCommand(t, newDaemonRunCmd(), append(args, "--log-file", tc.logFile, "--poll-interval", "1s", "--download-dir", home)...)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("daemon run %v --log-file %s: %v, want an error containing %q", args, tc.logFile, err, tc.want)
+			}
+			if saved := reporting.HandleCLIError(err, "cli", "rescale-int daemon run"); saved != "" {
+				t.Errorf("--log-file %s: the refusal saved an error report to %s", tc.logFile, saved)
+			}
+		}
+	}
+	if info, err := os.Stat(folder); err != nil || !info.IsDir() {
+		t.Errorf("the folder given as the log file: %v, %v; want it left in place", info, err)
+	}
+	if _, err := os.Stat(missing); !os.IsNotExist(err) {
+		t.Errorf("a refused --log-file made the folder %s", missing)
 	}
 }
 

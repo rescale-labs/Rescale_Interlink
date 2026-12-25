@@ -206,6 +206,9 @@ Examples:
 			if err := config.CheckMaxConcurrent(maxConcurrent, "--max-concurrent"); err != nil {
 				return reporting.UsageError(err)
 			}
+			if namesDirectory(logFile) {
+				return reporting.UsageError(fmt.Errorf("--log-file %s names a directory; give the path of the file to write", logFile))
+			}
 
 			// Early startup logging for debugging Windows subprocess launch issues.
 			// This writes to a file BEFORE the logger is fully initialized.
@@ -258,6 +261,13 @@ Examples:
 			// reads credentials / state / logs.
 			config.RunStartupMigrations(nil)
 			logStartup()
+
+			// The parent of a background daemon checks too: no one sees its child's refusal.
+			if logFile != "" {
+				if err := daemon.CheckLogFile(logFile); err != nil {
+					return reporting.UsageError(err)
+				}
+			}
 
 			// Create daemon-specific logger with log buffer for IPC streaming.
 			// The logWriter captures logs for both console output and IPC retrieval.

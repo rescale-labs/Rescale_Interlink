@@ -54,7 +54,13 @@ func Start(conf *config.DaemonConfig) error {
 	if err := os.MkdirAll(logs, 0700); err != nil {
 		WriteStartupLog("WARNING: Could not create logs directory: %v", err)
 	}
-	return launch(cli, "daemon", "run", "--ipc", "--log-file", filepath.Join(logs, config.DaemonLogName))
+	logFile := filepath.Join(logs, config.DaemonLogName)
+	if err := CheckLogFile(logFile); err != nil {
+		// 'daemon run' would refuse the file where no one sees it.
+		WriteStartupLog("WARNING: The daemon runs without a log file: %v", err)
+		return launch(cli, "daemon", "run", "--ipc")
+	}
+	return launch(cli, "daemon", "run", "--ipc", "--log-file", logFile)
 }
 
 // cliPath is the rescale-int that runs the daemon: on Windows the one beside

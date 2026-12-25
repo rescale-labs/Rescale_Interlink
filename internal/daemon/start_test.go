@@ -97,4 +97,16 @@ func TestStartLeavesDaemonConfToTheDaemon(t *testing.T) {
 	if info, err := os.Stat(config.LogDirectory()); err != nil || info.Mode().Perm() != 0o700 {
 		t.Errorf("log folder: %v, %v; want it made, private", info, err)
 	}
+
+	// A log file that 'daemon run' would refuse does not keep the daemon from starting.
+	logFile := filepath.Join(config.LogDirectory(), config.DaemonLogName)
+	if err := errors.Join(os.RemoveAll(logFile), os.Mkdir(logFile, 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	if err := Start(conf); err != nil {
+		t.Fatalf("Start with a folder where the log file belongs: %v", err)
+	}
+	if want := []string{exe, "daemon", "run", "--ipc"}; !slices.Equal(got, want) {
+		t.Errorf("with a folder where the log file belongs, Start ran %q, want %q", got, want)
+	}
 }
