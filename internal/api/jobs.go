@@ -26,9 +26,10 @@ var ErrJobMayExist = errors.New("job may have been created")
 func (c *Client) CreateJob(ctx context.Context, jobReq models.JobRequest) (*models.JobResponse, error) {
 	jobReq.NormalizeAutomations() // Ensure environmentVariables is always present
 	live := ctx.Err() == nil
+	ctx = withConnectionRecord(ctx)
 	resp, err := c.doRequest(ctx, "POST", "/api/v3/jobs/", jobReq)
 	if err != nil {
-		if isAmbiguousDelivery(live, err) {
+		if isAmbiguousDelivery(live, err) && !neverConnected(ctx) {
 			ended := "the connection failed before it answered"
 			if ctx.Err() != nil {
 				// The caller walked away mid-flight. The platform still had the

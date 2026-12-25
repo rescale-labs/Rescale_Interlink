@@ -8,10 +8,12 @@ import (
 	"log"
 	"net"
 	nethttp "net/http"
+	"net/http/httptrace"
 	neturl "net/url"
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/hashicorp/go-retryablehttp"
@@ -144,11 +146,35 @@ func createsPlatformRecord(method, path string) bool {
 	return false
 }
 
-// requestNeverLeft reports that a transport failure happened before the request
-// could reach the platform, so nothing can have acted on it.
+// connectionRecordKey marks a context that records whether its API call was
+// ever handed a connection.
+type connectionRecordKey struct{}
+
+// withConnectionRecord returns a context for one API call that keeps the record
+// neverConnected reads.
+func withConnectionRecord(ctx context.Context) context.Context {
+	connected := new(atomic.Bool)
+	return httptrace.WithClientTrace(
+		context.WithValue(ctx, connectionRecordKey{}, connected),
+		&httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { connected.Store(true) }})
+}
+
+// neverConnected reports that no attempt of the call made with ctx, from
+// withConnectionRecord, was handed a connection. The transport hands one over
+// only when it can carry the request, after a proxy's tunnel and the TLS
+// handshake, so such a call sent nothing, whatever its error says. It decides
+// how a failed create is reported, not whether it is sent again.
+func neverConnected(ctx context.Context) bool {
+	connected, ok := ctx.Value(connectionRecordKey{}).(*atomic.Bool)
+	return ok && !connected.Load()
+}
+
+// requestNeverLeft reports that a transport failure's error alone shows that it
+// happened before the request could reach the platform, so nothing can have
+// acted on it. It decides whether a create is sent again.
 //
 // A dial that never connected, a name that never resolved and a proxy that
-// refused the tunnel are the three cases that say so. Everything else — a
+// refused its credentials are the three cases that say so. Everything else — a
 // timeout, a reset, a connection closed with no response — leaves it unknown
 // whether the platform received the request and acted on it, which for a create
 // means a retry can mint a duplicate.
@@ -179,7 +205,8 @@ func proxyRefusedCredentials(err error) bool {
 //
 // live is whether the caller's context was still alive when the request was
 // handed over: a call that started on a dead context sent nothing. From there
-// on only what requestNeverLeft accepts is proof that nothing was delivered.
+// on it goes by the error, and only what requestNeverLeft accepts is proof that
+// nothing was delivered; neverConnected knows of more such calls.
 // A cancellation or deadline arriving mid-flight is
 // not: it cannot be told from one that arrives after the platform already acted,
 // so it is reported as possible delivery rather than a plain cancellation. That

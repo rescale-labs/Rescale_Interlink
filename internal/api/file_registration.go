@@ -41,16 +41,24 @@ var errRecordUnconfirmed = errors.New("the platform accepted the request but its
 // would leave a second record describing the same uploaded bytes, which nothing
 // tracks and the caller never learns about, since it keeps only the ID of the
 // last response.
+//
+// A request that never got a connection goes the same way, though it created
+// nothing: the lookup's own retries outlast a proxy that fails for a moment,
+// and the file is then registered. Where they do not, it is a plain failure.
 func (c *Client) RegisterFile(ctx context.Context, fileReq *models.CloudFileRequest) (*models.CloudFile, error) {
 	sent := time.Now()
+	requests := withConnectionRecord(ctx) // for the registrations alone, all of them; a lookup does not count
 
 	for attempt := 1; ; attempt++ {
 		live := ctx.Err() == nil
-		file, err := c.registerFileOnce(ctx, fileReq)
+		file, err := c.registerFileOnce(requests, fileReq)
 		if err == nil || !isAmbiguousDelivery(live, err) {
 			return file, err
 		}
 		if ctx.Err() != nil {
+			if neverConnected(requests) {
+				return nil, err
+			}
 			// The caller ended the call after the request was handed over.
 			// Confirming what the platform did with it needs the context that
 			// just died, so the record may exist and this call cannot find out.
@@ -61,6 +69,9 @@ func (c *Client) RegisterFile(ctx context.Context, fileReq *models.CloudFileRequ
 
 		existing, lookupErr := c.findRegisteredFile(ctx, fileReq, sent.Add(-registerReconcileWindow))
 		if lookupErr != nil {
+			if ctx.Err() == nil && neverConnected(requests) {
+				return nil, err
+			}
 			return nil, fmt.Errorf("registering %q failed and could not be confirmed: %w (registration error: %v)",
 				fileReq.Name, lookupErr, err)
 		}

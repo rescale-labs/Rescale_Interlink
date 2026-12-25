@@ -1,15 +1,19 @@
 package api
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	neturl "net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -759,6 +763,273 @@ func TestCreateJobDoesNotClaimAJobItNeverSent(t *testing.T) {
 			t.Errorf("error %q claims a job may exist for a request the proxy refused", err)
 		}
 	})
+}
+
+// throughTunnel returns a client of server that goes through a local proxy. The
+// proxy counts its CONNECTs from 1, answers those that refuse names with 503 and
+// tunnels the others.
+func throughTunnel(t *testing.T, server *httptest.Server, refuse func(connect int32) bool) *http.Client {
+	t.Helper()
+
+	var connects int32
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		if refuse(atomic.AddInt32(&connects, 1)) {
+			_, _ = io.WriteString(conn, "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n")
+			return
+		}
+		upstream, err := net.Dial("tcp", server.Listener.Addr().String())
+		if err != nil {
+			return
+		}
+		defer upstream.Close()
+		_, _ = io.WriteString(conn, "HTTP/1.1 200 Connection established\r\n\r\n")
+		go func() { _, _ = io.Copy(upstream, conn) }()
+		_, _ = io.Copy(conn, upstream)
+	}))
+	t.Cleanup(proxy.Close)
+	proxyURL, _ := neturl.Parse(proxy.URL)
+	client := server.Client()
+	client.Transport.(*http.Transport).Proxy = http.ProxyURL(proxyURL)
+	return client
+}
+
+// claimsNothing creates a job and registers a file through client, each with a
+// context of its own from newContext, and fails the test unless both fail with
+// cause and neither is reported as something that may exist.
+func claimsNothing(t *testing.T, client *Client, newContext func() context.Context, cause string) {
+	t.Helper()
+
+	_, err := client.CreateJob(newContext(), models.JobRequest{Name: "Run_17"})
+	if err == nil || errors.Is(err, ErrJobMayExist) || !strings.Contains(err.Error(), cause) {
+		t.Errorf("CreateJob() error = %v, want a plain failure for %q: nothing was sent", err, cause)
+	}
+	_, err = client.RegisterFile(newContext(), storedAt("Run_17.tar.gz", 4096, "uploads/mine.tar.gz"))
+	if err == nil || strings.Contains(err.Error(), "could not be confirmed") || !strings.Contains(err.Error(), cause) {
+		t.Errorf("RegisterFile() error = %v, want a plain failure for %q: nothing was sent", err, cause)
+	}
+}
+
+// TestCreateThatNeverGotAConnectionClaimsNothing covers a proxy or a
+// certificate that ends every attempt before there is a connection to send the
+// request on. Nothing can have been created then, so neither a job nor a file's
+// record is reported as one that may exist. Each cause is one that only a client
+// that got as far as the proxy can meet.
+func TestCreateThatNeverGotAConnectionClaimsNothing(t *testing.T) {
+	listen := func() net.Listener {
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatalf("listen: %v", err)
+		}
+		t.Cleanup(func() { _ = listener.Close() })
+		return listener
+	}
+	through := func(proxy net.Listener) *http.Client {
+		return &http.Client{Transport: &http.Transport{
+			Proxy: http.ProxyURL(&neturl.URL{Scheme: "http", Host: proxy.Addr().String()}),
+			// Bounds the wait for the answer alone: the CONNECT is sent first.
+			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+				conn, err := new(net.Dialer).DialContext(ctx, network, addr)
+				if err == nil {
+					err = conn.SetReadDeadline(time.Now().Add(20 * time.Millisecond))
+				}
+				return conn, err
+			},
+		}}
+	}
+	closed, silent := listen(), listen()
+	_ = closed.Close()
+	asked := make(chan string, 1) // the method of the first request silent, which never answers, is sent
+	go func() {
+		conn, err := silent.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		if r, err := http.ReadRequest(bufio.NewReader(conn)); err == nil {
+			asked <- r.Method
+			_, _ = io.Copy(io.Discard, conn) // until the client gives up
+		}
+	}()
+
+	handler := newCountingHandler()
+	server := httptest.NewUnstartedServer(handler)
+	server.Config.ErrorLog = log.New(io.Discard, "", 0) // it reports each refused handshake
+	server.StartTLS()
+	defer server.Close()
+	untrusting := throughTunnel(t, server, func(int32) bool { return false })
+	untrusting.Transport.(*http.Transport).TLSClientConfig = nil
+
+	for _, tc := range []struct {
+		name  string
+		inner *http.Client
+		cause string
+		asked <-chan string // where a proxy that never answers reports what it was sent
+	}{
+		{"the proxy refuses the connection", through(closed), "proxyconnect", nil},
+		{"the proxy answers 403 to CONNECT", throughProxy(t, "403 Forbidden", new(int32)), ": Forbidden", nil},
+		{"the proxy never answers", through(silent), "i/o timeout", asked},
+		{"the certificate is not trusted", untrusting, "failed to verify certificate", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			claimsNothing(t, newRetryingTestClientVia(t, "https://platform.rescale.test", tc.inner), context.Background, tc.cause)
+			if tc.asked == nil {
+				return
+			}
+			select {
+			case method := <-tc.asked:
+				if method != http.MethodConnect {
+					t.Errorf("the proxy was sent a %s, want a CONNECT", method)
+				}
+			case <-time.After(10 * time.Second):
+				t.Error("the proxy was sent nothing")
+			}
+		})
+	}
+}
+
+// TestCreateGivenUpBeforeItsConnectionClaimsNothing is the same for a caller who
+// cancels while the proxy, which has the CONNECT, is still to answer it.
+func TestCreateGivenUpBeforeItsConnectionClaimsNothing(t *testing.T) {
+	arrived, release := make(chan struct{}), make(chan struct{})
+	proxy := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		select {
+		case arrived <- struct{}{}:
+			<-release
+		case <-release:
+		}
+	}))
+	t.Cleanup(proxy.Close)
+	t.Cleanup(func() { close(release) })
+	proxyURL, _ := neturl.Parse(proxy.URL)
+	inner := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(proxyURL)}}
+
+	claimsNothing(t, newRetryingTestClientVia(t, "https://platform.rescale.test", inner), func() context.Context {
+		ctx, cancel := context.WithCancel(context.Background())
+		go func() { <-arrived; cancel() }()
+		return ctx
+	}, context.Canceled.Error())
+}
+
+// TestCreateJobRefusedByAProxyFailsAtOnce covers a proxy that answers CONNECT
+// with an error: the job is reported as plainly failed, with the proxy's answer,
+// and the caller learns it from the first attempt rather than after retries.
+func TestCreateJobRefusedByAProxyFailsAtOnce(t *testing.T) {
+	var connects int32
+	client := newRetryingTestClientVia(t, "https://platform.rescale.test", throughProxy(t, "403 Forbidden", &connects))
+
+	_, err := client.CreateJob(context.Background(), models.JobRequest{Name: "Run_17"})
+	if err == nil || !strings.HasSuffix(err.Error(), ": Forbidden") {
+		t.Errorf("CreateJob() error = %v, want the proxy's answer", err)
+	}
+	if errors.Is(err, ErrJobMayExist) {
+		t.Errorf("error %q claims a job may exist for a request the proxy refused", err)
+	}
+	if got := atomic.LoadInt32(&connects); got != 1 {
+		t.Errorf("the proxy saw %d CONNECTs, want 1", got)
+	}
+}
+
+// TestRegisterFileOutlastsAProxyFailure covers a proxy that fails once, after a
+// file's upload is complete: the registration is sent again, after a lookup, and
+// the upload is not lost.
+func TestRegisterFileOutlastsAProxyFailure(t *testing.T) {
+	const register, lookup = "POST /api/v3/files/", "GET /api/v3/folders/folder-1/contents/search/"
+	handler := newCountingHandler()
+	handler.on(register, func(w http.ResponseWriter, r *http.Request) {
+		if got := handler.count(lookup); got != 1 {
+			t.Errorf("the registration was sent again after %d lookups, want 1", got)
+		}
+		writeJSON(t, w, map[string]any{"id": "file-new", "name": "Run_17.tar.gz"})
+	})
+	handler.on(lookup, func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(t, w, map[string]any{"results": []map[string]any{}})
+	})
+	server := httptest.NewTLSServer(handler)
+	defer server.Close()
+
+	client := newRetryingTestClientVia(t, server.URL, throughTunnel(t, server, func(n int32) bool { return n == 1 }))
+
+	file, err := client.RegisterFile(context.Background(), storedAt("Run_17.tar.gz", 4096, "uploads/mine.tar.gz"))
+	if err != nil || file.ID != "file-new" {
+		t.Errorf("RegisterFile() = %+v, %v; want the file registered after the proxy recovered", file, err)
+	}
+	if got := handler.count(register); got != 1 {
+		t.Errorf("the platform received %d registrations, want 1", got)
+	}
+}
+
+// TestRegisterFileRemembersADeliveredRequest covers a registration whose answer
+// was lost and that the lookup did not find, followed by one the proxy refused:
+// the first may still have made the record, so the failure is not a plain one.
+func TestRegisterFileRemembersADeliveredRequest(t *testing.T) {
+	handler := newCountingHandler()
+	handler.on("POST /api/v3/files/", dropAfterRequest)
+	handler.on("GET /api/v3/folders/folder-1/contents/search/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Connection", "close") // the next request needs a tunnel of its own
+		writeJSON(t, w, map[string]any{"results": []map[string]any{}})
+	})
+	server := httptest.NewTLSServer(handler)
+	defer server.Close()
+
+	client := newRetryingTestClientVia(t, server.URL, throughTunnel(t, server, func(n int32) bool { return n > 2 }))
+
+	_, err := client.RegisterFile(context.Background(), storedAt("Run_17.tar.gz", 4096, "uploads/mine.tar.gz"))
+	if err == nil || !strings.Contains(err.Error(), "could not be confirmed") {
+		t.Errorf("RegisterFile() error = %v, want it to say that the record could not be confirmed", err)
+	}
+	if got := handler.count("POST /api/v3/files/"); got != 1 {
+		t.Errorf("the platform received %d registrations, want 1", got)
+	}
+}
+
+// TestRegisterFileDoesNotCountALookupAsSent covers a registration the proxy
+// refused whose lookup got through and failed: the lookup's connection carried
+// no registration, so the failure is the registration's own, a plain one.
+func TestRegisterFileDoesNotCountALookupAsSent(t *testing.T) {
+	const lookup = "GET /api/v3/folders/folder-1/contents/search/"
+	handler := newCountingHandler()
+	handler.on(lookup, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	})
+	server := httptest.NewTLSServer(handler)
+	defer server.Close()
+
+	client := newRetryingTestClientVia(t, server.URL, throughTunnel(t, server, func(n int32) bool { return n == 1 }))
+
+	_, err := client.RegisterFile(context.Background(), storedAt("Run_17.tar.gz", 4096, "uploads/mine.tar.gz"))
+	if err == nil || !strings.HasSuffix(err.Error(), ": Service Unavailable") || strings.Contains(err.Error(), "could not be confirmed") {
+		t.Errorf("RegisterFile() error = %v, want the proxy's answer to the registration alone", err)
+	}
+	if got := handler.count(lookup); got != 1 {
+		t.Errorf("the platform received %d lookups, want 1", got)
+	}
+}
+
+// TestRegisterFileReportsACancelDuringTheLookup covers a caller who cancels
+// while a registration that never got a connection is looked up: the error
+// carries the cancel, which is what ended the call.
+func TestRegisterFileReportsACancelDuringTheLookup(t *testing.T) {
+	arrived, release := make(chan struct{}), make(chan struct{})
+	handler := newCountingHandler()
+	handler.on("GET /api/v3/folders/folder-1/contents/search/", stallAfterRequest(arrived, release))
+	server := httptest.NewTLSServer(handler)
+	t.Cleanup(server.Close)
+	t.Cleanup(func() { close(release) })
+
+	client := newRetryingTestClientVia(t, server.URL, throughTunnel(t, server, func(n int32) bool { return n == 1 }))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { <-arrived; cancel() }()
+
+	_, err := client.RegisterFile(ctx, storedAt("Run_17.tar.gz", 4096, "uploads/mine.tar.gz"))
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("RegisterFile() error = %v, want it to carry the cancel", err)
+	}
 }
 
 // writeJSON answers with a JSON body, failing the test rather than the request
