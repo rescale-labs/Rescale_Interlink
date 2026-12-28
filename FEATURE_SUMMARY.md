@@ -62,7 +62,7 @@ All production builds are compiled with `GOFIPS140=certified` (the CMVP-validate
 - An exclusive `<file>.upload.lock` lets one upload of a file at a time keep the resume record. Another upload of the same file, or one that finds a lock Interlink cannot judge, runs as a separate upload without resume and prints a notice that names the lock file
 - Each part has at least 10 minutes to upload, retries included, and proportionally longer when it is too large to cross the link at 32 KiB/s in that time
 - Symbolic links are followed, and a named pipe, device or socket is refused as a source
-- Every upload path checks completeness before committing and aborts rather than registering a partial object: the streaming default requires every part to be present, and `--pre-encrypt` additionally verifies the byte count and that the part or block sequence has no gaps (v4.9.9)
+- Every multi-part upload checks completeness before committing and aborts rather than registering a partial object: the streaming default requires every part to be present, and `--pre-encrypt` additionally verifies the byte count and that the part or block sequence has no gaps (v4.9.9)
 - Progress bars with transfer speed and ETA, including a retry label when a part is retried
 - S3 and Azure backends with seekable upload streams for retry
 - Per-file tags applied after upload with `--tags`

@@ -19,7 +19,9 @@ Most of this release is fixes, but some of them change what a script or a routin
   the earlier process before you start auto-download with this version. `ps ax | grep
   rescale-int` lists the Interlink processes that are running; the earlier auto-download is
   the one whose command line holds `daemon` and `run`. Auto-download started from the app is
-  found and stopped as before.
+  found and stopped as before, but it goes on running the earlier version's program although
+  the Setup tab shows the new one: click **Stop Auto-Download**, then **Start Auto-Download**,
+  once after the upgrade.
 - **Linux: the minimum is now GLIBC 2.28** (Red Hat/Rocky/Alma 8, Debian 10, Ubuntu 20.04
   or later). Ubuntu 18.04 is no longer supported.
 - **Auto-download names job folders after the job, and tags jobs differently.** A job's
@@ -43,6 +45,10 @@ Most of this release is fixes, but some of them change what a script or a routin
   A lock that an interrupted v4.9.9 upload leaves is cleared by the next upload of that
   file on the same machine once Interlink can tell that its owner has exited; on macOS, one
   left across a reboot needs the same check and deletion.
+- **Files uploaded with `--pre-encrypt`.** If you used `--pre-encrypt` with v4.9.8 or earlier
+  for a file of 1 GB or more, or for a file on a network drive, download that file and compare
+  it with your original, or upload it again. See
+  [Upload integrity](#upload-integrity-and-very-large-transfers).
 - **Exit codes.** These now exit 1 (most used to exit 0):
   - `folders upload-dir` and `pur run` when any item failed, and choosing Abort at a
     prompt, which now stops the batch, except in `files download` (see
@@ -61,7 +67,8 @@ Most of this release is fixes, but some of them change what a script or a routin
   - `jobs watch` when a job's last download pass failed or was cancelled;
   - `automations list` when the platform answers with an HTTP error, such as 401 or 403; a
     404 still lists no automations;
-  - every command that reads only flags, when its command line carries anything else, such
+  - every command outside compat mode that reads only flags, when its command line carries
+    anything else, such
     as the second file of `--files a.dat b.dat` or of an unquoted `--files *.dat`, or the
     `false` of `--overwrite false` (write `--overwrite=false`); such arguments used to be
     passed over, so the job got the first file only and the flag stayed on;
@@ -201,8 +208,7 @@ Most of this release is fixes, but some of them change what a script or a routin
   AWS profiles and shared config files no longer affect them.
 - **Removed:** the Org Code field of the job template (stored values are still honoured;
   see [Job template](#job-template-project-picker-and-coretype-aware-core-stepper)); the
-  File Browser's Shared Jobs tab, which never worked (#65); the app's `--mesa-doctor`
-  option (see [Windows](#windows)); and on Windows the service
+  app's `--mesa-doctor` option (see [Windows](#windows)); and on Windows the service
   controls in the app and the tray, and the `service install`, `start`, `stop`, `status`
   and `install-and-start` commands, which now exit 1 with a message saying that
   auto-download runs from the Interlink app or with `rescale-int daemon run`.
@@ -411,7 +417,9 @@ paths and `id:<fileId>` references. `pur run` and `pur resume` take a folder in
   used to accept inactive ones.
 - `make-dirs-csv` names each directory it skips, with the reason: one without a file
   matching `--validation-pattern`, or a `--part-dirs` project without the `--run-subpath`
-  folder. Its final line counts them. It used to drop them silently.
+  folder. Its final line counts them. It used to drop them silently. A `--part-dirs` folder
+  that holds no folder matching `--pattern` or, without `--run-subpath`, one that does not
+  exist, is still left out without a message: check the number of jobs it reports.
 - `pur scan-files --json` prints only the JSON on standard output; if the scan fails,
   standard output is empty and the command exits 1.
 - `pur scan-files` says so when the `--root` folder does not exist.
@@ -468,8 +476,7 @@ A failed listing is reported as an error instead of shown as an empty folder or 
 in My Library and My Jobs as in Legacy. In My Library and My Jobs, a search that finds
 nothing says "No files match your search." A search or a Refresh made right after
 opening a folder, clicking a breadcrumb or switching views acts on the folder the
-breadcrumb names, which shows that folder at once. The non-functional Shared Jobs tab was
-removed.
+breadcrumb names, which shows that folder at once.
 
 ### Transfers: cancellation and status accuracy (#24, #27, #28)
 
@@ -686,7 +693,7 @@ removed.
   too, the error is S3's refusal of the ranges, and it adds why the single request failed.
 - A command that fails at run time ends with its error and the report summary, without
   the command's usage text, which now follows only a mistake in the flags or arguments
-  typed. A mistyped `pur doe --param` or `--param-format` value shows the usage text and
+  typed, or a missing API key. A mistyped `pur doe --param` or `--param-format` value shows the usage text and
   saves no error report.
 - Error reports keep ordinary sentences that mention a key or a token, such as
   `Check your key and signing method.`, as written.
@@ -1089,9 +1096,9 @@ disk or a used-up quota in any display language, are classified as disk-full.
   [Before you upgrade](#before-you-upgrade)).
 - Pre-encrypted uploads (the optional pre-encrypt mode) of files of 1 GB or more could
   stop early while the file was still registered as complete, leaving a truncated object
-  in storage. Every upload path now verifies that all bytes and all parts arrived, in
-  order, immediately before a file is committed — and aborts rather than registering a
-  partial object. Interrupted pre-encrypted uploads no longer attempt an unsafe resume
+  in storage. Every multi-part upload now verifies that all its parts arrived, in order,
+  immediately before the file is committed — and aborts rather than registering a partial
+  object. Interrupted pre-encrypted uploads no longer attempt an unsafe resume
   that could mix two encryptions in one object.
 - Fixed a silent truncation in pre-encrypted uploads: a short read while encrypting the
   source file could commit a truncated object that every later size check agreed with.
@@ -1392,8 +1399,7 @@ release workflow refuses a tag that does not match the version in the source. Th
 release can now be built in GitHub Actions on AlmaLinux 8, with Go, Node.js, patchelf and
 the AppImage tools it downloads checked against pinned SHA-256 sums, and its system
 packages installed from the AlmaLinux and EPEL repositories. Every release asset, including
-the Windows zip, now has a `.sha256` file that `shasum -a 256 -c` accepts. On Windows, a
-failure to re-launch the GUI's helper process exits with an error instead of panicking.
+the Windows zip, now has a `.sha256` file that `shasum -a 256 -c` accepts.
 
 `make build-darwin-amd64`, and with it `make build-all`, builds on an Apple silicon Mac.
 make builds and packages one Windows binary: `build-windows-amd64-mesa`, which built the
@@ -1523,6 +1529,45 @@ The **Cores** control now steps through the core counts the selected coretype ac
   file, so a run that is then refused can leave an empty folder.
 - On a Linux computer several people use, if the app does not start, its message names a
   link that has to be removed.
+- In the app, fill in only one of **Include Patterns** and **Exclude Patterns** (PUR tab, and
+  Single Job with **Archive Directory**), and write the patterns without spaces:
+  `*.dat,*.csv`. With both fields filled in, only the include patterns are used, and
+  `config.csv` cannot be loaded afterwards: at its next start the app uses its default
+  settings, with the North America region and no proxy, and does not say so. To get your
+  settings back, quit the app before it saves anything (leaving a field in the PUR tab or
+  starting auto-download saves too, over your settings), remove the `include_pattern` or the
+  `exclude_pattern` line from `config.csv`, and start it again. A pattern typed after a
+  space, as in `*.dat, *.csv`, matches nothing until the app is restarted, so files can be
+  missing from the archive.
+- In the File Browser, **Download**, **Delete**, **Recover** and **Delete Permanently** work
+  on the selected items of the page on screen. Items selected on another page, or before a
+  search, are still counted, on **Download** and as "… selected" below the list, but left
+  out; the question that follows gives the right number. Finish one page before you go to
+  the next.
+- The PUR tab keeps **Common Input Files** and their options, the upload folder and **File
+  Tags** for the next batch until the app is closed. A batch opened with **Load Jobs File**
+  gets them too, and its pages do not show them. Restart the app before you load a jobs file
+  that should not have them.
+- Compat mode's `submit` does not upload the folder it is started in, as rescale-cli does: a
+  job gets only the input files named on the command line. Check a script that calls
+  `submit -i` before you move it over. See the CLI guide, "Compatibility Mode".
+- When a job creation is answered with `502`, `503` or `504`, the job may exist on the
+  platform all the same. Interlink reports it as failed, and `pur run` or `pur resume` with
+  that state file creates it again. Look for a job of that name on the platform first. If it
+  is there, it was created but not submitted, and its tags and project are not set: set them
+  on its page and submit it with `pur submit-existing --ids <job ID>`. Put the jobs that are
+  still to do in a jobs CSV of their own, with a new state file.
+- At a terminal, the progress display can wipe the last lines of a transfer, such as
+  `Successfully downloaded 2 file(s)` or the IDs of uploaded files. The exit code says
+  whether it worked, and `files list` shows the IDs.
+- In the Transfers tab, a finished folder transfer of one file can read "No files to upload"
+  or "No files to download", beside its count of one completed file. The file was
+  transferred.
+- On macOS and Linux, `daemon run --background` prints `Daemon started with PID …` also when
+  auto-download ends at once, for example without an API key. Check with `daemon status`.
+- A line in `daemon.conf` that cannot be read makes auto-download run with default settings,
+  without your download folder and name filters. After editing the file by hand, run
+  `daemon config show`, which names such a line.
 
 ### Documentation (#33)
 

@@ -344,7 +344,7 @@ auto-download can work with another account than the one the app shows.
 
 ## Error Reporting Privacy Model
 
-The `internal/reporting/` package provides safe serious-error reporting. Reports are generated only for genuine server-side failures — never for user-fixable problems.
+The `internal/reporting/` package provides safe serious-error reporting. Reports are meant for failures the user cannot settle, such as a server error. Some mistakes are not recognized as such and also save one, for example an unreadable `config.csv`. A report stays on this computer until you share it.
 
 ### What Gets Reported
 

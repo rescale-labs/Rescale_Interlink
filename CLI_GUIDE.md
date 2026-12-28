@@ -240,7 +240,9 @@ proxy_user,username
   wildcards, CIDRs) and is wired to the HTTP transport in `basic` and `ntlm`
   modes; it is also configurable from the GUI Setup tab. In `system` mode the
   bypass rules come from the environment's `NO_PROXY` instead, because that mode
-  chooses the proxy from the environment, as Go's own `ProxyFromEnvironment` does
+  chooses the proxy from the environment, as Go's own `ProxyFromEnvironment` does.
+  In `config.csv`, put a list that holds commas in quotes, as in
+  `no_proxy,"localhost,10.0.0.0/8"`: without them the file cannot be read
 - `proxy_port` defaults to `8080` when a host is configured without one
 - Setting `HTTPS_PROXY` while no `proxy_host` is configured fills in the host and
   port from that address, and switches `proxy_mode` from `no-proxy` to `system`.
@@ -329,7 +331,7 @@ With one, every other setting in the file is silently absent, the proxy among th
 and the worker counts are 0, which the `pur` commands above refuse. `config test` and
 `config show` report what is wrong with the file.
 
-**Note:** In the GUI, worker and tar settings are configured via the **PUR tab's Pipeline Settings** section (visible in both the scan step and the jobs-validated step). Tar options are also available in the **SingleJob tab** when using directory input mode. The `run_subpath` and `validation_pattern` are configured on the **PUR tab** scan step and persist to `config.csv` automatically.
+**Note:** In the GUI, worker and tar settings are configured via the **PUR tab's Pipeline Settings** section (visible in both the scan step and the jobs-validated step). Tar options are also available in the **SingleJob tab** when using directory input mode. The `run_subpath` and `validation_pattern` are configured on the **PUR tab** scan step and persist to `config.csv` automatically. Fill in only one of **Include Patterns** and **Exclude Patterns** there, separated by commas without spaces: the app saves both, and a `config.csv` that holds both does not load.
 
 ### Environment Variables
 
@@ -500,7 +502,8 @@ failure:
   cancelled run ends.
 - `jobs watch -j` fails when the job it was watching ends as anything other than
   `Completed` — `Failed`, `Stopped`, `Force Stopped` and `Terminated` all exit
-  non-zero, because none of them produced the result the job was asked for.
+  non-zero, because none of them produced the result the job was asked for. It also
+  fails when five status checks in a row fail.
   `jobs watch --newer-than` does not classify that way: it exits `0` once every
   job it discovered is terminal, whatever those statuses are, and also when the
   reference job has no newer jobs at all. In both modes a failed download pass is
@@ -588,7 +591,7 @@ count gets a line of its own, `retries left out since the last one logged: 29`, 
 daemon ends or when it logs another retry ten minutes or more later.
 
 **API calls** report every retry, including the first, in a different shape —
-`Retrying POST /api/v3/jobs/ in 2s (8 attempt(s) left)` — counting down the
+`Retrying POST https://platform.rescale.com/api/v3/jobs/ (status: 429) in 2s (9 attempt(s) left)` — counting down the
 attempts left rather than up. A call is retried at most 10 times after the first
 attempt (11 tries in all) and each backoff is capped at 30 seconds. A backoff of
 5 seconds or more is announced by the longer rate-limit notice described below
@@ -597,7 +600,11 @@ instead.
 Not everything is retried. A 4xx response other than 429 is returned to the
 caller unchanged, and so is a 5xx on a job creation or submission `POST`: those
 requests are not idempotent, so retrying one could create the job twice. The
-server's own error is reported instead. A proxy that refuses its credentials
+server's own error is reported instead. After a `502`, `503` or `504` on a job
+creation, look for a job of that name on the platform before you create it again:
+the answer can come from a gateway that stopped waiting while the platform went on.
+PUR records such a job as failed, and the next `pur run` or `pur resume` with that
+state file creates it again. A proxy that refuses its credentials
 (answering `407 Proxy Authentication Required`) is not retried either: the call
 fails at once. So does a transfer when the local disk is full or refuses to read or
 write a file; only a network drive that reports a timeout is tried again.
@@ -635,7 +642,7 @@ proxy refused it, is not such a case: it is reported as failed, with the cause.
 ### Rate limit notices
 
 Interlink rate-limits itself with a token bucket shared across processes by a
-coordinator. Three separate mechanisms produce output, and they mean different
+coordinator. Four separate mechanisms produce output, and they mean different
 things:
 
 - **A long retry backoff.** When a *retry* is about to sleep 5 seconds or more, the
@@ -650,6 +657,9 @@ things:
   reaches 60%, stops once it falls below 50%, and repeats at most once every 10
   seconds. Waits under 100ms never report at all. Short waits at low utilization
   are normal and stay silent.
+- **A pause the platform asked for.** After the platform refuses a call with HTTP 429,
+  later calls of that kind can wait until the pause is over and say so, for example
+  `Rate limited (cooldown): waiting ~12.0s for server-requested cooldown...`.
 - **Degraded mode.** If the coordinator is unreachable, each scope falls back to an
   emergency cap and says so once per transition, for example
   `Rate limit coordinator unavailable — user API calls capped at 0.25 req/s until it
@@ -1129,7 +1139,7 @@ rescale-int files download <file-id> [file-id...] [flags]
 - `-m, --max-concurrent int` - Maximum concurrent downloads, 1-20 (default 5). Actual concurrency adapts to file size within this cap
 - `-w, --overwrite` - Overwrite existing files without prompting
 - `-S, --skip` - Skip existing files of the same size without prompting
-- `-r, --resume` - Resume interrupted downloads without prompting
+- `-r, --resume` - Answer "continue" for every file that already exists, without prompting. The file on disk is removed and downloaded again, also when it is complete; see the note below. To finish an interrupted download of several files, use `--skip`
 - `--skip-checksum` - Do not fail on a checksum mismatch (not recommended). Verification still runs and a mismatch is reported as a warning; the file is kept instead of being moved aside. The file-size check is unaffected and still fails
 
 **Examples:**
@@ -1154,6 +1164,9 @@ only thing that raises it: a run interrupted before any plaintext was written
 leaves only `<file>.encrypted` and its sidecar, meets no prompt at all, and
 continues on its own from whatever the sidecar records. `--resume` answers
 "continue" up front so a command that does meet the prompt can run unattended.
+The file that raised the prompt is removed first, also when it is complete or you
+edited it, and downloaded again. To finish a download of several files that was cut
+short, use `--skip`: it keeps each file that has its full size and downloads the rest.
 
 What "continue" can actually reuse depends on how the file was stored. The format
 is read from the object's own metadata: `formatversion=1` marks per-part HKDF
@@ -1455,7 +1468,7 @@ rescale-int folders upload-dir <directory> [flags]
 - **Skip** (`-S`): Skip subfolders that already exist on Rescale. The root folder cannot be skipped — if it already exists, the upload is cancelled with an error
 - **Merge** (`-m`): Use existing folders and skip files that already exist
 - **Interactive mode (no flags)**: Prompts for conflict handling mode when a folder exists and, where files are checked, for each file that exists, one question at a time. **Merge (for all)** as the answer for the root folder skips existing files without a question, as `-m` does. An answer "for all" is the last question of its kind, and **Abort** is the last of all; the summary then lists every file that failed, with its reason
-- **Overwriting a file** uploads yours first and then deletes the one on Rescale. When yours cannot be read or its upload fails, the one on Rescale is kept and the file is listed as failed. When yours is uploaded and the platform does not confirm that the other is deleted, both may be there: the file's line says `uploaded, but the platform did not confirm that the remote file it replaces (ID …) is deleted, so both may be there:` with the reason, and the command exits `1`. The other is deleted only when the platform's answer to the upload names a new file. Where the remote folder holds two files of that name, one of them is replaced and the other stays. Only with `--sequential` and without `--check-conflicts`, when the platform refuses the upload because of its name (a refusal for another reason does not count, whatever the file is called), is the one on Rescale deleted first; when the upload then fails, the file's line ends with `(the existing remote file is already deleted, so upload this one again)`
+- **Overwriting a file** uploads yours first and then deletes the one on Rescale for good: it does not go to Trash. When yours cannot be read or its upload fails, the one on Rescale is kept and the file is listed as failed. When yours is uploaded and the platform does not confirm that the other is deleted, both may be there: the file's line says `uploaded, but the platform did not confirm that the remote file it replaces (ID …) is deleted, so both may be there:` with the reason, and the command exits `1`. The other is deleted only when the platform's answer to the upload names a new file. Where the remote folder holds two files of that name, one of them is replaced and the other stays. Only with `--sequential` and without `--check-conflicts`, when the platform refuses the upload because of its name (a refusal for another reason does not count, whatever the file is called), is the one on Rescale deleted first; when the upload then fails, the file's line ends with `(the existing remote file is already deleted, so upload this one again)`
 - **Non-interactive**: With no terminal to prompt on, an upload into a folder that already exists fails and names `--skip-folder-conflicts` / `--merge-folder-conflicts`; one that creates its folder needs neither
 
 Only one of `--skip-folder-conflicts`, `--merge-folder-conflicts` and
@@ -1568,7 +1581,7 @@ The folder's contents go into a folder named after its ID under `--outdir`:
 - **Skip** (`-S`): Skip the entire folder if it already exists locally
 - **Overwrite** (`-w`): Download into existing folders, overwrite existing files
 - **Merge** (`-m`): Download into existing folders, keep an existing file that has the size of the one on Rescale, and replace one of another size, such as one you edited
-- **Interactive mode (no flags)**: Prompts for conflict handling mode when folder exists. Skip for a subfolder leaves out everything that is in it, and its files count under `Files skipped`. Where several remote folders of one name share the local folder, the question is asked once and the answer goes for all of them. Skip for a file still replaces a local file of another size, as Merge does
+- **Interactive mode (no flags)**: At a terminal, asks at the start how to handle conflicts, also when the destination is new or empty and with `--dry-run`. Skip for a subfolder leaves out everything that is in it, and its files count under `Files skipped`. Where several remote folders of one name share the local folder, the question is asked once and the answer goes for all of them. Skip for a file still replaces a local file of another size, as Merge does
 - **Non-interactive mode**: with no terminal to prompt on, a destination that already
   holds files needs `--skip`, `--overwrite` or `--merge`; a new or empty destination is
   downloaded as with `--merge`, and `--dry-run` needs none
@@ -1767,9 +1780,10 @@ polling loop waits on that context alongside its ticker, so it returns at once
 with the cancellation rather than continuing — the same ending as an interrupted
 `jobs watch`, exiting `1` with no diagnostic report written.
 
-Other API failures are a different matter: the loop reports each one and keeps
-polling, so a run that has lost its credentials prints one failure per interval
-rather than stopping.
+Other API failures are a different matter. When the first status request fails, the
+command ends with `failed to get job statuses: …` and exits `1`. After that the loop
+reports each failure and keeps polling, so a run that loses its credentials prints one
+failure per interval rather than stopping.
 
 **Examples:**
 ```bash
@@ -1820,7 +1834,7 @@ rescale-int jobs download -j <job-id> [flags]
 - `-o, --output string` - Output file path (single-file mode only; refused without `--file-id`)
 - `-w, --overwrite` - Overwrite existing files
 - `-S, --skip` - Skip existing files of the same size
-- `-r, --resume` - Resume interrupted downloads
+- `-r, --resume` - Continue interrupted downloads. A file already on disk is removed and downloaded again, also when it is complete. To finish an interrupted job download, use `--skip` or no conflict flag: complete files are kept and the rest downloaded
 - `--skip-checksum` - Do not fail on a checksum mismatch (not recommended); verification still runs and a mismatch becomes a warning. The file-size check is unaffected
 
 Whole-job mode only — each of these is refused with `--file-id`, and so is an
@@ -1893,7 +1907,7 @@ Monitor a running job's status and incrementally download output files as they b
 
 **Two modes:**
 - **Single-job** (`-j`): Watch one job, downloading files into the output directory. Supports file filtering.
-- **Newer-than** (`--newer-than`): Watch the jobs created no earlier than a reference job. Downloads each job's files into per-job subdirectories (`OUTDIR/job_ID/`). Re-discovers newly-created jobs each polling tick, for as long as it keeps running — it exits as soon as every job it knows about is terminal, and immediately if the reference job has no newer jobs at all, so it is not a standing listener for jobs created later. The reference job itself is excluded by ID; a job created in the same second passes the filter, as does one whose creation date is missing or unparseable.
+- **Newer-than** (`--newer-than`): Watch the jobs created no earlier than a reference job. Downloads each job's files into per-job subdirectories (`OUTDIR/job_ID/`). Re-discovers newly-created jobs each polling tick, for as long as it keeps running — it exits as soon as every job it knows about is terminal, and immediately if the reference job has no newer jobs at all, so it is not a standing listener for jobs created later. The reference job itself is excluded by ID; a job created in the same second passes the filter, as does one whose creation date is missing or unparseable. A job that was saved but never submitted never ends, so with one among the newer jobs the command does not return: stop it with Ctrl+C, or watch the jobs one by one with `-j`.
 
 **Flags:**
 - `-j, --job-id string` - Job ID to watch (mutually exclusive with `--newer-than`)
@@ -1933,7 +1947,10 @@ plain name stays. Press Ctrl+C to stop watching.
 In single-job mode (`-j`), `jobs watch` exits `0` only when the job ends as
 `Completed`. `Failed`, `Stopped`, `Force Stopped` and `Terminated` are terminal
 too, but none of them produced the result the job was asked for, so each exits
-non-zero with `job reached terminal status: <status>`.
+non-zero with `job reached terminal status: <status>`. It also gives up, and exits `1`,
+when five status checks in a row fail: `watch aborted after 5 consecutive status check
+failures: …`. A mistyped job ID therefore ends the command only after the fifth check,
+about two minutes at the default interval.
 
 `--newer-than` does not work that way. It exits `0` once every job it discovered
 has reached a terminal status, whatever those statuses are, and also when no job
@@ -2061,9 +2078,9 @@ features, is refused before anything is uploaded, for example `invalid
 RESCALE_USER_DEFINED_LICENSE_SETTINGS at line N: license feature "ansys_hpc" needs a
 licenses-per-job count greater than zero`. The job template in the app holds one
 feature set with one feature, so loading a script with any other shape into it is
-refused. So is loading a script with a `#RESCALE_ENV_<NAME>` line or a
-`#USE_RESCALE_LICENSE` line that turns the license on, which the app cannot carry out;
-`jobs submit --script` can.
+refused. So is loading a script with a `#RESCALE_ENV_<NAME>` line, a
+`#RESCALE_PROJECT_ID=` line, which names a project, or a `#USE_RESCALE_LICENSE` line that
+turns the license on, which the app cannot carry out; `jobs submit --script` can.
 
 For `jobs submit --script`, six values are required, and a script that leaves one
 unset is rejected naming the directive that would have supplied it: `RESCALE_NAME`,
@@ -2417,7 +2434,7 @@ Validate that your Rescale workspace is configured for auto-download.
 rescale-int daemon config validate
 ```
 
-This command checks if the required "Auto Download" custom field exists in your workspace.
+This command checks if the required "Auto Download" custom field exists in your workspace. Where custom fields are turned off for the workspace, it prints `Custom Fields Enabled: false`, `'Auto Download' Field: false` and a warning, but still ends with `✓ Workspace is configured for auto-download (with warnings).` and exits `0`. No job is downloaded until the field exists, so read those two lines, not the exit code alone.
 
 **Example output:**
 ```
@@ -2485,6 +2502,9 @@ seventh another client's claim:
    computer cannot use (`1 of 2 files could not be downloaded: …`). When a transfer
    failed, the job's record and the log give the counts and name the first file that
    failed with its reason: `1 failed + 0 cancelled of 3 files; first failure: b.dat: …`.
+   Cancelling an auto-download in the app counts as a failed attempt, so it is tried again
+   after the same waits. To keep a job from being downloaded, set its `Auto Download` field
+   to `Disabled`.
 7. Another client is downloading it: the job carries another client's
    `autodownload:started:<client>:<time>` tag that still holds it. The daemon logs
    which tag holds the job and until when, and `daemon status` counts such jobs.
@@ -2534,7 +2554,10 @@ Create `~/Library/LaunchAgents/com.rescale.interlink.daemon.plist`:
     <key>RunAtLoad</key>
     <true/>
     <key>KeepAlive</key>
-    <true/>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
     <key>StandardOutPath</key>
     <string>/Users/USERNAME/Library/Logs/rescale-interlink.log</string>
     <key>StandardErrorPath</key>
@@ -2545,6 +2568,9 @@ Create `~/Library/LaunchAgents/com.rescale.interlink.daemon.plist`:
 
 **Note:** Do NOT use `--background` with launchd. Launchd expects the process to stay in the foreground;
 `--background` forks and exits, causing launchd to think the daemon crashed.
+With the `KeepAlive` setting above, launchd starts auto-download again after a failure, but
+not after you stop it. A file that has `<true/>` there instead starts it again each time,
+also after **Stop Auto-Download** or `daemon stop`; change it, then unload and load the file.
 
 **Commands:**
 ```bash
@@ -2867,7 +2893,10 @@ PUR (Parallel Upload and Run) provides batch job submission with pipeline manage
 `pur make-dirs-csv`, `pur scan-files` and `pur doe` write this CSV, and
 `pur plan`, `pur run`, `pur resume` and `pur submit-existing --jobs-csv` read it:
 one row per job, with a header row naming the columns. Column names are matched
-case-insensitively. A byte order mark at the start of the file, as Excel's "CSV UTF-8"
+case-insensitively. A column with any other name is ignored without a message, and if a
+name appears twice, the last column counts: a column named `SubmitMode` instead of
+`Submit`, for example, leaves every job to be submitted. `pur run` submits an empty
+`WalltimeHours` as 1 hour; `pur plan` reports it. A byte order mark at the start of the file, as Excel's "CSV UTF-8"
 writes, is ignored. (`pur submit-existing --ids` reads no CSV, and
 `pur scan-files` without both `--template` and `--output` only prints a summary.)
 
@@ -2890,7 +2919,7 @@ save again`.
 
 | Column | Meaning |
 |---|---|
-| `Directory` | Local directory this job's archive is made from. Empty for a job that supplies `LocalInputFiles`, `InputFiles` or `ExtraInputFileIDs` instead. `pur make-dirs-csv` and `pur scan-files` write it as an absolute path, so the CSV works from any folder |
+| `Directory` | Local directory this job's archive is made from. Empty for a job that supplies `LocalInputFiles`, `InputFiles` or `ExtraInputFileIDs` instead. `pur make-dirs-csv` and `pur scan-files` write it as an absolute path, so the CSV works from any folder. If you write an absolute path yourself, give the folder itself, not a symbolic link to it: only the link would be archived, and the job would start without its files |
 | `JobName` | Name of the job on Rescale. Keep it unique in the batch: it is the label progress lines and skip messages are reported under, and `pur scan-files` refuses to generate two rows with the same rendered name |
 | `AnalysisCode` | Rescale analysis code, e.g. `openfoam` |
 | `Command` | Command the job runs. Loading the CSV turns each run of spaces or tabs in it into one space |
@@ -3020,7 +3049,7 @@ rescale-int pur make-dirs-csv --template TEMPLATE --output OUTPUT --pattern PATT
 - `--cwd string` - Directory to look for run directories in (default: the folder part of `--pattern`, or the current directory)
 - `--run-subpath string` - Subdirectory path to navigate before finding runs. Without `--part-dirs`, a missing subpath fails the command; with it, a project that lacks the subpath is skipped
 - `--validation-pattern string` - File pattern to validate directories: a run directory holding no matching file is skipped
-- `--start-index int` - Starting index for job numbering (default: 1), for run directories whose name holds no number. `Run_7` is numbered 7 whatever this flag says
+- `--start-index int` - Starting index for job numbering (default: 1), for run directories whose name holds no number. `Run_7` is numbered 7 whatever this flag says. The number is the first one in the folder's name, so `v2_case_1` and `v2_case_2` are both numbered 2: both jobs get the same name and, with `--iterate-command-patterns`, the same command. Check the `JobName` and `Command` columns before you run the batch. The app's folder scan numbers folders the same way
 - `--part-dirs strings` - Project directories for multi-part mode. This takes **one** argument: give the directories comma-separated, or repeat the flag. A directory after a space is not part of the flag, and the command stops with `unexpected argument "<dir>": the command reads only flags; to give several directories, use --part-dirs a,b or repeat --part-dirs, and quote a pattern (--pattern "Run_*")`
 
 Every `Directory` it writes is absolute, and a run folder that is a symbolic link is
@@ -3283,7 +3312,8 @@ the whole sweep either way:
 
 - Pass `--base-file-ids` with the IDs of an already-uploaded deck. Each case
   references those files directly, and the generated CSV is run with
-  `pur submit-existing`.
+  `pur submit-existing`. These IDs replace any in the template's
+  `ExtraInputFileIDs` and `InputFiles` columns, so list every file the cases need.
 - Leave it unset and supply the deck once at run time with
   `pur run --common-input-files`, which uploads it once and attaches it to every
   job. A job not yet created that reaches `pur run` or `pur resume` with no directory,
@@ -3635,8 +3665,10 @@ Each job is counted at the step the resume itself would start it at:
 
 - A job with an archive of its own resumes at the first of tar, upload and create
   that the state file does not record as done. Once created, it counts under
-  `Need submit` only if its row asks for a submit that is still pending: never tried,
-  or cut off by a cancel. A `create_only` job therefore counts as `Already complete`.
+  `Need submit` only if its row asks for a submit and the state file still records it as
+  `pending`, as after a cancel. A job created as a draft counts as `Already complete` and
+  stays a draft, also when its row now says `yes`: submit such jobs with
+  `pur submit-existing --ids <job IDs>`; their IDs are in the state file.
   A job whose submit failed is counted on a line of its own,
   `Submit failed:    N (a resume does not retry these)`, shown only when there are
   such jobs and not part of `Remaining`.
@@ -4008,7 +4040,7 @@ rescale-cli list-info -a
 ```
 rescale-cli upload -f file1.txt -f file2.txt [-d DIRECTORY_ID] [-e] [-r REPORT]
 ```
-A successful upload prints one line of JSON, with `success`, `startTime` and `endTime`; `-e` adds the files. `-r/--report` writes an upload report to a file; `-` writes it to stdout. The report holds the files' encryption keys, so the file is written `0600` through a temporary file, and a link or special file at that path is refused.
+A successful upload prints one line of JSON, with `success`, `startTime` and `endTime`; `-e` adds the files. Without `-q`, a line `<time> - Authenticated as <e-mail>` comes first on standard output, as for every command that uses an account, and with `-e` also `Uploading N file(s)`. Pass `-q` when a script reads the JSON. `-r/--report` writes an upload report to a file; `-` writes it to stdout. The report holds the files' encryption keys, so the file is written `0600` through a temporary file, and a link or special file at that path is refused.
 
 **`download-file`** — Download job output files, or with `--file-id` and `-e` print a file's metadata
 ```
@@ -4018,8 +4050,11 @@ rescale-cli download-file -j JOB_ID -r RUN_ID [-f FILENAME] [-o OUTPUT]
 ```
 `-e` takes `--file-id`, not `-j`. With `-j` and neither `-f` nor `-r` the command asks for
 a file name and exits `0` without downloading. A file named with `-f` that the job, or the
-run, does not have exits `33`, also when there are no files at all. A job's file already on
-disk at its expected size is skipped; one of another size is downloaded again.
+run, does not have exits `33`, also when there are no files at all. With `-j`, a file already on
+disk at its expected size is skipped and one of another size is downloaded again; `-o` names
+the folder, which is created if missing. With `--file-id`, a file already at the destination
+is replaced without a question, whatever its size; `-o` names the file, or a folder when that
+folder exists or the path ends in `/` (`\` on Windows).
 
 **`submit`** — Parse SGE script, upload inputs, create and submit job
 ```
@@ -4045,19 +4080,26 @@ script's tags are added to the job once it is created (see **Job tags** under
 [`jobs submit`](#jobs-submit)).
 
 Two files are uploaded: the script, staged as `run.sh`, and `input.zip`, which holds
-the additional input files. `input.zip` is **flat**: every additional input file goes
+the input files named on the command line. **The working folder is not uploaded.**
+rescale-cli puts everything in the folder it is started in, subfolders included, into
+`input.zip`. Compat mode takes only the files you name, so `submit -i run.sh` alone sends
+an empty `input.zip` and the job starts without its inputs. Name them right after the
+script: `rescale-cli submit -i run.sh mesh.dat case.inp`. A folder is refused: pack it
+into an archive, name that, and unpack it in the script. `input.zip` is **flat**: every additional input file goes
 in under its basename, with no directory structure and no duplicate check, so two
 inputs sharing a basename become two entries of the same name in the archive. The
 job's command is overridden to `./run.sh` whatever the script was called, and `run.sh`
 and `input.zip` are attached after the files the script's `#RESCALE_EXISTING_FILES`
 names.
 
-**`list-files`** — List files from a running job's cluster
+**`list-files`** — List the output files Rescale has stored for a job's run
 ```
 rescale-cli list-files -j JOB_ID [-r RUN_ID]
 ```
 Without `-r` it lists the files of the run under way, and fails when the job has none;
-use `sync` for a job that has ended.
+use `sync` for a job that has ended. It lists the files Rescale has stored for the run,
+not the folder of the running cluster as rescale-cli does, so a file that exists only on
+the cluster is not listed. `download-file -j` finds stored files only, too.
 
 **`sync`** — Download job output files with optional polling
 ```
@@ -4071,7 +4113,8 @@ ends as anything but `Completed` or when its last download pass failed (`job <id
 download pass failed: …`). With `-n`, each job's files go into
 `rescale_job_<id>` under the output directory, and the command goes on until every job
 it found has ended. It then exits `33` when a job's last download pass failed; how the
-jobs themselves ended does not count.
+jobs themselves ended does not count. A job that was saved but never submitted never ends, so with one among
+the newer jobs the command does not return.
 
 ### Argument Normalization
 
@@ -4141,6 +4184,15 @@ demonstrate.
 
 ### Known Limitations
 
+- `submit` does not upload the working folder, as rescale-cli does. Name each input file
+  on the command line; see [`submit`](#commands).
+- `sync -f` takes no second pattern after a space, and passes it over without a message:
+  write `-f "*.dat" -f "*.csv"` or `-f "*.dat,*.csv"`. Patterns are case-sensitive, and
+  `-s` and `--exclude` take one term each, commas included.
+- `sync -j` without `-o` saves in the current folder, where rescale-cli makes
+  `rescale_job_<id>/`; give `-o` to choose.
+- Words a command does not read are passed over, not refused: `delete -j A B` deletes `A`
+  only.
 - `submit` uploads the script as it is, line endings included, and reads a directive
   only from a line that begins with it, indentation aside.
 - Neither Ctrl+C nor SIGTERM cancels a compat command. The signal handler prints
@@ -4475,8 +4527,8 @@ rescale-int config test
 # Check configuration
 rescale-int config show
 
-# Verify API key is set
-echo $RESCALE_API_KEY
+# Check that an API key is set, without printing it
+[ -n "$RESCALE_API_KEY" ] && echo "key is set"
 ```
 
 ### File Upload Failures
@@ -4563,8 +4615,9 @@ relevant flag up front: `--overwrite` / `--skip` / `--resume` / `--merge` for co
 Supply it also when you redirect only the output at a terminal: the question can go into the
 redirected output, and the command waits for your answer.
 
-`folders download-dir` asks only when the destination already holds files, so a new or
-empty destination, or a `--dry-run`, needs no flag. `files upload` (and the `upload`
+Without a terminal, `folders download-dir` needs a flag only when the destination already
+holds files; a new or empty destination, or a `--dry-run`, needs none. At a terminal it
+always asks unless a flag answers. `files upload` (and the `upload`
 shortcut) is the other exception. Without a duplicate-handling flag it does not
 fail: it warns that duplicate checking is disabled and uploads everything. Pass
 `--skip-duplicates`, `--allow-duplicates`, or `--no-check-duplicates` to choose

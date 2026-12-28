@@ -34,13 +34,13 @@ A unified tool combining comprehensive command-line interface and graphical inte
 - **Auto-download: workspace folders, several computers, job-named folders.** Auto-download can also fetch jobs in the workspace's shared folders, mirroring their folder tree; several computers on one account share the work, each job downloaded by one of them; and job folders are named after the job, with its ID in a `.jobid` file. See [RELEASE_NOTES.md](RELEASE_NOTES.md#auto-download-workspace-folders-several-computers-job-named-folders).
 - **Windows: auto-download runs in your session.** The Windows service is removed: auto-download runs as you, so it reaches your mapped network drives, and the tray starts it when you sign in. A service installed by an earlier version removes itself. See [RELEASE_NOTES.md](RELEASE_NOTES.md#windows-auto-download-runs-in-your-session).
 - **Disk space refusals now agree with themselves.** A download could be refused with "need 292366 MB, have 312832 MB available" — need below have. The pre-flight check's own figures are reported verbatim, and free space is measured on the download directory's filesystem rather than its parent ([#34](https://github.com/rescale-labs/Rescale_Interlink/issues/34)).
-- **Upload integrity, and much larger files.** Multipart part size now scales with the file instead of capping at 64 MB, so uploads are no longer limited to 640 GB on S3 or 3.2 TB on Azure by part-count ceilings, and a file beyond a backend's maximum is refused up front rather than failing mid-transfer. Every upload path now verifies that all bytes and all parts arrived before the file is registered, so a short read during upload or encryption can no longer commit a truncated object.
+- **Upload integrity, and much larger files.** Multipart part size now scales with the file instead of capping at 64 MB, so uploads are no longer limited to 640 GB on S3 or 3.2 TB on Azure by part-count ceilings, and a file beyond a backend's maximum is refused up front rather than failing mid-transfer. Every multi-part upload now reads each part in full and verifies that all parts arrived before the file is registered, so a short read during upload or encryption can no longer commit a truncated object.
 - **Job submission carries SSH access settings.** `cidrRule`, `publicKey` and `sshPort` from a job file, and the CIDR rule and public key from an SGE script (the SGE format carries no port directive), now reach the API instead of being dropped during decode ([#43](https://github.com/rescale-labs/Rescale_Interlink/issues/43)).
 - **Job templates: license features, a project picker, and a coretype-aware core stepper.** A job can check a named feature out of your own license server, the project is chosen from a dropdown of the projects the API key can see rather than typed as an ID (the organization code is resolved from the key, so its field is gone), and the Cores control steps through the sizes the selected coretype actually offers. SGE scripts carry the same license feature sets, written Interlink's way or rescale-cli's ([#67](https://github.com/rescale-labs/Rescale_Interlink/issues/67)), and compat mode reads a script written for rescale-cli, `#RESCALE_NAME=job1` and the rest, with rescale-cli's meanings.
 - **Linux AppImage renders on hosts with a different WebKit.** The AppImage now bundles the WebKitGTK helper processes it forks and WebKit's injected bundle, with a release gate that verifies they resolve their libraries from inside the bundle and that the app starts. Previously a host WebKit mismatch left a window that painted but never rendered content.
 - **Safe file names.** A file or folder name from the platform that is empty, holds a path separator or a control character, or on Windows is one Windows cannot hold, is refused for that file, or for that folder and everything in it, and the rest of the download continues. Files of one download that would land on one local path are kept apart by their file IDs, everywhere but in compat mode, and folders of one name selected together in the File Browser by their folder IDs.
 - **Security hardening** in credential handling, file handling, Windows auto-download and the release process.
-- **Toolchain pinned; release builds gated on tests.** A checksum-verified Go 1.26.12 toolchain and a pinned Node 24.21.0 (checksum-verified in the Linux build), deterministic `npm ci` installs, a release pipeline that runs the full test suite before it builds or signs anything, and, for every pull request and change to a release branch, Go tests run natively on Windows and Linux, with the frontend checks and `go vet` on macOS.
+- **Toolchain pinned; release builds gated on tests.** A checksum-verified Go 1.26.12 toolchain and a pinned Node 24.21.0 (checksum-verified in the Linux build), deterministic `npm ci` installs, a release pipeline that runs the full test suite before it builds or signs the macOS and Windows packages, and, for every pull request and change to a release branch, Go tests run natively on Windows and Linux, with the frontend checks and `go vet` on macOS.
 
 See [RELEASE_NOTES.md](RELEASE_NOTES.md) for everything that changed.
 
@@ -136,9 +136,9 @@ Download the latest release for your platform from [GitHub Releases](https://git
 | Linux (x64) | `rescale-interlink-v<version>-linux-amd64.tar.gz` | `rescale-int-gui.AppImage` + `rescale-int` CLI |
 | Windows (x64) | `rescale-interlink-v<version>-win_amd64.msi` (installer) or `rescale-interlink-v<version>-win_amd64.zip` (portable) | `rescale-int-gui.exe` + `rescale-int.exe` CLI + `rescale-int-tray.exe`, the auto-download tray |
 
-Each asset has a `<asset>.sha256` beside it. On macOS or Linux, check a download with `shasum -a 256 -c <asset>.sha256`; on Windows, compare the file's `Get-FileHash <asset>` value with the one in that file.
+Each asset has a `<asset>.sha256` beside it. On macOS, check a download with `shasum -a 256 -c <asset>.sha256`, and on Linux with `sha256sum -c <asset>.sha256`; on Windows, compare the file's `Get-FileHash <asset>` value with the one in that file.
 
-**macOS:** Unzip, move `rescale-int-gui.app` to Applications. Copy `rescale-int` to a directory in your PATH for CLI usage.
+**macOS:** Unzip, open the `_dist` folder it makes, and move `rescale-int-gui.app` to Applications. Copy `rescale-int` to a directory in your PATH for CLI usage.
 
 **Linux:** Extract the tarball, `chmod +x` both binaries. Double-click the AppImage or run `./rescale-int --help` for CLI. On a host without FUSE, run `./rescale-int-gui.AppImage --appimage-extract-and-run`.
 
@@ -191,7 +191,7 @@ rescale-int ls
 1. Launch the application (double-click `.app`, `.AppImage`, or `.exe`)
 2. Go to **Setup** tab
 3. Configure API URL and API Key
-4. Click **Test Connection**, then **Save All Settings**
+4. Click **Test Connection**, then the button at the top of the tab, which saves all settings. It reads **Save All Settings** after a change to the auto-download settings and a green **Saved** otherwise, also while a new key, region or proxy is not saved yet: click it in either case
 5. Ready to submit jobs!
 
 ---
@@ -415,7 +415,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed development setup and guidel
 
 ## Troubleshooting
 
-**Connection Issues:** Verify API key (`echo $RESCALE_API_KEY`), check proxy settings in Setup tab, try `system` proxy mode.
+**Connection Issues:** Check that an API key is set, without printing it (`[ -n "$RESCALE_API_KEY" ] && echo "key is set"`), check proxy settings in Setup tab, try `system` proxy mode.
 
 **Build Failures:** Clean and rebuild: `make clean && cd frontend && rm -rf node_modules && npm ci && cd .. && make build`
 
