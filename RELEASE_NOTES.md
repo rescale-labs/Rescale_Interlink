@@ -12,6 +12,10 @@ Most of this release is fixes, but some of them change what a script or a routin
   [Windows: auto-download runs in your session](#windows-auto-download-runs-in-your-session).
   Auto-download that an earlier version started must be ended before this version can
   start it; see [Windows](#windows).
+- **Windows: the installer ends your running Interlink without asking** when it upgrades: the
+  app, the tray, auto-download and any `rescale-int` command, with the transfers they are
+  running. Let transfers finish first. It starts nothing afterwards: open Interlink, or sign
+  out and in again, to start the tray and, if it is enabled, auto-download.
 - **macOS and Linux: end auto-download that was started from the command line.**
   Auto-download that v4.9.8 started with `daemon run` and without `--ipc`, in the
   background or not, leaves no record that this version can find: `daemon status` reports
@@ -28,7 +32,9 @@ Most of this release is fixes, but some of them change what a script or a routin
   folder is now its name, with the job ID in a `.jobid` file inside it; a folder an earlier
   version made for the job is reused. A downloaded job is tagged `autodownload:done`
   instead of `autoDownloaded:true`, and the default tag for `Conditional` jobs is
-  `autodownload` instead of `autoDownload` where `daemon.conf` records none. See
+  `autodownload` instead of `autoDownload` where `daemon.conf` records none. Update every
+  computer that downloads the same jobs: v4.9.8 does not know the new tags, so a computer that
+  stays on it downloads again each job another one has downloaded. See
   [Auto-download](#auto-download-workspace-folders-several-computers-job-named-folders).
 - **Leftover upload locks from v4.9.8.** A pre-encrypted upload (`--pre-encrypt`) that
   v4.9.8 did not finish (crash, kill, power loss) can leave `<file>.upload.lock` beside
@@ -49,6 +55,10 @@ Most of this release is fixes, but some of them change what a script or a routin
   for a file of 1 GB or more, or for a file on a network drive, download that file and compare
   it with your original, or upload it again. See
   [Upload integrity](#upload-integrity-and-very-large-transfers).
+- **`upload` asks about duplicates.** At a terminal, `rescale-int upload` now asks how to
+  handle files that are already on Rescale, as `files upload` does; it used to upload without
+  asking. In a script you start from a terminal, add `--no-check-duplicates` to keep the
+  earlier behaviour.
 - **Exit codes.** These now exit 1 (most used to exit 0):
   - `folders upload-dir` and `pur run` when any item failed, and choosing Abort at a
     prompt, which now stops the batch, except in `files download` (see
@@ -130,7 +140,9 @@ Most of this release is fixes, but some of them change what a script or a routin
 - **Existing files are handled differently.** A download that keeps the files it finds
   (`jobs download`, `files download --skip`, `folders download-dir --merge`, compat mode and
   **Merge** in the app) keeps a local file only when it has the size of the one on Rescale. It
-  replaces any other, such as one you edited, where v4.9.8 kept every file.
+  replaces any other, such as one you edited, where v4.9.8 kept every file. The local file
+  can be removed before the new one has arrived, so if that download fails, neither may be
+  left: keep a copy of a file you edited.
   `folders upload-dir --sequential --merge-folder-conflicts` skips the files that are already
   on Rescale, as the default mode does; it used to upload each again beside the first. Compat
   mode's `sync -n` applies `-f`, `--exclude` and `-s`, which it used to ignore, so it
@@ -222,7 +234,13 @@ Most of this release is fixes, but some of them change what a script or a routin
     for every batch you mean to continue, and check the platform for each job it lists
     under `Could not be confirmed as created`. If one of them is there, finish that batch
     with this version: v4.9.8 does not know that record, takes each of those jobs as not
-    yet created and creates it again.
+    yet created and creates it again;
+  - expect auto-download to fetch jobs again: v4.9.8 looks only for the `autoDownloaded:true`
+    tag, so it downloads once more every job this version downloaded that completed within
+    the last `lookback_days` (7 by default). To keep it from a job, add that tag to the job
+    first;
+  - last, on Windows, if you used the installer, uninstall this version: the v4.9.8 installer
+    does not install over a newer version. Uninstalling keeps your settings.
 - **From a version older than v4.9.4**, these apply too:
   - an `api_key` or `proxy_password` row in `config.csv` is ignored, with a warning: give
     the key in `RESCALE_API_KEY` or a token file, and the proxy password when asked;
@@ -860,7 +878,11 @@ Contributed by @bdobrzelecki-rescale ([PR #64](https://github.com/rescale-labs/R
 - **Jobs in workspace folders, if you choose.** **Include jobs in workspace folders** in
   the Setup tab (`include_workspace_folders` in `daemon.conf`, off by default) also
   downloads eligible jobs in the workspace's shared folders, including jobs other users
-  own. Each job still needs its "Auto Download" field. The folder tree is mirrored under
+  own. Each job still needs its "Auto Download" field. A job is downloaded by one client
+  only, whoever owns the job and whichever account the client uses: when a colleague's
+  auto-download fetches a job in a shared folder first, yours skips it, also when the job is
+  your own. To get the files of such a job too, use `rescale-int jobs download`. The folder
+  tree is mirrored under
   your download folder (a job in `Shared/ExampleFolder/Subfolder` lands in
   `<download folder>/ExampleFolder/Subfolder/<job>`), or, with
   **Flatten folder structure** (`flatten_folder_structure`), every job lands in the
@@ -872,7 +894,8 @@ Contributed by @bdobrzelecki-rescale ([PR #64](https://github.com/rescale-labs/R
   `daemon status` counts the folders the last poll skipped and the jobs it left out as
   older than the lookback window. A workspace with more jobs than one poll can check is
   checked over several polls.
-- **Several computers on one account share the work.** Each job is downloaded by one of
+- **Several computers share the work**, on one account or, for jobs in shared workspace
+  folders, on the accounts of several people. Each job is downloaded by one of
   them. A computer claims a job with a tag, `autodownload:started:<client>:<time>`, reads
   the job's tags again a few seconds later, and downloads the job only if its claim is
   the earliest. This relies on the computers' clocks agreeing to within a couple of
@@ -887,9 +910,10 @@ Contributed by @bdobrzelecki-rescale ([PR #64](https://github.com/rescale-labs/R
   `autoDownloaded:true`; a job with the old tag still counts as downloaded, so upgrading
   does not download it again. The default tag for `Conditional` jobs is now
   `autodownload`, all lowercase. A `daemon.conf` that records a tag keeps it; the new
-  default applies where none is recorded. The tag must match exactly, so where new and
-  existing installations work on the same jobs, set the same `auto_download_tag` on all
-  of them.
+  default applies where none is recorded. The tag must match exactly, so set the same
+  `auto_download_tag` on every computer that works on the same jobs. Bring them all to this
+  version: v4.9.8 looks only for `autoDownloaded:true`, so it downloads once more a job this
+  version has downloaded, and it does not see another computer's claim.
 - **Job folders are named after the job.** Characters a Windows folder name cannot hold
   are replaced, on every system, so a job's folder has the same name wherever it is
   downloaded, and the job ID is written to a `.jobid` file inside the folder instead of
@@ -958,7 +982,7 @@ row. Contributed by @bdobrzelecki-rescale ([PR #64](https://github.com/rescale-l
   that is not a failed download (`Not a failed download: <id>`); it used to report every
   ID as marked.
 - `daemon run --background` passes its other arguments on to the background daemon, so
-  `--api-key`, `--token-file`, `--config`, `--api-url` and `--once` reach it; they used to
+  `--token-file`, `--config`, `--api-url` and `--once` reach it; they used to
   be dropped.
 - The daemon's log file ends each line with the entry's details, such as the job ID, the
   path or the error, as `key=value`; it used to keep the message alone. Auto-download
@@ -1382,7 +1406,8 @@ rights. Contributed by @bdobrzelecki-rescale ([PR #64](https://github.com/rescal
   Start menu or the desktop shortcut. Upgrading, repairing and uninstalling end your own
   running Interlink first (the app, the tray, auto-download and any `rescale-int`
   command), so they no longer ask you to close programs or wait on them; other users'
-  Interlink keeps running. After an upgrade, auto-download starts again with the tray.
+  Interlink keeps running. After an upgrade, auto-download, if enabled, starts again with
+  the tray: when you open Interlink or next sign in.
 
 ### Build and release
 
@@ -1568,6 +1593,33 @@ The **Cores** control now steps through the core counts the selected coretype ac
 - A line in `daemon.conf` that cannot be read makes auto-download run with default settings,
   without your download folder and name filters. After editing the file by hand, run
   `daemon config show`, which names such a line.
+- When `pur run` is stopped just after it created a job, by Ctrl-C or a crash, that job's tags
+  and project may not be set yet, and `pur resume` submits it without them. Check such jobs
+  before you resume; see `pur resume` in the CLI guide.
+- In the PUR tab, **File Tags** and a sweep's **Job Tags per Case** drop a comma or a space as
+  it is typed, so a second tag runs into the first. Paste the whole list instead, such as
+  `sweep-1, cfd`.
+- Running an interrupted download of a large legacy-format file again can be refused with
+  `insufficient disk space`, although the first attempt was not. The part already downloaded,
+  `<name>.encrypted`, stays on the disk, and the check asks for room for the whole download
+  again (2.3 times the file's size). Free that much space, or delete `<name>.encrypted` and
+  `<name>.encrypted.download.resume` and run the download again; it then starts over.
+- **Retry** on a failed file of an auto-download fetches it again into the job's folder, also
+  when auto-download has fetched it by itself since then. If that Retry fails, is cancelled or
+  is cut short by stopping auto-download, the local file can be removed although the job is
+  tagged `autodownload:done`, and auto-download does not fetch it again. Before you click
+  **Retry**, look for a newer row of the same job; the line below its name starts with
+  `Attempt 2:` or higher. If a file is missing, use `jobs download`, or remove the job's
+  `autodownload:done` tag.
+- On Windows, do not choose the top of a drive, such as `D:\`, as the auto-download folder,
+  and leave out a `\` at the end of a folder you type. The setting is saved but reads back as
+  another path: auto-download then does not start, or saves into a folder of another name.
+  Choose a folder on the drive, such as `D:\rescale-jobs`.
+- An interrupted upload to S3 storage can be continued only with the Rescale account that
+  started it. When the same, unchanged file is uploaded with another account of the same
+  platform within seven days, the default upload fails each time with
+  `failed to check the interrupted upload of <name>: …`. Delete `<file>.upload.resume` beside
+  the file, then upload it again.
 
 ### Documentation (#33)
 

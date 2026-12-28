@@ -1009,6 +1009,12 @@ that belongs to the other encryption mode. Each mode then adds its own:
   already-encrypted file can be resumed in any order — but the encrypted copy
   must still exist and be exactly the size the record says.
 
+The accounts of one platform can share the same S3 storage, and the record does not tell
+them apart. An upload of the same file with another account therefore does not start fresh
+in the default mode: it fails with `failed to check the interrupted upload of <name>: …`,
+and running the same command again does not help. Delete `<file>.upload.resume` beside the
+file and run the command again.
+
 "Names a different file" is the *normalized source path*, compared literally.
 `files upload` turns each argument and each glob match into a cleaned absolute
 path before the transfer, so `file`, `./file`, the equivalent absolute path, and
@@ -2191,8 +2197,9 @@ The daemon automatically loads settings from the config file. CLI flags override
 - `--ipc` - Enable IPC server for GUI/CLI control
 
 `--background` re-launches the process with the same arguments, less `--background`,
-so global flags such as `--api-key`, `--token-file`, `--config` and `--api-url`, and
-`--once`, reach the background daemon, which reads `daemon.conf` for itself.
+so global flags such as `--token-file`, `--config` and `--api-url`, and `--once`, reach
+the background daemon, which reads `daemon.conf` for itself. Give it the API key in the
+token file, which `config init` saves, or in `RESCALE_API_KEY`.
 
 Files of one job that would land on one local path each get their file ID in the name, as in
 [jobs download](#jobs-download), and a line in the log says so. The names are the same at
@@ -2370,7 +2377,7 @@ rescale-int daemon config set <key> <value>
 
 **Available keys:**
 - `enabled` - Enable/disable daemon (true/false)
-- `download_folder` - Absolute path of the download directory. `~` and `~/…` expand to your home folder; any other path that is not absolute, such as `~name` or `results`, is refused with `download_folder must be an absolute path, got "results"`
+- `download_folder` - Absolute path of the download directory. `~` and `~/…` expand to your home folder; any other path that is not absolute, such as `~name` or `results`, is refused with `download_folder must be an absolute path, got "results"`. On Windows, give a folder on a drive (`D:\rescale-jobs`), not the drive itself (`D:\`), and no `\` at the end
 - `poll_interval_minutes` - Poll interval in minutes (1-1440)
 - `use_job_name_dir` - Name subdirectories after the sanitized job name (true/false). The job ID is stored in a `.jobid` file inside each folder. When false, folders are named `job_<id>`
 - `max_concurrent` - Max concurrent downloads (1-20); anything else is refused with `max_concurrent must be between 1 and 20, got 21`
@@ -2489,7 +2496,8 @@ seventh another client's claim:
    over the daemon's own record, so removing it on the platform lets the daemon
    consider the job again — provided the job still passes the filters above, and
    bearing in mind that files already on disk and verified are skipped rather
-   than fetched again.
+   than fetched again. Any client's tag counts, also that of a colleague's
+   auto-download that includes workspace folders.
 5. Its `Auto Download` field is `Disabled` or unset, or `Conditional` without the
    tag named by `auto_download_tag`, which is `autodownload` when the key is
    empty or missing.
@@ -3681,6 +3689,12 @@ A submit that a cancel cut off is not recorded as failed: it stays pending, and 
 next resume submits it. If the platform had already taken that submit, the resume's
 submit is refused with the platform's own text, `This job has already been submitted.`
 
+Tags and the project are set after a job is created and before it is submitted, and a
+resume does not set them again. If Ctrl-C or a crash stops a batch that uses `Tags` or
+`ProjectID` between the two, the resume submits that job without them. Before you resume
+such a batch, open the state file and find each row that has a job ID and a submit status
+of `pending`. Check the tags and the project on that job's page, and set what is missing.
+
 Archives, the archive directory and the treatment of unconfirmed jobs are the same
 as for [`pur run`](#pur-run).
 
@@ -4604,7 +4618,11 @@ requires roughly 2x the file size plus a 15% margin. The reported `need` figure 
 requirement that was actually enforced, and the available figure is measured on the
 filesystem holding the output directory — including when that directory is its own mount
 point. If `need` looks larger than the file, that is the 2x-plus-margin rule, not an
-error in the message. The refusal writes no error report.
+error in the message. The refusal writes no error report. A `<file>.encrypted` that an
+interrupted attempt left counts as used space, and the check asks for the full amount again
+even where the rerun would continue from it. If a rerun is refused, free that much space, or
+delete `<file>.encrypted` and `<file>.encrypted.download.resume`; the download then starts
+over.
 
 ### Non-Interactive Runs
 
