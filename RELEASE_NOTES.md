@@ -161,9 +161,10 @@ Most of this release is fixes, but some of them change what a script or a routin
   not take Ed25519 keys: such a script or file is refused before anything is uploaded. Use
   an ECDSA or RSA key. See [Compat mode](#compat-mode-reads-rescale-clis-job-scripts).
 - **Some file names change.** The archive PUR uploads for a run folder has a name that
-  starts with its row's number, `1_<parent>_<folder>_<hash>.tar.gz` where it was
-  `<parent>_<folder>_<hash>.tar.gz`; a command that unpacks the archive itself
-  (`NoDecompress`) should match it by pattern, such as `*.tar.gz`. `folders download-dir`,
+  starts with its row's number, `1_<parent>_<folder>_<hash>.tar` where it was
+  `<parent>_<folder>_<hash>.tar`. With `tar_compression` set to `gzip` both end in
+  `.tar.gz`. A command that unpacks the archive itself (`NoDecompress`) should match it by
+  pattern, such as `*.tar`, or `*.tar.gz` with gzip compression. `folders download-dir`,
   the app and auto-download now save files of one name in one folder as `jobs download`
   does, each with its file ID in its name, `out_<file ID>.dat` for `out.dat`. On macOS and
   Windows every download outside compat mode does the same for names that differ only in
@@ -890,7 +891,10 @@ Contributed by @bdobrzelecki-rescale ([PR #64](https://github.com/rescale-labs/R
   cannot be used on this computer (on Windows one containing `:`, for example) fails with
   the reason, shown by `daemon list --failed`, unless the structure is flattened or the
   job has its own "Auto Download Path". If the workspace folders cannot be listed, your
-  own jobs are still downloaded and the failure is shown as the last scan error.
+  own jobs are still downloaded and the failure is shown as the last scan error. A job of
+  your own that lies in a workspace folder is then saved in the download folder itself, not
+  in the mirror of its folder, and stays there, unless the job has its own "Auto Download
+  Path".
   `daemon status` counts the folders the last poll skipped and the jobs it left out as
   older than the lookback window. A workspace with more jobs than one poll can check is
   checked over several polls.
@@ -1620,6 +1624,17 @@ The **Cores** control now steps through the core counts the selected coretype ac
   platform within seven days, the default upload fails each time with
   `failed to check the interrupted upload of <name>: …`. Delete `<file>.upload.resume` beside
   the file, then upload it again.
+- The Job Status tab asks the platform for the status history of each job it lists, every
+  time it is opened or refreshed: up to 51 requests for a page of 50. Opening or refreshing
+  it several times within a minute can make a load take about half a minute, and other work
+  of the same account in the app, in auto-download and on the command line waits for the
+  request limit meanwhile.
+- After the last part of an upload, Interlink reads the file once more to compute its
+  checksum, and only then registers it. For a very large file this takes from minutes to
+  hours. Meanwhile the app stays at 100%, and at a terminal the file's progress bar can be
+  gone although the command is still running. Ctrl+C takes effect only when the pass is
+  over; **Cancel** marks the upload cancelled at once, but the pass goes on. Let it finish:
+  an upload ended in that time starts over.
 
 ### Documentation (#33)
 

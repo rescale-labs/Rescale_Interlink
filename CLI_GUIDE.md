@@ -69,7 +69,7 @@ to carry these assets, where `<tag>` is the release tag (for example `v4.9.9`):
   `rescale-interlink-<tag>-win_amd64.msi` (installer)
 - **Linux**: `rescale-interlink-<tag>-linux-amd64.tar.gz`
 
-Each asset has a `.sha256` beside it; `shasum -a 256 -c <asset>.sha256` checks it.
+Each asset has a `.sha256` beside it: check a download with `shasum -a 256 -c <asset>.sha256` on macOS and `sha256sum -c <asset>.sha256` on Linux; on Windows, compare the file's `Get-FileHash <asset>` value with the one in that file.
 
 Unpack the archive. The CLI binary inside is named `rescale-int` (`rescale-int.exe`
 on Windows); each archive also carries the GUI application alongside it.
@@ -2192,7 +2192,7 @@ The daemon automatically loads settings from the config file. CLI flags override
 - `--state-file string` - Path to daemon state file (default `~/.config/rescale/daemon-state.json` on macOS/Linux, `%LOCALAPPDATA%\Rescale\Interlink\state\daemon-state.json` on Windows)
 - `--use-job-id` - Name output directories `job_<id>` instead of the (sanitized) job name. When using the job name (the default), the job ID is written to a `.jobid` file inside each job folder; if a same-named folder already exists for a different job, the job ID is appended (`<name>_<id>`), and a folder an earlier version named `<name>_<first six characters of the ID>` is reused
 - `--once` - Run once and exit (useful for cron jobs)
-- `--log-file string` - Path to log file (empty = stdout). A path that names a directory, whose folder cannot be created or that cannot be opened for writing is refused. Each line of the file is the time, the level, the stage and the message, followed by the entry's fields, sorted, as `key=value` (for example `job_id=…`)
+- `--log-file string` - Path to a log file, written in addition to the terminal output (none by default). The `File downloaded` line of each file goes to standard error only. A path that names a directory, whose folder cannot be created or that cannot be opened for writing is refused. Each line of the file is the time, the level, the stage and the message, followed by the entry's fields, sorted, as `key=value` (for example `job_id=…`)
 - `--background` - Run in background mode (macOS/Linux only; on Windows it fails and says to start auto-download from the Interlink app, or to run `daemon run` without `--background`)
 - `--ipc` - Enable IPC server for GUI/CLI control
 
@@ -3537,7 +3537,9 @@ uploaded, not moved into `--folder`, and not tagged by `--file-tags`.
 
 **Where the archives go.** A batch writes its tar archives to
 `<common parent>/.rescale-int-<hash>/`, where the common parent is the directory
-containing the run directories of the jobs that have something to archive. A
+containing the run directories of the jobs that have something to archive. For
+jobs from `pur scan-files` whose files sit directly in the scanned folder, that is the
+folder above the scanned one, so that folder must allow new folders. A
 batch with nothing to archive (`submit-existing`, or rows without a directory)
 creates no such directory. When those jobs share nothing below a drive or volume
 root, the directory goes under your cache folder instead, as

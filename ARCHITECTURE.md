@@ -1291,7 +1291,7 @@ CLI/GUI Interface
     ├─→ file upload only: steps 2-3
     └─→ PUR / Single Job (through the pipeline): steps 1-5
     │
-    ├─→ 1. Create Tar Archive ─→ <common parent>/.rescale-int-<hash>/<row>_<name>_<hash>.tar.gz
+    ├─→ 1. Create Tar Archive ─→ <common parent>/.rescale-int-<hash>/<row>_<name>_<hash>.tar
     │                            (pipeline only; a plain file upload starts at 2)
     ├─→ 2. Encrypt + Upload ───→ S3/Azure, encrypted per part in flight
     │                            (--pre-encrypt instead writes a temp
