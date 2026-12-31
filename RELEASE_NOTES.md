@@ -1,6 +1,6 @@
 # Release Notes - Rescale Interlink
 
-## v4.9.9 - December 30, 2026
+## v4.9.9 - December 31, 2026
 
 ### Before you upgrade
 
