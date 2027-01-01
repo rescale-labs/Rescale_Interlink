@@ -477,7 +477,7 @@ Thread-safe `ConflictResolver[A comparable]` generic type with automatic escalat
 Modes: `no-proxy`, `system`, `basic`, and `ntlm` where supported. FIPS-tagged builds disable NTLM at build and backend-validation time; FedRAMP platforms also disable NTLM in the GUI. Proxy warmup for authentication. `NO_PROXY` bypass rules fully wired. Where no `proxy_host` is set, `HTTPS_PROXY` gives the host and port, from a URL or `host:port`, with or without a login; no part of a login is stored. A line on standard error says when the address cannot be read.
 
 ### S3 FIPS Endpoints
-ITAR platforms (`itar.rescale.com`, `itar.rescale-gov.com`) automatically route S3 traffic through AWS FIPS-validated endpoints. No user configuration required.
+ITAR platforms (`itar.rescale.com`, `itar.rescale-gov.com`) automatically send S3 traffic to AWS's FIPS endpoints. No user configuration required.
 
 ### Platform URL Allowlist
 API communication is restricted to the 6 known Rescale platform URLs. Any other address is refused, whether it comes from `config.csv`, the environment or `--api-url`.

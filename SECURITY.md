@@ -86,14 +86,12 @@ a maintainer's manual run from any branch, with the following controls:
 
 ### S3 FIPS Endpoints (ITAR Platforms)
 
-For ITAR platforms (`itar.rescale.com` and `itar.rescale-gov.com`), Interlink automatically routes S3 API traffic through AWS FIPS-validated endpoints. This is detected at runtime by `shouldUseFIPSEndpoint()` in `internal/cloud/providers/s3/client.go` and applied by `newSDKClient()`, which sets `EndpointOptions.UseFIPSEndpoint` to `aws.FIPSEndpointStateEnabled`.
+For ITAR platforms (`itar.rescale.com` and `itar.rescale-gov.com`), Interlink automatically sends S3 API traffic to AWS's FIPS endpoints. This is detected at runtime by `shouldUseFIPSEndpoint()` in `internal/cloud/providers/s3/client.go` and applied by `newSDKClient()`, which sets `EndpointOptions.UseFIPSEndpoint` to `aws.FIPSEndpointStateEnabled`.
 
 - **Scope**: All S3 operations (upload, download, multipart, credential refresh)
 - **Trigger**: Platform URL contains `itar.rescale-gov.com` or `itar.rescale.com`
-- **Effect**: AWS SDK resolves to FIPS 140-2 validated S3 endpoints (e.g., `s3-fips.us-east-1.amazonaws.com`)
+- **Effect**: The AWS SDK sends S3 requests to AWS's FIPS endpoints (e.g., `s3-fips.us-east-1.amazonaws.com`)
 - **No user configuration required**: Enabled automatically based on the configured platform URL
-
-This satisfies FedRAMP Moderate requirements for FIPS-validated data-in-transit to S3 storage.
 
 The S3 client is built only from what the platform supplies: region, temporary
 credentials, the HTTP client and the FIPS switch. AWS environment variables and shared
